@@ -152,9 +152,40 @@ class AudioService {
     }
   }
 
+  bool get _loaded {
+    final s = _player.processingState;
+    return s == ProcessingState.ready ||
+        s == ProcessingState.buffering ||
+        s == ProcessingState.completed;
+  }
+
+  /// Gerçekten ses çıkıyor mu? iOS play()'i reddederse just_audio yine de
+  /// `playing` der; konum ilerlemiyorsa çalmıyor demektir.
+  bool get isAudible =>
+      _player.playing && _player.position > const Duration(milliseconds: 250);
+
+  /// [assetPath] parçasını ÖNCEDEN yükler (çalmaz). iOS Safari play()'i yalnız
+  /// dokunuşun içinde ve kaynak hazırsa kabul eder; dokunuşta yüklemeye
+  /// kalkışmak sesi kaçırır. Başka bir parça zaten çalıyorsa dokunmaz.
+  Future<void> prepareSpecial(String assetPath) async {
+    final index = AppConfig.musicTracks.indexOf(assetPath);
+    if (index < 0) return;
+    try {
+      if (!_initialized) await init();
+      if (!_initialized || _player.playing) return;
+      if (_loaded && _player.currentIndex == index) return;
+      await _player.setAudioSources(
+        AppConfig.musicTracks.map(_sourceFor).toList(),
+        initialIndex: index,
+      );
+    } catch (e) {
+      debugPrint('[Audio] özel parça hazırlama hatası: $e');
+    }
+  }
+
   /// [assetPath] parçasını baştan çalar ve [endSpecial] çağrılana kadar
-  /// tekrarlar (çiçek sürprizinde Wildflower). Web autoplay kısıtı nedeniyle
-  /// bir dokunuşun içinden çağrılmalıdır.
+  /// tekrarlar. Web autoplay kısıtı nedeniyle bir dokunuşun içinden
+  /// çağrılmalı; en iyisi önce [prepareSpecial] ile yüklemektir.
   Future<void> playSpecial(String assetPath) async {
     final index = AppConfig.musicTracks.indexOf(assetPath);
     if (index < 0) return;
@@ -163,26 +194,30 @@ class AudioService {
     try {
       if (!_initialized) await init();
       if (!_initialized) return;
-      final state = _player.processingState;
-      if (state == ProcessingState.idle || state == ProcessingState.loading) {
-        // Henüz yüklenmemiş oynatıcıda seek(index:) başlangıç sırasını
-        // sıfırlıyor ve just_audio listenin 0. parçasını (Wildflower)
-        // yüklüyordu; yüklenirken gelen seek ise hiç yok sayılıyor.
-        // Kaynakları istenen parçadan başlayacak şekilde yeniden kur
-        // (preload: false → ağa gitmez, hızlı döner).
-        await _player.setAudioSources(
-          AppConfig.musicTracks.map(_sourceFor).toList(),
-          preload: false,
-          initialIndex: index,
-        );
-        await _player.setLoopMode(LoopMode.one);
+      unawaited(_player.setLoopMode(LoopMode.one).catchError((Object _) {}));
+      if (_loaded && _player.currentIndex == index) {
+        // Hazır: dokunuşun içinde, beklemeden baştan çal. Daha önce iOS
+        // reddettiyse `playing` takılı kalmıştır; önce bırakıp yeniden çal.
+        unawaited(_player.seek(Duration.zero).catchError((Object _) {}));
+        if (_player.playing && !isAudible) unawaited(_player.pause());
         _play();
         return;
       }
-      unawaited(_player.setLoopMode(LoopMode.one).catchError((Object _) {}));
-      final seek = _player.seek(Duration.zero, index: index);
-      if (!_player.playing) _play();
-      await seek;
+      if (_loaded) {
+        // Başka bir parça yüklü (çalıyor olabilir): o parçaya geç.
+        final seek = _player.seek(Duration.zero, index: index);
+        if (!_player.playing) _play();
+        await seek;
+        return;
+      }
+      // Hiç yüklenmemiş: yüklenmemiş oynatıcıda seek(index:) 0. parçayı
+      // (Wildflower) çaldırıyordu; listeyi bu parçadan kur ve çal. iOS'ta bu
+      // yol dokunuşu kaçırabilir; şiir sayfasındaki "dokun" yedeği yakalar.
+      await _player.setAudioSources(
+        AppConfig.musicTracks.map(_sourceFor).toList(),
+        initialIndex: index,
+      );
+      _play();
     } catch (e) {
       debugPrint('[Audio] özel parça hatası: $e');
     }
