@@ -319,9 +319,12 @@ class TypewriterPoemState extends State<TypewriterPoem>
     shadows: _defaultShadows,
   );
 
+  // Boş gölge listesi web motorunda "ayarlanmamış" sayılıp üst stilin
+  // konturunu miras alıyordu (gizli kısım koyu harflerle görünüyordu);
+  // tek bir tamamen saydam gölge, miras alınan gölgeleri ezer.
   static const TextStyle _hiddenTextStyle = TextStyle(
     color: Color(0x00000000),
-    shadows: <Shadow>[],
+    shadows: <Shadow>[Shadow(color: Color(0x00000000))],
   );
 
   late final Ticker _ticker;
