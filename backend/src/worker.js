@@ -305,7 +305,11 @@ export async function route(request, env, ctx) {
   }
   if (path === '/message') {
     const message = typeof data.message === 'string' ? data.message.trim() : '';
-    if (!message || message.length > 180) fail('1–180 karakterlik bir mesaj yaz.');
+    // İsteğe bağlı başlık: verilirse bildirimde "X sana mesaj gönderdi" yerine
+    // doğrudan bu metin görünür (ör. sürpriz bildirimi); mesaj o zaman boş olabilir.
+    const customTitle = typeof data.title === 'string' ? data.title.trim() : '';
+    if (customTitle.length > 120) fail('Başlık en fazla 120 karakter olabilir.');
+    if ((!customTitle && !message) || message.length > 180) fail('1–180 karakterlik bir mesaj yaz.');
     // self:true → yalnızca yöneticinin kendi cihazlarına önizleme (nasıl göründüğünü görmek için).
     const toSelf = data.self === true;
     const target = toSelf ? {id: player.id}
@@ -320,8 +324,10 @@ export async function route(request, env, ctx) {
     const result = await env.DB.prepare('UPDATE players SET last_message = ? WHERE id = ? AND last_message <= ? RETURNING id')
       .bind(now, player.id, now-30).first();
     if (!result) fail('Yeni bildirim için 30 saniye bekle.', 429);
+    // Boş gövde eski servis çalışanlarında "Yeni bir bildirimin var." yazdırırdı;
+    // görünmez bir karakter gövdeyi boş bırakır.
     await env.DB.prepare('INSERT INTO notifications(player_id, title, body) VALUES (?, ?, ?)')
-      .bind(target.id, `${player.name} sana mesaj gönderdi`, message).run();
+      .bind(target.id, customTitle || `${player.name} sana mesaj gönderdi`, message || '\u200B').run();
     ctx.waitUntil(deliver(env));
     return json({ok: true, message: 'Bildirim gönderim sırasına alındı.'});
   }

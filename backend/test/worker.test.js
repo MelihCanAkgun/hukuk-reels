@@ -91,6 +91,19 @@ test('manual message requires recipient permission and has cooldown', async()=>{
   assert.equal((await call('/message',{message:'Tekrar'})).status,429);
   assert.equal((await call('/message',{message:'x'.repeat(181)})).status,400);
 });
+test('admin message can carry its own title instead of the default', async()=>{
+  const {db,call}=await setup();
+  db.prepare("INSERT INTO subscriptions VALUES('fake',2,'{}')").run();
+  const text='Vadide bir kelebek belirdi. Yakalayabilir misin birtanem 😔';
+  assert.equal((await call('/message',{title:text})).status,200);
+  const event=db.prepare('SELECT * FROM notifications ORDER BY id DESC LIMIT 1').get();
+  assert.equal(event.player_id,2);
+  assert.equal(event.title,text);
+  assert.equal(event.body,'\u200B');
+  db.prepare('UPDATE players SET last_message = 0').run();
+  assert.equal((await call('/message',{title:'x'.repeat(121)})).status,400);
+  assert.equal((await call('/message',{title:'   '})).status,400);
+});
 test('subscription gateways cannot be arbitrary servers',()=>{
   const s={endpoint:'https://web.push.apple.com/abc',keys:{p256dh:'A'.repeat(87),auth:'B'.repeat(22)}};
   assert.equal(validSubscription(s),true);
