@@ -23,6 +23,9 @@ Route<void> _fade(Widget page) => PageRouteBuilder<void>(
 /// gelir. Yalnız ari'ye ([HomeStore.isAri]) gösterilir.
 Future<void> showButterflySurprise(BuildContext context) async {
   if (!HomeStore.instance.isAri) return;
+  // Şarkı kelebek uçarken önceden yüklenir: iOS, 3. dokunuşta ancak hazır
+  // kaynağı beklemeden çalabilir.
+  unawaited(AudioService.instance.prepareSpecial(kButterflySong));
   final outcome = await showButterflyOverlay(
     context,
     // Son dokunuşun içinde senkron: web'de ses için kullanıcı etkileşimi şart.

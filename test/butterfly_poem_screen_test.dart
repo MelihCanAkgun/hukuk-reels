@@ -86,7 +86,7 @@ void main() {
     setPhone(tester);
     await _open(tester);
     expect(find.text(_chipText), findsNothing);
-    await _play(tester, const Duration(milliseconds: 1200));
+    await _play(tester, const Duration(milliseconds: 2000));
     expect(find.text(_chipText), findsOneWidget);
 
     await tester.tapAt(const Offset(200, 300));
@@ -109,7 +109,7 @@ void main() {
   testWidgets('kapat düğmesi sayfayı kapatır', (tester) async {
     setPhone(tester);
     await _open(tester);
-    await _play(tester, const Duration(milliseconds: 1500));
+    await _play(tester, const Duration(milliseconds: 2200));
     expect(find.text(_chipText), findsOneWidget);
     await tester.tap(find.byTooltip('Kapat'));
     await tester.pump();

@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../../core/services/audio_service.dart';
-import '../../core/services/sfx_service.dart';
 import '../reels/widgets/music_button.dart';
 import 'butterfly_config.dart';
 import 'butterfly_poem.dart';
@@ -34,12 +33,12 @@ class ButterflyPoemScreen extends StatefulWidget {
 
 class _ButterflyPoemScreenState extends State<ButterflyPoemScreen> {
   static const _bg = Color(0xFF141A3A);
-  static const _chipDelay = Duration(seconds: 1);
+  static const _chipDelay = Duration(milliseconds: 1800);
   static const _heartDelay = Duration(milliseconds: 800);
 
   Timer? _chipTimer;
   Timer? _heartTimer;
-  StreamSubscription<bool>? _playingSub;
+  StreamSubscription<Duration>? _positionSub;
   bool _showChip = false;
   bool _showHeart = false;
 
@@ -47,26 +46,33 @@ class _ButterflyPoemScreenState extends State<ButterflyPoemScreen> {
   void initState() {
     super.initState();
     if (widget.musicFallback) {
-      // Müzik başlarsa (ör. MusicButton'dan) yedek çipi kendiliğinden kalkar.
+      // Şarkı hazır değilse yüklensin: yedek dokunuşta beklemeden çalabilsin.
       try {
-        _playingSub = AudioService.instance.playingStream.listen(
-          (playing) {
-            if (playing) _hideChip();
+        unawaited(AudioService.instance
+            .prepareSpecial(kButterflySong)
+            .catchError((Object _) {}));
+      } catch (_) {}
+      // Ses gerçekten ilerlemeye başlayınca yedek çip kendiliğinden kalkar.
+      try {
+        _positionSub = AudioService.instance.positionStream.listen(
+          (_) {
+            if (_safeIsAudible()) _hideChip();
           },
           onError: (Object _) {},
         );
       } catch (_) {}
       _chipTimer = Timer(_chipDelay, () {
         if (!mounted) return;
-        if (_safeIsPlaying()) return;
+        if (_safeIsAudible()) return;
         setState(() => _showChip = true);
       });
     }
   }
 
-  bool _safeIsPlaying() {
+  /// iOS play()'i reddederse `isPlaying` yine true olur; konuma bakılır.
+  bool _safeIsAudible() {
     try {
-      return AudioService.instance.isPlaying;
+      return AudioService.instance.isAudible;
     } catch (_) {
       return false;
     }
@@ -114,15 +120,9 @@ class _ButterflyPoemScreenState extends State<ButterflyPoemScreen> {
   void dispose() {
     _chipTimer?.cancel();
     _heartTimer?.cancel();
-    _playingSub?.cancel();
+    _positionSub?.cancel();
     AudioService.instance.endSpecial();
     super.dispose();
-  }
-
-  void _onUnfoldStart() {
-    try {
-      SfxService.instance.paperUnfold();
-    } catch (_) {}
   }
 
   @override
@@ -181,7 +181,6 @@ class _ButterflyPoemScreenState extends State<ButterflyPoemScreen> {
                 child: PoemLetter(
                   poem: kButterflyPoem,
                   lineSize: lineSize,
-                  onUnfoldStart: _onUnfoldStart,
                   onOpened: _onPoemFinished,
                 ),
               ),
