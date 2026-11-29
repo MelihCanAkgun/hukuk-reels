@@ -158,6 +158,9 @@ class _ButterflyLayerState extends State<_ButterflyLayer>
   double _clock = 0;
   double _flapPhase = 0;
   double _glow = 0;
+
+  /// Ekrandaki gövde yönü (radyan); rotanın yönüne yumuşakça döner.
+  double _heading = double.nan;
   int _taps = 0;
 
   // Ürküntü durumu.
@@ -255,6 +258,23 @@ class _ButterflyLayerState extends State<_ButterflyLayer>
       exitDone = progress >= 1.0;
     }
 
+    // Gövde yönü: uçuş yönüne (çıkışta ekran ortasına) yumuşakça döner.
+    var targetHeading = pose.angle;
+    if (_exitOutcome != null) {
+      final center = Offset(_size.width / 2, _size.height / 2);
+      final toCenter = center - position;
+      targetHeading = toCenter.distance > 4
+          ? math.atan2(toCenter.dx, -toCenter.dy)
+          : (_heading.isNaN ? 0.0 : _heading);
+    }
+    if (_heading.isNaN) {
+      _heading = targetHeading;
+    } else {
+      final diff =
+          (targetHeading - _heading + math.pi) % (2 * math.pi) - math.pi;
+      _heading += diff * math.min(1.0, dt * 7);
+    }
+
     // Kanat fazı integre edilir: hız değişince kare zıplamaz.
     _flapPhase += dt * pose.flapSpeed * flapMultiplier;
     final frame = butterflyFrameAt(_flapPhase);
@@ -262,14 +282,14 @@ class _ButterflyLayerState extends State<_ButterflyLayer>
     // Parıltı gövdenin biraz altından (sprite yüksekliğinin ~%25'i) çıkar.
     final below = _spriteSize.height * 0.25 * scale;
     final source = position +
-        Offset(-math.sin(pose.angle) * below, math.cos(pose.angle) * below);
+        Offset(-math.sin(_heading) * below, math.cos(_heading) * below);
     _trail
       ..follow(source, _clock)
       ..update(_clock, dt);
 
     _scene
       ..position = position
-      ..angle = pose.angle
+      ..angle = _heading
       ..scale = scale
       ..glow = glow
       ..opacity = opacity
