@@ -18,6 +18,7 @@ import '../game/block_blast_screen.dart';
 import '../game/game_leaderboard.dart';
 import '../reels/widgets/music_button.dart';
 import '../summaries/summaries_screen.dart';
+import '../surprise/butterfly_surprise_flow.dart';
 import '../surprise/flower_surprise_flow.dart';
 import 'cork_board.dart';
 import 'home_store.dart';
@@ -179,6 +180,11 @@ class _HomeTabState extends State<HomeTab> {
           // olmasın).
           if (_store.isAri && _progress.flowerSurpriseSeen) ...[
             _flowerButton(),
+            const SizedBox(width: 6),
+          ],
+          // Kelebek de yalnız ari'ye ve sürpriz görüldükten sonra.
+          if (_store.isAri && _progress.butterflySurpriseSeen) ...[
+            _butterflyButton(),
             const SizedBox(width: 6),
           ],
           const MusicButton(),
@@ -499,6 +505,38 @@ class _HomeTabState extends State<HomeTab> {
             border: Border.all(color: AppTheme.accent.withValues(alpha: 0.45)),
           ),
           child: const PixelLogo(kLogoTulip, size: 24),
+        ),
+      ),
+    );
+  }
+
+  /// Sürprizden sonra kalan kelebek. Dokununca şiir yeniden açılır; uzun
+  /// basınca sürpriz bir sonraki açılış için sıfırlanır (test amaçlı).
+  Widget _butterflyButton() {
+    return Semantics(
+      button: true,
+      label: 'Kelebeğin şiiri',
+      child: Pressable(
+        onTap: () => openButterflyPoem(context),
+        onLongPress: () async {
+          if (!_store.isAri) return;
+          await _progress.setButterflySurpriseSeen(false);
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text(
+                'Kelebek sıfırlandı: uygulama yeniden açılınca gösterilecek.'),
+          ));
+        },
+        child: Container(
+          width: 40,
+          height: 40,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: AppTheme.accent.withValues(alpha: 0.12),
+            border: Border.all(color: AppTheme.accent.withValues(alpha: 0.45)),
+          ),
+          child: const Text('🦋', style: TextStyle(fontSize: 22)),
         ),
       ),
     );
