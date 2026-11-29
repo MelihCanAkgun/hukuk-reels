@@ -8,6 +8,7 @@ import 'package:hukuk_reels/features/surprise/poem_letter.dart';
 void main() {
   test('şiir metni kullanıcının yazdığıyla birebir aynı', () {
     expect(kButterflyPoem.title, 'BİR VEDA BİN ÖMÜR');
+    expect(kButterflyPoem.date, '30.10.2026');
     expect(kButterflyPoem.stanzas.length, 4);
     for (final s in kButterflyPoem.stanzas) {
       expect(s.length, 4);
@@ -99,6 +100,12 @@ void main() {
     expect(opened, 1);
     expect(find.text('Sen gidince benden de gidiyor, beni ben yapanlar.'),
         findsOneWidget);
+    // Tarih şiirin altında, sağa yaslı.
+    final date = find.text('30.10.2026');
+    expect(date, findsOneWidget);
+    expect(tester.widget<Text>(date).textAlign, TextAlign.right);
+    final last = find.text('Sen gidince benden de gidiyor, beni ben yapanlar.');
+    expect(tester.getTopLeft(date).dy, greaterThan(tester.getTopLeft(last).dy));
     expect(tester.takeException(), isNull);
   });
 }
