@@ -422,7 +422,9 @@ class _ButterflyLayerState extends State<_ButterflyLayer>
                 child: GestureDetector(
                   key: kButterflyHitKey,
                   behavior: HitTestBehavior.opaque,
-                  onTapDown: (details) => _handleTap(
+                  // Parmak kalkınca: iOS Safari dokunmatik pointerdown'ı
+                  // ses için kullanıcı etkinliği saymaz, pointerup'ı sayar.
+                  onTapUp: (details) => _handleTap(
                     _scene.position -
                         const Offset(_kHitSize / 2, _kHitSize / 2) +
                         details.localPosition,
