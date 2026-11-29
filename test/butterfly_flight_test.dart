@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/painting.dart' show EdgeInsets;
@@ -76,14 +77,13 @@ void main() {
         }
       });
 
-      test('angle [-0.35, 0.35] ve flapSpeed [0.75, 1.6] sınırlarında kalır',
-          () {
+      test('angle [-π, π] ve flapSpeed [0.75, 1.6] sınırlarında kalır', () {
         final flight = ButterflyFlight(area: area);
         const step = 1.0 / 30.0;
 
         for (var i = 0; i <= 120 * 30; i++) {
           final pose = flight.poseAt(i * step);
-          expect(pose.angle, inInclusiveRange(-0.35, 0.35));
+          expect(pose.angle, inInclusiveRange(-math.pi, math.pi));
           expect(pose.flapSpeed, inInclusiveRange(0.75, 1.6));
         }
       });
@@ -149,7 +149,7 @@ void main() {
     for (var i = 48; i <= 30 * 30; i++) {
       final pose = flight.poseAt(i / 30.0);
       expect(allowed.contains(pose.position), isTrue);
-      expect(pose.angle, inInclusiveRange(-0.35, 0.35));
+      expect(pose.angle, inInclusiveRange(-math.pi, math.pi));
       expect(pose.flapSpeed, inInclusiveRange(0.75, 1.6));
     }
 
@@ -180,5 +180,28 @@ void main() {
 
     expect(avgSpeed(slow), lessThan(avgSpeed(normal)));
     expect(avgSpeed(normal), lessThan(avgSpeed(fast)));
+  });
+
+  test('kelebek uçtuğu yöne döner ve yönü sık sık değişir', () {
+    final flight = ButterflyFlight(area: phoneArea);
+
+    // Girişte soldan sağa uçar: başı sağa (≈ π/2) bakar.
+    expect(flight.poseAt(0.3).angle, closeTo(math.pi / 2, 0.8));
+
+    // 30 sn boyunca yön en az 6 farklı 45°'lik dilime düşer ve
+    // yön değişimleri (1 sn'de > 30°) sık yaşanır.
+    final sectors = <int>{};
+    var turns = 0;
+    var prev = flight.poseAt(2.0).angle;
+    for (var i = 1; i <= 28; i++) {
+      final a = flight.poseAt(2.0 + i).angle;
+      sectors.add(((a + math.pi) / (math.pi / 4)).floor() % 8);
+      var d = (a - prev).abs();
+      if (d > math.pi) d = 2 * math.pi - d;
+      if (d > math.pi / 6) turns++;
+      prev = a;
+    }
+    expect(sectors.length, greaterThanOrEqualTo(6));
+    expect(turns, greaterThanOrEqualTo(8));
   });
 }

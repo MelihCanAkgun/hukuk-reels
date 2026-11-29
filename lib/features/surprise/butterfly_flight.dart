@@ -18,7 +18,8 @@ class ButterflyPose {
   /// Sprite merkezinin ekran konumu (mantıksal px).
   final Offset position;
 
-  /// Hafif yatış açısı (radyan, [-0.35, 0.35]).
+  /// Gövdenin baktığı yön (radyan, (-π, π]): 0 = başı yukarı, π/2 = sağa.
+  /// Kelebek uçtuğu yöne döner; kanat sekmesi açıyı titretmez.
   final double angle;
 
   /// Kanat çırpma hız çarpanı ([0.75, 1.6]).
@@ -57,6 +58,10 @@ class ButterflyFlight {
     _phaseY0 = rng.nextDouble() * _twoPi;
     _phaseY1 = rng.nextDouble() * _twoPi;
     _phaseY2 = rng.nextDouble() * _twoPi;
+    _phaseZ0 = rng.nextDouble() * _twoPi;
+    _phaseZ1 = rng.nextDouble() * _twoPi;
+    _phaseZ2 = rng.nextDouble() * _twoPi;
+    _phaseZ3 = rng.nextDouble() * _twoPi;
     resize(area);
   }
 
@@ -101,10 +106,21 @@ class ButterflyFlight {
   static const double _bobAmp = 6.0;
   static const double _bobOmega = _twoPi * 2.6;
 
+  // Gerçek kelebek gibi zikzak: orta frekanslı, ekran boyundan bağımsız (px)
+  // küçük salınımlar sık sık yön değiştirtir. Ana genlikler bu pay kadar
+  // daraltılır, böylece rota yine bounds içinde kalır.
+  static const double _zigAmpX = 16.0;
+  static const double _zigAmpY = 12.0;
+  static const double _zigFx0 = 0.53;
+  static const double _zigFx1 = 0.97;
+  static const double _zigFy0 = 0.71;
+  static const double _zigFy1 = 1.31;
+
   // Sayısal türev ve poz türetme sabitleri.
   static const double _diffStep = 1.0 / 120.0;
-  static const double _angleVelScale = 220.0;
-  static const double _maxAngle = 0.35;
+  // Yön, ±0.08 sn'lik pencerede (sekmesiz) hızdan hesaplanır: dönüşler
+  // akıcı, ama zikzaklar görünür.
+  static const double _headingStep = 0.08;
   static const double _minFlapSpeed = 0.75;
   static const double _maxFlapSpeed = 1.6;
   static const double _flapVelScale = 180.0;
@@ -119,6 +135,10 @@ class ButterflyFlight {
   late final double _phaseY0;
   late final double _phaseY1;
   late final double _phaseY2;
+  late final double _phaseZ0;
+  late final double _phaseZ1;
+  late final double _phaseZ2;
+  late final double _phaseZ3;
 
   Size _area;
   Rect _bounds;
@@ -128,6 +148,8 @@ class ButterflyFlight {
   double _halfH = 0.0;
   double _freqScaleX = 1.0;
   double _freqScaleY = 1.0;
+  double _mainScaleX = 1.0;
+  double _mainScaleY = 1.0;
   double _entryStartX = _entryStartOffsetX;
   double _entryStartY = 0.0;
   double _entryEndX = 0.0;
@@ -154,6 +176,8 @@ class ButterflyFlight {
     // Geniş masaüstü veya çok uzun ekranlarda piksel hızının aşırı artmasını önle.
     _freqScaleX = math.min(1.0, _refHalfW / math.max(1.0, _halfW));
     _freqScaleY = math.min(1.0, _refHalfH / math.max(1.0, _halfH));
+    _mainScaleX = math.max(0.5, 1.0 - _zigAmpX / math.max(1.0, _halfW));
+    _mainScaleY = math.max(0.5, 1.0 - _zigAmpY / math.max(1.0, _halfH));
 
     _entryStartX = math.min(_entryStartOffsetX, _bounds.left - 30.0);
     _entryStartY = _bounds.top + _bounds.height * _entryStartYRatio;
@@ -186,7 +210,14 @@ class ButterflyFlight {
     final vy = (p1.dy - p0.dy) / dt;
     final speed = math.sqrt(vx * vx + vy * vy);
 
-    final angle = (vx / _angleVelScale).clamp(-1.0, 1.0) * _maxAngle;
+    // Yön: sekmesiz rotanın hızı (daha geniş pencere) → başı uçtuğu yöne.
+    final h0 = time > _headingStep ? time - _headingStep : 0.0;
+    final h1 = time + _headingStep;
+    final a = _pathAt(h0);
+    final b = _pathAt(h1);
+    final hx = b.dx - a.dx;
+    final hy = b.dy - a.dy;
+    final angle = (hx == 0.0 && hy == 0.0) ? 0.0 : math.atan2(hx, -hy);
     final flapSpeed = (_minFlapSpeed + speed / _flapVelScale)
         .clamp(_minFlapSpeed, _maxFlapSpeed);
 
@@ -195,6 +226,12 @@ class ButterflyFlight {
 
   /// Kanat sekmesi dahil [t] anındaki ekran konumu.
   Offset _positionAt(double t) {
+    final p = _pathAt(t);
+    return Offset(p.dx, p.dy + _bobAmp * math.sin(_bobOmega * t));
+  }
+
+  /// Sekmesiz rota (giriş + gezinme).
+  Offset _pathAt(double t) {
     final cruise = _cruiseAt(t);
     final double x;
     final double y;
@@ -214,8 +251,7 @@ class ButterflyFlight {
       y = cruise.dy;
     }
 
-    final bob = _bobAmp * math.sin(_bobOmega * t);
-    return Offset(x, y + bob);
+    return Offset(x, y);
   }
 
   /// Zaman bükülmüş 3'lü sinüs toplamı ile saf gezinme konumu (`bounds` içinde).
@@ -232,7 +268,18 @@ class ButterflyFlight {
         _ay1 * math.sin(_fy1 * sy + _phaseY1) +
         _ay2 * math.sin(_fy2 * sy + _phaseY2);
 
-    return Offset(_centerX + _halfW * nx, _centerY + _halfH * ny);
+    // Zikzak gerçek zamana bağlı (zaman bükmesinden bağımsız): kelebek
+    // yavaşladığında da kıpır kıpırdır.
+    final zt = _twoPi * t;
+    final zx = 0.6 * math.sin(_zigFx0 * zt + _phaseZ0) +
+        0.4 * math.sin(_zigFx1 * zt + _phaseZ1);
+    final zy = 0.6 * math.sin(_zigFy0 * zt + _phaseZ2) +
+        0.4 * math.sin(_zigFy1 * zt + _phaseZ3);
+
+    return Offset(
+      _centerX + _halfW * _mainScaleX * nx + _zigAmpX * zx,
+      _centerY + _halfH * _mainScaleY * ny + _zigAmpY * zy,
+    );
   }
 
   static double _smoothstep(double x) {

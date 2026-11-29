@@ -51,7 +51,7 @@ void main() {
   group('kButterflyPoem', () {
     test('başlık, kıta yapısı, tüm satırlar ve UTF-8 karakterler birebir doğru',
         () {
-      expect(kButterflyPoem.title, 'bir veda bin ömür');
+      expect(kButterflyPoem.title, 'BİR VEDA BİN ÖMÜR');
       expect(kButterflyPoem.stanzas.length, 4);
       for (final stanza in kButterflyPoem.stanzas) {
         expect(stanza.length, 4);
@@ -173,15 +173,15 @@ void main() {
       }
     });
 
-    test('varsayılan ayarlarla totalDuration 25–45 saniye arasındadır', () {
+    test('varsayılan ayarlarla totalDuration 12–22 saniye arasındadır', () {
       final schedule = TypewriterSchedule(kButterflyPoem);
       expect(
         schedule.totalDuration,
-        greaterThanOrEqualTo(const Duration(seconds: 25)),
+        greaterThanOrEqualTo(const Duration(seconds: 12)),
       );
       expect(
         schedule.totalDuration,
-        lessThanOrEqualTo(const Duration(seconds: 45)),
+        lessThanOrEqualTo(const Duration(seconds: 22)),
       );
     });
   });

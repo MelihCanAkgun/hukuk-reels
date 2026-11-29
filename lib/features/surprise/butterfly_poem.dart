@@ -16,7 +16,7 @@ class Poem {
 
 /// Kelebek sürprizinde daktilo efektiyle gösterilen şiir.
 const Poem kButterflyPoem = Poem(
-  title: 'bir veda bin ömür',
+  title: 'BİR VEDA BİN ÖMÜR',
   stanzas: [
     [
       'Vedalar çok zor oluyor,',

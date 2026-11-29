@@ -163,6 +163,22 @@ class AudioService {
     try {
       if (!_initialized) await init();
       if (!_initialized) return;
+      final state = _player.processingState;
+      if (state == ProcessingState.idle || state == ProcessingState.loading) {
+        // Henüz yüklenmemiş oynatıcıda seek(index:) başlangıç sırasını
+        // sıfırlıyor ve just_audio listenin 0. parçasını (Wildflower)
+        // yüklüyordu; yüklenirken gelen seek ise hiç yok sayılıyor.
+        // Kaynakları istenen parçadan başlayacak şekilde yeniden kur
+        // (preload: false → ağa gitmez, hızlı döner).
+        await _player.setAudioSources(
+          AppConfig.musicTracks.map(_sourceFor).toList(),
+          preload: false,
+          initialIndex: index,
+        );
+        await _player.setLoopMode(LoopMode.one);
+        _play();
+        return;
+      }
       unawaited(_player.setLoopMode(LoopMode.one).catchError((Object _) {}));
       final seek = _player.seek(Duration.zero, index: index);
       if (!_player.playing) _play();
