@@ -46,6 +46,7 @@ class SfxService {
     // Kelebek sürprizi (tools/game_sfx.py üretir)
     'kelebek': 'assets/sfx/kelebek.wav',
     'kelebek_yakala': 'assets/sfx/kelebek_yakala.wav',
+    'kagit': 'assets/sfx/kagit.wav',
     'bonk': 'assets/sfx/bonk.wav',
     'ko': 'assets/sfx/ko.wav',
     'nope': 'assets/sfx/nope.wav',
@@ -186,6 +187,9 @@ class SfxService {
 
   /// Kelebek yakalandı: yükselen parıltı arpeji.
   void butterflyCaught() => _play('kelebek_yakala');
+
+  /// Buruşuk kâğıt açılırken hışırtı.
+  void paperUnfold() => _play('kagit');
 
   /// Soru dövme: her vuruşta biraz tizleşen 8-bit "bonk".
   void bonk(int hits) => _play('bonk',

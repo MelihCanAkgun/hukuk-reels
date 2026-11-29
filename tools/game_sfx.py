@@ -270,6 +270,13 @@ EFFECTS = {
         grains(0.7, 22, vol=0.05, seed=63, lowpass=0.6),
         offsets=[0, 0.05, 0.02, 0.08, 0.14, 0.2, 0.27, 0.1]),
         delay=0.11, feedback=0.25, taps=3),
+    # Buruşuk kâğıt açılıyor: hışırtı taneleri + iki yumuşak kâğıt "şırp"ı.
+    'kagit': lambda: mix(
+        grains(1.1, 90, vol=0.32, seed=71, lowpass=0.55),
+        grains(0.6, 40, vol=0.22, seed=72, lowpass=0.35),
+        noise(0.16, vol=0.18, decay=14, lowpass=0.08, seed=73),
+        noise(0.2, vol=0.16, decay=10, lowpass=0.06, seed=74),
+        offsets=[0, 0.35, 0.05, 0.55]),
 }
 
 

@@ -4,7 +4,7 @@ import 'package:hukuk_reels/core/services/progress_service.dart';
 import 'package:hukuk_reels/features/reels/widgets/music_button.dart';
 import 'package:hukuk_reels/features/surprise/butterfly_poem.dart';
 import 'package:hukuk_reels/features/surprise/butterfly_poem_screen.dart';
-import 'package:hukuk_reels/features/surprise/typewriter_poem.dart';
+import 'package:hukuk_reels/features/surprise/poem_letter.dart';
 import 'package:hukuk_reels/features/surprise/valley_background.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -56,23 +56,26 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
   }
 
-  testWidgets('açılınca vadi, daktilo şiir ve müzik düğmesi var',
+  testWidgets('açılınca vadi, buruşuk kâğıt şiir ve müzik düğmesi var',
       (tester) async {
     setPhone(tester);
     await _open(tester);
     expect(find.byType(ValleyBackground), findsOneWidget);
-    expect(find.byType(TypewriterPoem), findsOneWidget);
+    expect(find.byType(PoemLetter), findsOneWidget);
     expect(find.byType(MusicButton), findsOneWidget);
     expect(find.byTooltip('Kapat'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('şiir sonuna kadar yazılır', (tester) async {
+  testWidgets('kâğıt açılınca şiirin tamamı üstünde', (tester) async {
     setPhone(tester);
     await _open(tester);
-    final total = TypewriterSchedule(kButterflyPoem).totalDuration;
-    await _play(tester, total + const Duration(seconds: 3));
+    await _play(tester, PoemLetter.duration + const Duration(seconds: 1));
+    expect(_hasText(tester, kButterflyPoem.title), isTrue);
+    for (final line in kButterflyPoem.lines) {
+      expect(_hasText(tester, line), isTrue, reason: line);
+    }
     expect(_hasText(tester, _lastLine), isTrue);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
