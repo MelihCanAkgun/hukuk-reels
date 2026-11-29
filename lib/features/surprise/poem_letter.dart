@@ -292,7 +292,7 @@ class PaperMesh {
     final w = size.width, h = size.height;
     final center = Offset(w / 2, h / 2);
     final halfDiag = math.sqrt(w * w + h * h) / 2;
-    final ball = math.min(w, h) * 0.17;
+    final ball = math.min(w, h) * 0.2;
     final out = List<Offset>.filled((cols + 1) * (rows + 1), Offset.zero);
     for (var j = 0; j <= rows; j++) {
       for (var i = 0; i <= cols; i++) {
@@ -300,10 +300,14 @@ class PaperMesh {
         final flat = Offset(w * i / cols, h * j / rows) + _flatJitter[v];
         final rel = flat - center;
         final d = (rel.distance / halfDiag).clamp(0.0, 1.0);
-        final dir = rel.distance < 1e-6 ? Offset.zero : rel / rel.distance;
-        final crumpled = center +
-            dir * ball * (0.35 + 0.65 * math.sqrt(d)) +
-            _ballDir[v] * ball * 0.45;
+        // Top yuvarlak olsun: kâğıdın en-boy oranından bağımsız yön; kenar
+        // noktaları top yüzeyine, içtekiler içe düşer.
+        final n = Offset(rel.dx / (w / 2), rel.dy / (h / 2));
+        final nd = n.distance;
+        final dir = nd < 1e-6 ? Offset.zero : n / nd;
+        final r = math.pow((nd / math.sqrt2).clamp(0.0, 1.0), 0.6).toDouble();
+        final crumpled =
+            center + dir * ball * (0.4 + 0.6 * r) + _ballDir[v] * ball * 0.22;
         // Ortadaki kıvrımlar önce açılır, kenarlar biraz sonra.
         final delay = 0.35 * d;
         final p = ((unfold - delay) / (1 - 0.35)).clamp(0.0, 1.0);
@@ -319,7 +323,7 @@ class PaperMesh {
   static const _dark = Color(0xFFB98F4A);
 
   Color _faceColor(int t, double unfold) {
-    final amount = _shade[t] * 0.42 * (1 - unfold) + _flatShade[t] * 0.07;
+    final amount = _shade[t] * 0.5 * (1 - unfold) + _flatShade[t] * 0.07;
     return amount >= 0
         ? Color.lerp(_base, _light, amount)!
         : Color.lerp(_base, _dark, -amount)!;
