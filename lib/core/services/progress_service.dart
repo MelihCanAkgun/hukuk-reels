@@ -57,7 +57,9 @@ class ProgressService {
   static const _kAvatarVer = 'profile_avatar_ver_v1';
   static const _kAvatarPending = 'profile_avatar_pending_v1';
   static const kFlowerSurpriseSeenKey = 'flower_surprise_seen_v2';
+  static const kButterflySurpriseSeenKey = 'butterfly_surprise_seen_v1';
   bool _flowerSeenMemory = false;
+  bool _butterflySeenMemory = false;
 
   SharedPreferences? _prefs;
 
@@ -357,6 +359,26 @@ class ProgressService {
         await _prefs?.setBool(kFlowerSurpriseSeenKey, true);
       } else {
         await _prefs?.remove(kFlowerSurpriseSeenKey);
+      }
+    } catch (_) {}
+  }
+
+  // ───────────────────────── Kelebek sürprizi ─────────────────────────
+
+  /// Güncellemeyle gelen kelebek sürprizi açılışta bir kez gösterilir.
+  bool get butterflySurpriseSeen =>
+      _butterflySeenMemory ||
+      (_prefs?.getBool(kButterflySurpriseSeenKey) ?? false);
+
+  /// [seen] false ise sürpriz bir sonraki açılışta yeniden gösterilir
+  /// (🦋 düğmesine uzun basarak test için).
+  Future<void> setButterflySurpriseSeen(bool seen) async {
+    _butterflySeenMemory = seen;
+    try {
+      if (seen) {
+        await _prefs?.setBool(kButterflySurpriseSeenKey, true);
+      } else {
+        await _prefs?.remove(kButterflySurpriseSeenKey);
       }
     } catch (_) {}
   }
