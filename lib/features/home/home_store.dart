@@ -32,6 +32,9 @@ class HomeStore with WidgetsBindingObserver {
   /// Bu cihazdaki oyuncu ari (2. oyuncu) mu? Çiçek sürprizi yalnız ona
   /// gösterilir; kimlik henüz bilinmiyorsa (null) hiçbir şey gösterilmez.
   bool get isAri => me == 2;
+
+  /// Kelebek sürprizini görenler: ari ve (kendisi de bakabilsin diye) mqcan.
+  bool get seesButterfly => me == 1 || me == 2;
   bool connected = false, loaded = false;
 
   /// Son yenilemede sunucuya ulaşılamadıysa (liste önbellekten).

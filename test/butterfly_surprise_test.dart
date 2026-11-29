@@ -55,7 +55,26 @@ void main() {
     await progress.setButterflySurpriseSeen(false);
   });
 
-  for (final me in const [1, null]) {
+  testWidgets('mqcan (player 1) sees the butterfly but never the flower',
+      (tester) async {
+    _setMe(1);
+    await progress.setFlowerSurpriseSeen(false);
+    await _launch(tester);
+    expect(find.byType(ConfidenceGateScreen), findsNothing);
+    expect(hit, findsOneWidget);
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(hit);
+      await _play(tester, 0.3);
+    }
+    await _play(tester, 1.5);
+    expect(find.byType(ButterflyPoemScreen), findsOneWidget);
+    expect(progress.butterflySurpriseSeen, isTrue);
+    expect(progress.flowerSurpriseSeen, isFalse);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  for (final me in const [null]) {
     testWidgets('player $me never sees the butterfly or its button',
         (tester) async {
       _setMe(me);
