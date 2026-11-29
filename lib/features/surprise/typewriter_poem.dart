@@ -49,12 +49,12 @@ class TypewriterSchedule {
   TypewriterSchedule(
     this.poem, {
     this.startDelay = const Duration(milliseconds: 600),
-    this.charDelay = const Duration(milliseconds: 35),
-    this.commaPause = const Duration(milliseconds: 110),
-    this.periodPause = const Duration(milliseconds: 160),
-    this.titlePause = const Duration(milliseconds: 900),
-    this.linePause = const Duration(milliseconds: 220),
-    this.stanzaPause = const Duration(milliseconds: 1100),
+    this.charDelay = const Duration(milliseconds: 14),
+    this.commaPause = const Duration(milliseconds: 45),
+    this.periodPause = const Duration(milliseconds: 70),
+    this.titlePause = const Duration(milliseconds: 700),
+    this.linePause = const Duration(milliseconds: 90),
+    this.stanzaPause = const Duration(milliseconds: 1000),
   }) {
     _buildTimeline();
   }
@@ -252,6 +252,9 @@ class TypewriterPoem extends StatefulWidget {
     this.padding = const EdgeInsets.fromLTRB(24, 36, 24, 64),
     this.autoStart = true,
     this.onFinished,
+    this.maxWidth = 560,
+    this.panelDecoration,
+    this.panelPadding = const EdgeInsets.fromLTRB(22, 22, 22, 26),
   });
 
   final Poem poem;
@@ -269,6 +272,14 @@ class TypewriterPoem extends StatefulWidget {
   /// Şiir tamamen bittiğinde bir kez çağrılır.
   final VoidCallback? onFinished;
 
+  /// Şiir bloğunun en geniş hali (yatayda ortalanır).
+  final double maxWidth;
+
+  /// Verilirse şiir, kıtalarla birlikte aşağı doğru uzayan bu panelin içinde
+  /// durur (arka planla karışmasın diye). Başlık başlayınca belirir.
+  final BoxDecoration? panelDecoration;
+  final EdgeInsetsGeometry panelPadding;
+
   @override
   TypewriterPoemState createState() => TypewriterPoemState();
 }
@@ -279,22 +290,25 @@ class TypewriterPoemState extends State<TypewriterPoem>
   static const Duration _blinkHalfPeriod = Duration(milliseconds: 500);
   static const Duration _endCursorDuration = Duration(seconds: 2);
   static const Duration _userScrollHold = Duration(seconds: 3);
-  static const double _maxPoemWidth = 560;
   static const double _titleBottomGap = 30;
   static const double _stanzaGap = 26;
 
-  static const Shadow _defaultShadow = Shadow(
-    color: Color(0xAA1B1838),
-    blurRadius: 8,
-    offset: Offset(0, 2),
-  );
+  // Piksel yazıya ince koyu kontur + yumuşak gölge: parlak yıldızların
+  // üstünde de harfler seçilir.
+  static const List<Shadow> _defaultShadows = [
+    Shadow(color: Color(0xE6141A3A), offset: Offset(1.5, 0)),
+    Shadow(color: Color(0xE6141A3A), offset: Offset(-1.5, 0)),
+    Shadow(color: Color(0xE6141A3A), offset: Offset(0, 1.5)),
+    Shadow(color: Color(0xE6141A3A), offset: Offset(0, -1.5)),
+    Shadow(color: Color(0xAA0B0E24), blurRadius: 8, offset: Offset(0, 2)),
+  ];
 
   static const TextStyle _defaultTitleStyle = TextStyle(
     fontFamily: 'PixelifySans',
     fontSize: 30,
     color: Color(0xFFFFF6FB),
     letterSpacing: 1.2,
-    shadows: [_defaultShadow],
+    shadows: _defaultShadows,
   );
 
   static const TextStyle _defaultLineStyle = TextStyle(
@@ -302,7 +316,7 @@ class TypewriterPoemState extends State<TypewriterPoem>
     fontSize: 18,
     height: 1.55,
     color: Color(0xFFF4F1FF),
-    shadows: [_defaultShadow],
+    shadows: _defaultShadows,
   );
 
   static const TextStyle _hiddenTextStyle = TextStyle(
@@ -602,6 +616,22 @@ class TypewriterPoemState extends State<TypewriterPoem>
     );
   }
 
+  /// [panelDecoration] verilmişse içeriği panelle sarar; panel ilk harfle
+  /// yumuşakça belirir.
+  Widget _panel(Widget child, {required bool visible}) {
+    final decoration = widget.panelDecoration;
+    if (decoration == null) return child;
+    return AnimatedOpacity(
+      opacity: visible ? 1 : 0,
+      duration: const Duration(milliseconds: 500),
+      curve: Curves.easeOut,
+      child: DecoratedBox(
+        decoration: decoration,
+        child: Padding(padding: widget.panelPadding, child: child),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final titleStyle = widget.titleStyle ?? _defaultTitleStyle;
@@ -675,12 +705,15 @@ class TypewriterPoemState extends State<TypewriterPoem>
             padding: widget.padding,
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: _maxPoemWidth),
+                constraints: BoxConstraints(maxWidth: widget.maxWidth),
                 child: SizedBox(
                   width: double.infinity,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: children,
+                  child: _panel(
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: children,
+                    ),
+                    visible: children.isNotEmpty,
                   ),
                 ),
               ),
