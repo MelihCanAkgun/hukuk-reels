@@ -17,7 +17,7 @@ import 'package:flutter/foundation.dart';
 /// burada olduğunu denetler: yeni bir emoji kullanınca buraya da ekle.
 const kAppSymbols =
     '→↔⏱○●★♥⚔⚡✈✓✕✗⭐🌷🍿🎉🎞🎬🎲🏃🏆🏏👆👇👈👉👋👤💌💕💖💗💞💥💪💬📌📚📺'
-    '🔁🔍🔥😅😆😈😎😘😝😟😤😭😿🙄🙈🛠🤔🥰🥹🥺🧠🪓🫂'
+    '🔁🔍🔥😅😆😈😎😘😝😟😤😭😿🙄🙈🛠🤔🥰🥹🥺🧠🪓🫂🦋🎵😔'
     // Bildirim ve mesajlarda sık geçenler (oyuncu adı, not, yorum).
     '❤🧡💛💚💙💜🖤🤍💘💝😀😂🤣😊😍😉😋😜🤗😴😢😡👍👏🙏✨🎁🎂🌹☕🍕🍫🐱🐶🌙☀⏳🪙🎮🎯';
 
