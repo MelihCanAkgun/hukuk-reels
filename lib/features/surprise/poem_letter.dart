@@ -94,8 +94,11 @@ class _PoemLetterState extends State<PoemLetter>
   static double _interval(double t, double a, double b) =>
       ((t - a) / (b - a)).clamp(0.0, 1.0);
 
-  String get _semanticsLabel =>
-      '${widget.poem.title}. ${widget.poem.lines.join(' ')}';
+  String get _semanticsLabel => [
+        widget.poem.title,
+        widget.poem.lines.join(' '),
+        if (widget.poem.date != null) widget.poem.date!,
+      ].join('. ');
 
   static const _ink = Color(0xFF3B2414);
 
@@ -124,6 +127,20 @@ class _PoemLetterState extends State<PoemLetter>
       for (final l in widget.poem.stanzas[i]) {
         children.add(Text(l, style: line));
       }
+    }
+    final date = widget.poem.date;
+    if (date != null) {
+      children
+        ..add(SizedBox(height: size * 1.2))
+        ..add(Text(
+          date,
+          textAlign: TextAlign.right,
+          style: line.copyWith(
+            fontSize: size * 0.9,
+            color: _ink.withValues(alpha: 0.78),
+            letterSpacing: 1,
+          ),
+        ));
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

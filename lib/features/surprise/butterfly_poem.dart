@@ -1,6 +1,6 @@
 /// Kelebek sürprizi şiiri için veri modeli.
 class Poem {
-  const Poem({required this.title, required this.stanzas});
+  const Poem({required this.title, required this.stanzas, this.date});
 
   /// Şiirin başlığı.
   final String title;
@@ -8,15 +8,19 @@ class Poem {
   /// Kıta listesi; her kıta satırlardan oluşur.
   final List<List<String>> stanzas;
 
+  /// Şiirin altına, sağa yaslı yazılan tarih (ör. '30.10.2026').
+  final String? date;
+
   /// Tüm satırlar sırayla (kıtalar düzleştirilmiş).
   List<String> get lines => [
         for (final stanza in stanzas) ...stanza,
       ];
 }
 
-/// Kelebek sürprizinde daktilo efektiyle gösterilen şiir.
+/// Kelebek sürprizinde buruşuk kâğıtta gösterilen şiir.
 const Poem kButterflyPoem = Poem(
   title: 'BİR VEDA BİN ÖMÜR',
+  date: '30.10.2026',
   stanzas: [
     [
       'Vedalar çok zor oluyor,',
