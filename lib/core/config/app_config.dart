@@ -37,6 +37,7 @@ class AppConfig {
     'assets/audio/Rezilligi_Insan_Denenlerin.m4a',
     'assets/audio/Dostum_Degil_Uykular.m4a',
     'assets/audio/Something.m4a',
+    'assets/audio/Sen_Yokken.m4a',
   ];
 
   /// Müzik açılışta otomatik başlasın mı? (Web'de tarayıcı ilk dokunuşu
