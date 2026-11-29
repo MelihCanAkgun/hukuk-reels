@@ -13,6 +13,7 @@ import '../home/home_tab.dart';
 import '../profile/profile_avatar.dart';
 import '../profile/profile_settings_screen.dart';
 import '../study/study_screen.dart';
+import '../surprise/butterfly_surprise_flow.dart';
 import '../surprise/flower_surprise_flow.dart';
 
 /// Uygulamanın kabuğu: altta (geniş yatay ekranda solda) beş sekme.
@@ -68,11 +69,14 @@ class HomeShellState extends State<HomeShell> {
   /// Kurulmuş sekmelerin widget örnekleri (bkz. [select]).
   final Map<int, Widget> _pages = {};
 
-  /// Açılış denetimleri (Battle odası) bitti; çiçek sürprizi sorulabilir.
-  bool _flowerReady = false;
+  /// Açılış denetimleri (Battle odası) bitti; sürprizler gösterilebilir.
+  bool _surpriseReady = false;
 
   /// Çiçek sürprizi bu oturumda bir kez sorulur (çift gösterim olmasın).
   bool _flowerOffered = false;
+
+  /// Kelebek sürprizi bu oturumda bir kez gösterilir (çift gösterim olmasın).
+  bool _butterflyOffered = false;
 
   @override
   void initState() {
@@ -82,7 +86,7 @@ class HomeShellState extends State<HomeShell> {
       ..start()
       ..refresh(force: true)
       // Oyuncu kimliği (önbellekten ya da sunucudan) sonradan gelebilir.
-      ..changes.addListener(_maybeShowFlower);
+      ..changes.addListener(_maybeShowSurprise);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       // Sayfa yenilenirse kayıtlı Battle odasına (bağlanma süresi içinde)
       // doğrudan dönülür.
@@ -93,22 +97,36 @@ class HomeShellState extends State<HomeShell> {
             MaterialPageRoute<void>(builder: (_) => const BlockBattleLobby()));
         return;
       }
-      _flowerReady = true;
-      _maybeShowFlower();
+      _surpriseReady = true;
+      _maybeShowSurprise();
     });
   }
 
-  /// Güncellemeyle gelen çiçek sürprizi: yalnız ari'ye (me == 2), ilk
-  /// açılışta bir kez. Kimlik bilinmiyorsa beklenir; bilinince sorulur.
-  Future<void> _maybeShowFlower() async {
-    if (!mounted || !_flowerReady || _flowerOffered) return;
-    if (!HomeStore.instance.isAri || _progress.flowerSurpriseSeen) return;
+  /// Güncellemeyle gelen sürprizler: yalnız ari'ye (me == 2), sırayla ve her
+  /// biri ilk açılışta bir kez. Önce çiçek; çiçek görülmüşse kelebek (ikisi
+  /// aynı anda gösterilmez). Kimlik bilinmiyorsa beklenir; bilinince gösterilir.
+  Future<void> _maybeShowSurprise() async {
+    if (!mounted || !_surpriseReady || !HomeStore.instance.isAri) return;
     // Başka bir ekran açıksa üstüne binilmez; sonraki değişiklikte ya da
     // açılışta yeniden denenir.
     if (ModalRoute.of(context)?.isCurrent != true) return;
-    _flowerOffered = true;
-    await showFlowerSurpriseGate(context);
-    // Ana sayfa çiçek düğmesini göstersin: açık sekme yeni örnek alır.
+    if (!_progress.flowerSurpriseSeen) {
+      if (_flowerOffered) return;
+      _flowerOffered = true;
+      await showFlowerSurpriseGate(context);
+      if (!mounted) return;
+      // Ana sayfa çiçek düğmesini göstersin: açık sekme yeni örnek alır.
+      setState(() => _pages[_index] = _page(_index));
+      // Çiçek görülmediyse (kapı kapatıldıysa) kelebeğe geçilmez.
+      if (!_progress.flowerSurpriseSeen ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+    }
+    if (_progress.butterflySurpriseSeen || _butterflyOffered) return;
+    _butterflyOffered = true;
+    await showButterflySurprise(context);
+    // Ana sayfa 🦋 düğmesini göstersin: açık sekme yeni örnek alır.
     if (mounted) setState(() => _pages[_index] = _page(_index));
   }
 
@@ -118,7 +136,7 @@ class HomeShellState extends State<HomeShell> {
       c.dispose();
     }
     HomeStore.instance
-      ..changes.removeListener(_maybeShowFlower)
+      ..changes.removeListener(_maybeShowSurprise)
       ..stop();
     super.dispose();
   }
