@@ -249,6 +249,27 @@ EFFECTS = {
         bell(0.5, note(91), vol=0.14, decay=5),
         bell(0.6, note(96), vol=0.12, decay=4.5),
         offsets=[0, 0, 0.08, 0.17]),
+    # Kelebek sürprizi — dokunuş: üç hızlı kanat hışırtısı + iki ışıltılı,
+    # yumuşak çan notası (pentatonik), hafif yankı.
+    'kelebek': lambda: echo(mix(
+        noise(0.05, vol=0.22, decay=70, lowpass=0.12, seed=51),
+        noise(0.05, vol=0.18, decay=70, lowpass=0.12, seed=52),
+        noise(0.05, vol=0.14, decay=70, lowpass=0.12, seed=53),
+        bell(0.45, note(88), vol=0.13, decay=6),
+        bell(0.5, note(95), vol=0.10, decay=5.5),
+        offsets=[0, 0.045, 0.09, 0.03, 0.1]), delay=0.09, feedback=0.22, taps=2),
+    # Kelebek yakalandı: yükselen parıltı arpeji + kanat hışırtısı + ışıltı.
+    'kelebek_yakala': lambda: echo(mix(
+        noise(0.06, vol=0.2, decay=60, lowpass=0.12, seed=61),
+        noise(0.06, vol=0.16, decay=60, lowpass=0.12, seed=62),
+        bell(0.6, note(84), vol=0.12, decay=4.5),
+        bell(0.6, note(88), vol=0.12, decay=4.5),
+        bell(0.6, note(91), vol=0.12, decay=4.5),
+        bell(0.7, note(96), vol=0.12, decay=4.0),
+        bell(0.9, note(100), vol=0.11, decay=3.2),
+        grains(0.7, 22, vol=0.05, seed=63, lowpass=0.6),
+        offsets=[0, 0.05, 0.02, 0.08, 0.14, 0.2, 0.27, 0.1]),
+        delay=0.11, feedback=0.25, taps=3),
 }
 
 

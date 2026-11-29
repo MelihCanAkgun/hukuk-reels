@@ -377,14 +377,14 @@ class _ButterflyLayerState extends State<_ButterflyLayer>
         ));
       }
       _trail.burst(position, _clock, count: 26);
-      _chime();
+      _sfx(() => SfxService.instance.butterflyCaught());
       _haptic(HapticFeedback.lightImpact);
       _beginExit(ButterflyOutcome.caught);
       return;
     }
 
     _trail.burst(position, _clock, count: 14);
-    _chime();
+    _sfx(() => SfxService.instance.butterflyTap(_taps));
     _haptic(HapticFeedback.selectionClick);
 
     // Ürküntü: dokunma noktasından ters yöne kaç.
@@ -395,9 +395,9 @@ class _ButterflyLayerState extends State<_ButterflyLayer>
     _sinceTap = 0;
   }
 
-  void _chime() {
+  void _sfx(void Function() play) {
     try {
-      SfxService.instance.chime();
+      play();
     } catch (_) {
       // Ses çalınamasa da kelebek akışı bozulmasın.
     }

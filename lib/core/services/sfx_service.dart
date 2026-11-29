@@ -43,6 +43,9 @@ class SfxService {
     'combo': 'assets/sfx/combo.wav',
     'over': 'assets/sfx/over.wav',
     'chime': 'assets/sfx/chime.wav',
+    // Kelebek sürprizi (tools/game_sfx.py üretir)
+    'kelebek': 'assets/sfx/kelebek.wav',
+    'kelebek_yakala': 'assets/sfx/kelebek_yakala.wav',
     'bonk': 'assets/sfx/bonk.wav',
     'ko': 'assets/sfx/ko.wav',
     'nope': 'assets/sfx/nope.wav',
@@ -175,6 +178,14 @@ class SfxService {
 
   /// Bukete dokunma: tatlı "bıling"; her seferinde perdesi biraz değişir.
   void chime() => _play('chime', rate: 0.92 + _rng.nextDouble() * 0.2);
+
+  /// Kelebeğe dokunma: kanat hışırtısı + ışıltı; her dokunuşta biraz
+  /// tizleşir ([taps] = o ana kadarki dokunuş sayısı, 1'den).
+  void butterflyTap(int taps) => _play('kelebek',
+      rate: 0.96 + (taps - 1).clamp(0, 4) * 0.12 + _rng.nextDouble() * 0.04);
+
+  /// Kelebek yakalandı: yükselen parıltı arpeji.
+  void butterflyCaught() => _play('kelebek_yakala');
 
   /// Soru dövme: her vuruşta biraz tizleşen 8-bit "bonk".
   void bonk(int hits) => _play('bonk',
