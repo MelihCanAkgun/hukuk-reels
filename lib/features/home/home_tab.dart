@@ -183,7 +183,7 @@ class _HomeTabState extends State<HomeTab> {
             const SizedBox(width: 6),
           ],
           // Kelebek de yalnız ari'ye ve sürpriz görüldükten sonra.
-          if (_store.isAri && _progress.butterflySurpriseSeen) ...[
+          if (_store.seesButterfly && _progress.butterflySurpriseSeen) ...[
             _butterflyButton(),
             const SizedBox(width: 6),
           ],
@@ -519,7 +519,7 @@ class _HomeTabState extends State<HomeTab> {
       child: Pressable(
         onTap: () => openButterflyPoem(context),
         onLongPress: () async {
-          if (!_store.isAri) return;
+          if (!_store.seesButterfly) return;
           await _progress.setButterflySurpriseSeen(false);
           if (!mounted) return;
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(

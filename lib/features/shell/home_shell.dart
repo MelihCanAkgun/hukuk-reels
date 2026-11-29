@@ -106,11 +106,13 @@ class HomeShellState extends State<HomeShell> {
   /// biri ilk açılışta bir kez. Önce çiçek; çiçek görülmüşse kelebek (ikisi
   /// aynı anda gösterilmez). Kimlik bilinmiyorsa beklenir; bilinince gösterilir.
   Future<void> _maybeShowSurprise() async {
-    if (!mounted || !_surpriseReady || !HomeStore.instance.isAri) return;
+    final store = HomeStore.instance;
+    if (!mounted || !_surpriseReady || !store.seesButterfly) return;
     // Başka bir ekran açıksa üstüne binilmez; sonraki değişiklikte ya da
     // açılışta yeniden denenir.
     if (ModalRoute.of(context)?.isCurrent != true) return;
-    if (!_progress.flowerSurpriseSeen) {
+    // Çiçek yalnız ari'ye; mqcan doğrudan kelebeği görür.
+    if (store.isAri && !_progress.flowerSurpriseSeen) {
       if (_flowerOffered) return;
       _flowerOffered = true;
       await showFlowerSurpriseGate(context);

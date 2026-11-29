@@ -20,9 +20,9 @@ Route<void> _fade(Widget page) => PageRouteBuilder<void>(
 /// Kelebek yakalanınca ya da süre dolunca şiir sayfası açılır ve şarkı çalar.
 /// Sürpriz, şiir sayfası açılırken görülmüş sayılır; ondan önce uygulama
 /// kapanırsa (ya da katman iptal olursa) bir sonraki açılışta kelebek yeniden
-/// gelir. Yalnız ari'ye ([HomeStore.isAri]) gösterilir.
+/// gelir. ari'ye ve mqcan'a ([HomeStore.seesButterfly]) gösterilir.
 Future<void> showButterflySurprise(BuildContext context) async {
-  if (!HomeStore.instance.isAri) return;
+  if (!HomeStore.instance.seesButterfly) return;
   // Şarkı kelebek uçarken önceden yüklenir: iOS, 3. dokunuşta ancak hazır
   // kaynağı beklemeden çalabilir.
   unawaited(AudioService.instance.prepareSpecial(kButterflySong));
@@ -30,7 +30,7 @@ Future<void> showButterflySurprise(BuildContext context) async {
     context,
     // Son dokunuşun içinde senkron: web'de ses için kullanıcı etkileşimi şart.
     onCaught: () {
-      if (HomeStore.instance.isAri) {
+      if (HomeStore.instance.seesButterfly) {
         unawaited(AudioService.instance.playSpecial(kButterflySong));
       }
     },
@@ -38,7 +38,7 @@ Future<void> showButterflySurprise(BuildContext context) async {
   // İptal edildiyse (ya da bu arada oyuncu değiştiyse) görülmüş sayılmaz.
   if (outcome == ButterflyOutcome.cancelled ||
       !context.mounted ||
-      !HomeStore.instance.isAri) {
+      !HomeStore.instance.seesButterfly) {
     return;
   }
   if (outcome == ButterflyOutcome.timedOut) {
@@ -54,7 +54,7 @@ Future<void> showButterflySurprise(BuildContext context) async {
 /// 🦋 düğmesi: şiiri istediği zaman yeniden aç (yalnız ari). Dokunuşun
 /// içinden çağrılmalı (şarkı senkron başlatılır).
 Future<void> openButterflyPoem(BuildContext context) async {
-  if (!HomeStore.instance.isAri) return;
+  if (!HomeStore.instance.seesButterfly) return;
   unawaited(AudioService.instance.playSpecial(kButterflySong));
   await Navigator.of(context).push(_fade(const ButterflyPoemScreen()));
 }
