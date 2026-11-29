@@ -6,15 +6,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../../core/services/audio_service.dart';
+import '../../core/services/sfx_service.dart';
 import '../reels/widgets/music_button.dart';
 import 'butterfly_config.dart';
 import 'butterfly_poem.dart';
 import 'butterfly_sprite.dart';
-import 'typewriter_poem.dart';
+import 'poem_letter.dart';
 import 'valley_background.dart';
 
-/// Kelebek sürprizinin şiir sayfası: piksel-art vadi arka planı üzerinde
-/// şiir daktilo efektiyle belirir, köşede bir kelebek kanat çırpar.
+/// Kelebek sürprizinin şiir sayfası: piksel-art vadi arka planına buruşuk
+/// sarı bir kâğıt düşer, açılır ve üstünde şiir belirir; köşede bir kelebek
+/// kanat çırpar.
 ///
 /// Şarkıyı sayfayı açan akış başlatır. Zaman aşımıyla açılışta dokunuş
 /// olmadığından tarayıcı otomatik çalmayı engellemiş olabilir; bu durumda
@@ -117,54 +119,19 @@ class _ButterflyPoemScreenState extends State<ButterflyPoemScreen> {
     super.dispose();
   }
 
-  /// Şiir paneli: arka planı yumuşakça kapatan yarı saydam gece mavisi,
-  /// ince buz mavisi kenar ve hafif mavi ışıltı (piksel temasına uygun,
-  /// köşeleri az yuvarlak).
-  static const BoxDecoration _panelDecoration = BoxDecoration(
-    color: Color(0xB3121633),
-    borderRadius: BorderRadius.all(Radius.circular(10)),
-    border:
-        Border.fromBorderSide(BorderSide(color: Color(0x55A7D8F5), width: 1.5)),
-    boxShadow: [
-      BoxShadow(color: Color(0x40A7D8F5), blurRadius: 24),
-      BoxShadow(color: Color(0x66080A1E), blurRadius: 12, offset: Offset(0, 4)),
-    ],
-  );
-
-  // Piksel yazıya ince koyu kontur: panel üstünde de net okunur.
-  static const List<Shadow> _outline = [
-    Shadow(color: Color(0xE60B0E24), offset: Offset(1.5, 0)),
-    Shadow(color: Color(0xE60B0E24), offset: Offset(-1.5, 0)),
-    Shadow(color: Color(0xE60B0E24), offset: Offset(0, 1.5)),
-    Shadow(color: Color(0xE60B0E24), offset: Offset(0, -1.5)),
-  ];
-
-  static TextStyle _titleStyle(double lineSize) => TextStyle(
-        fontFamily: 'PixelifySans',
-        fontSize: (lineSize * 1.45).clamp(28.0, 40.0),
-        color: const Color(0xFFFFF6FB),
-        letterSpacing: 2,
-        shadows: const [
-          ..._outline,
-          Shadow(color: Color(0x99A7D8F5), blurRadius: 14),
-        ],
-      );
-
-  static TextStyle _lineStyle(double lineSize) => TextStyle(
-        fontFamily: 'PixelifySans',
-        fontSize: lineSize,
-        height: 1.5,
-        color: const Color(0xFFF7F4FF),
-        shadows: _outline,
-      );
+  void _onUnfoldStart() {
+    try {
+      SfxService.instance.paperUnfold();
+    } catch (_) {}
+  }
 
   @override
   Widget build(BuildContext context) {
     final pad = MediaQuery.paddingOf(context);
     final width = MediaQuery.sizeOf(context).width;
     final narrow = width < 420;
-    // Telefonda ~20 px, geniş ekranda 27 px'e kadar büyür.
-    final lineSize = (width / 19).clamp(19.0, 27.0);
+    // Kâğıttaki yazı: telefonda ~17-18 px, geniş ekranda 24 px'e kadar.
+    final lineSize = (width / 22).clamp(16.5, 24.0);
     return Scaffold(
       backgroundColor: _bg,
       body: Stack(
@@ -208,17 +175,15 @@ class _ButterflyPoemScreenState extends State<ButterflyPoemScreen> {
                   stops: [0, max(0.0, 1 - 40 / h), 1],
                 ).createShader(bounds);
               },
-              child: TypewriterPoem(
-                poem: kButterflyPoem,
+              child: SingleChildScrollView(
                 padding: EdgeInsets.fromLTRB(
-                    narrow ? 14 : 24, 8, narrow ? 14 : 24, pad.bottom + 96),
-                maxWidth: 720,
-                titleStyle: _titleStyle(lineSize),
-                lineStyle: _lineStyle(lineSize),
-                panelDecoration: _panelDecoration,
-                panelPadding: EdgeInsets.fromLTRB(
-                    narrow ? 18 : 30, 24, narrow ? 18 : 30, 28),
-                onFinished: _onPoemFinished,
+                    narrow ? 12 : 24, 10, narrow ? 12 : 24, pad.bottom + 96),
+                child: PoemLetter(
+                  poem: kButterflyPoem,
+                  lineSize: lineSize,
+                  onUnfoldStart: _onUnfoldStart,
+                  onOpened: _onPoemFinished,
+                ),
               ),
             ),
           ),
