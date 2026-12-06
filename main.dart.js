@@ -116586,7 +116586,7 @@ var $async$F_=A.w(function(a,b){if(a===1)return A.r(b,r)
 for(;;)switch(s){case 0:o=q.c
 o.toString
 s=2
-return A.m(A.bju(o,"Tamam",!0,"Nas\u0131ld\u0131? K\u0131sa bir yorum\u2026",q.f,140,null,null,"Yorumun"),$async$F_)
+return A.m(A.bju(o,"Tamam",!0,"Nas\u0131ld\u0131? K\u0131sa bir yorum\u2026",q.f,300,null,null,"Yorumun"),$async$F_)
 case 2:p=b
 if(p!=null&&q.c!=null)q.B(new A.aOZ(q,p))
 return A.t(null,r)}})
