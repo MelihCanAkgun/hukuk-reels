@@ -48,12 +48,22 @@
     ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'].forEach(function (type) {
       document.addEventListener(type, _unlock, { passive: true, capture: true });
     });
-    // iOS 17+: yalnız WebAudio çalarken sessiz mod anahtarı efektleri
-    // susturur (müzik bir kez çalınca açılan da buydu). Müzikle aynı
-    // "playback" oturumu kullanılır.
-    try {
-      if (navigator.audioSession) navigator.audioSession.type = 'playback';
-    } catch (e) {}
+    // iOS ses oturumu: "playback" arka plandaki sesi (Spotify vb.) keser ve
+    // kilit ekranında oynatıcı açar; "ambient" onlarla karışır ama sessiz
+    // mod anahtarı efektleri susturur. Varsayılan ambient: uygulamaya girmek
+    // Spotify'ı durdurmaz. Yalnızca uygulamanın şarkısı çalarken playback.
+    var _playingMusic = new Set();
+    function _setSession(type) {
+      try {
+        if (navigator.audioSession && navigator.audioSession.type !== type) {
+          navigator.audioSession.type = type;
+        }
+      } catch (e) {}
+    }
+    function _syncSession() {
+      _setSession(_playingMusic.size ? 'playback' : 'ambient');
+    }
+    _syncSession();
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden) _resumeCtx();
     });
@@ -112,11 +122,32 @@ function _wireMusicElement(el) {
     console.warn('[Audio] Ses kontrolü bağlanamadı:', error.name);
   }
 }
-if (_isIOS && window.HTMLMediaElement) {
+// Şarkı çalarken oturumu "playback"e al (sessiz modda da duyulsun, diğer
+// uygulamaların sesi dursun); durunca/bitince "ambient"e geri dön.
+var _trackedEls = new WeakSet();
+function _trackMusicElement(el) {
+  if (el.tagName !== 'AUDIO' || _trackedEls.has(el) || !el.addEventListener) return;
+  _trackedEls.add(el);
+  var stop = function () { _playingMusic.delete(el); _syncSession(); };
+  ['pause', 'ended', 'emptied', 'error'].forEach(function (type) {
+    el.addEventListener(type, stop);
+  });
+}
+if (window.HTMLMediaElement && (_isIOS || navigator.audioSession)) {
   var _nativeMediaPlay = window.HTMLMediaElement.prototype.play;
   window.HTMLMediaElement.prototype.play = function () {
-    _wireMusicElement(this);
-    _resumeCtx();
-    return _nativeMediaPlay.apply(this, arguments);
+    var el = this;
+    if (el.tagName === 'AUDIO') {
+      _trackMusicElement(el);
+      _playingMusic.add(el);
+      _syncSession(); // play()'den ÖNCE: oturum türü bu çalışta geçerli olsun
+    }
+    _wireMusicElement(el);
+    if (_isIOS) _resumeCtx();
+    var result = _nativeMediaPlay.apply(el, arguments);
+    if (el.tagName === 'AUDIO' && result && result.catch) {
+      result.catch(function () { _playingMusic.delete(el); _syncSession(); });
+    }
+    return result;
   };
 }

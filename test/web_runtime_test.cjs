@@ -5,7 +5,9 @@ const vm = require('node:vm');
 async function main() {
   const handlers = {}, documentHandlers = {}, sources = [], mediaSources = [];
   class MediaElement {
-    constructor(tagName = 'AUDIO') { this.tagName = tagName; this.promise = Promise.resolve(); this.playbackRate = 1; this.preservesPitch = true; }
+    constructor(tagName = 'AUDIO') { this.tagName = tagName; this.promise = Promise.resolve(); this.playbackRate = 1; this.preservesPitch = true; this.listeners = {}; }
+    addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); }
+    emit(type) { for (const fn of this.listeners[type] ?? []) fn(); }
     play() { this.played = true; return this.promise; }
   }
   let context;
@@ -50,9 +52,9 @@ async function main() {
     assert.equal(context.state, 'running', type);
   }
   assert.equal(sources.filter(s => s.buffer?.length === 1).length, 1);
-  // Effects use the same "playback" session as music: not muted by the
-  // silent switch only until the music has played once.
-  assert.equal(audio.navigator.audioSession.type, 'playback');
+  // Opening the app or playing effects must not stop other apps' audio
+  // (Spotify): the session stays "ambient" until the app's own music plays.
+  assert.equal(audio.navigator.audioSession.type, 'ambient');
 
   // Detached just_audio elements never appear in querySelectorAll or bubble
   // events to document. The actual native play call must register them.
@@ -60,6 +62,9 @@ async function main() {
   audio.musicSetVolume(0.18);
   assert.equal(track.play(), track.promise);
   assert.equal(track.played, true);
+  assert.equal(audio.navigator.audioSession.type, 'playback', 'music takes over');
+  track.emit('pause');
+  assert.equal(audio.navigator.audioSession.type, 'ambient', 'paused music releases');
   assert.equal(mediaSources.length, 1);
   assert.equal(mediaSources[0].gain.gain.value, 0.18);
   audio.musicSetVolume(0);
@@ -67,6 +72,11 @@ async function main() {
   track.play();
   assert.equal(mediaSources.length, 1, 'one media source per element');
   const nextTrack = new MediaElement(); nextTrack.play();
+  track.emit('ended');
+  assert.equal(audio.navigator.audioSession.type, 'playback', 'next track still playing');
+  nextTrack.emit('pause'); track.play(); track.emit('pause');
+  assert.equal(audio.navigator.audioSession.type, 'ambient');
+  nextTrack.play();
   audio.musicSetVolume(0.8);
   assert.equal(mediaSources.length, 2);
   assert.equal(mediaSources[1].gain.gain.value, 0.8);
