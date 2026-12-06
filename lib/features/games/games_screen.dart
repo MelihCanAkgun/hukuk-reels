@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -14,12 +15,13 @@ import '../game/flappy_cat_screen.dart';
 import '../game/game_leaderboard.dart';
 import '../game/subway_cat_screen.dart';
 import '../game/tower_screen.dart';
+import '../game/yumak_screen.dart';
 import '../reels/widgets/music_button.dart';
 import '../weekly/weekly_screen.dart';
 import '../weekly/weekly_store.dart';
 import '../weekly/weekly_trophies.dart';
 
-/// "Oyunlar" sekmesi: dört mini oyun ızgarası ve arkadaşla oynama
+/// "Oyunlar" sekmesi: beş mini oyun ızgarası ve arkadaşla oynama
 /// (1v1 Battle, sıralama). Oyundan dönünce rekorlar tazelenir.
 class GamesScreen extends StatefulWidget {
   const GamesScreen({super.key});
@@ -100,6 +102,13 @@ class _GamesScreenState extends State<GamesScreen> {
         colors: const [Color(0xFF7A4A2A), Color(0xFF452817)],
         screen: const TowerScreen(),
       ),
+      _gameCard(
+        logo: kLogoSillyYumak,
+        title: 'Silly Yumak',
+        record: '${_progress.yumakHigh}',
+        colors: const [Color(0xFF8A3B5E), Color(0xFF4A1E36)],
+        screen: const YumakScreen(),
+      ),
     ];
     return Scaffold(
       backgroundColor: AppTheme.bg,
@@ -133,13 +142,25 @@ class _GamesScreenState extends State<GamesScreen> {
                     ),
                     const SizedBox(height: 14),
                     LayoutBuilder(builder: (context, c) {
-                      final cols = c.maxWidth >= 640 ? 4 : 2;
-                      final w = (c.maxWidth - 12 * (cols - 1)) / cols;
-                      return Wrap(
-                        spacing: 12,
-                        runSpacing: 12,
+                      // Dar 2+2+1, geniş 3+2 (içerik en çok 720 px).
+                      final cols = c.maxWidth >= 640 ? 3 : 2;
+                      return Column(
                         children: [
-                          for (final g in games) SizedBox(width: w, child: g)
+                          for (var i = 0; i < games.length; i += cols) ...[
+                            if (i > 0) const SizedBox(height: 12),
+                            // Son (eksik) satırın kartları genişleyip satırı
+                            // doldurur: 2+2+1'de sonuncu tam genişlik.
+                            Row(
+                              children: [
+                                for (var j = i;
+                                    j < math.min(i + cols, games.length);
+                                    j++) ...[
+                                  if (j > i) const SizedBox(width: 12),
+                                  Expanded(child: games[j]),
+                                ],
+                              ],
+                            ),
+                          ],
                         ],
                       );
                     }),
@@ -243,7 +264,7 @@ class _GamesScreenState extends State<GamesScreen> {
     final trophy =
         d == null ? null : weeklyTrophy(round?.trophy ?? d.nextTrophy);
     final subtitle = d == null
-        ? 'Dört oyun, bir kupa: turu kim alacak?'
+        ? 'Beş oyun, bir kupa: turu kim alacak?'
         : d.reveal != null
             ? 'Turun sonucu hazır!'
             : round == null

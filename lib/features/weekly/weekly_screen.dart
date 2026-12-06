@@ -16,6 +16,7 @@ import '../game/flappy_cat_screen.dart';
 import '../game/game_leaderboard.dart';
 import '../game/subway_cat_screen.dart';
 import '../game/tower_screen.dart';
+import '../game/yumak_screen.dart';
 import '../profile/profile_avatar.dart';
 import 'weekly_store.dart';
 import 'weekly_trophies.dart';
@@ -134,6 +135,7 @@ class _WeeklyViewState extends State<_WeeklyView> {
               LeaderboardGame.flappy => const FlappyCatScreen(),
               LeaderboardGame.subway => const SubwayCatScreen(),
               LeaderboardGame.tower => const TowerScreen(),
+              LeaderboardGame.yumak => const YumakScreen(),
             }));
     if (mounted) unawaited(_store.refresh(force: true));
   }
@@ -266,10 +268,10 @@ class _WeeklyViewState extends State<_WeeklyView> {
           const SizedBox(height: 8),
           Text(
             d.canStart
-                ? 'Tur 7 gün sürer: dört oyunun her birinde en iyi skoru '
+                ? 'Tur 7 gün sürer: beş oyunun her birinde en iyi skoru '
                     'yapan o oyunu alır. Hazır olduğunda başlat.'
                 : 'Yeni turu ${d.nameOf(1)} başlatacak. Başlayınca bildirim '
-                    'gelir; 7 gün, dört oyun, bir kupa.',
+                    'gelir; 7 gün, beş oyun, bir kupa.',
             textAlign: TextAlign.center,
             style: const TextStyle(
                 color: AppTheme.textSecondary, fontSize: 14, height: 1.4),

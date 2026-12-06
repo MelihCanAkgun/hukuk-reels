@@ -42,6 +42,7 @@ class ProgressService {
   static const _kSession = 'session_v1';
   static const _kFlappyHigh = 'flappy_high_v1';
   static const _kTowerHigh = 'tower_high_v1';
+  static const _kYumakHigh = 'yumak_high_v1';
   // v2: Block Blast sezon 2 — rekor ve yarım kalan oyun sıfırdan başlar
   // (sunucuda BLOCK_SEASON, web/social.js'te blockSeason ile aynı anda).
   static const _kBlockHigh = 'block_high_v2';
@@ -155,6 +156,16 @@ class ProgressService {
   Future<bool> submitTowerScore(int score) async {
     if (score <= towerHigh) return false;
     await _prefs?.setInt(_kTowerHigh, score);
+    return true;
+  }
+
+  // ───────────────────────── Silly Yumak ─────────────────────────
+
+  int get yumakHigh => _prefs?.getInt(_kYumakHigh) ?? 0;
+
+  Future<bool> submitYumakScore(int score) async {
+    if (score <= yumakHigh) return false;
+    await _prefs?.setInt(_kYumakHigh, score);
     return true;
   }
 
@@ -477,5 +488,6 @@ class ProgressService {
     await _prefs?.remove(_kBlockHigh);
     await _prefs?.remove(_kSubwayHigh);
     await _prefs?.remove(_kTowerHigh);
+    await _prefs?.remove(_kYumakHigh);
   }
 }

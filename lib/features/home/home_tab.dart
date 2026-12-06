@@ -253,7 +253,7 @@ class _HomeTabState extends State<HomeTab> {
               key: const ValueKey('start-games'),
               logo: kLogoGames,
               title: 'Bir oyun seç',
-              subtitle: '4 oyun · rekorunu geç',
+              subtitle: '5 oyun · rekorunu geç',
               onTap: () => widget.onOpenTab?.call(1),
             ),
           ),

@@ -5,6 +5,7 @@ import 'package:hukuk_reels/app/theme.dart';
 import 'package:hukuk_reels/core/services/activity_area.dart';
 import 'package:hukuk_reels/core/services/progress_service.dart';
 import 'package:hukuk_reels/features/game/block_blast_engine.dart';
+import 'package:hukuk_reels/features/games/games_screen.dart';
 import 'package:hukuk_reels/features/home/home_store.dart';
 import 'package:hukuk_reels/features/home/home_tab.dart';
 import 'package:hukuk_reels/features/shell/home_shell.dart';
@@ -61,6 +62,38 @@ void main() {
     expect(greeting(DateTime(2026, 1, 1, 23)), 'İyi geceler');
   });
 
+  testWidgets('game grid: the last incomplete row fills the full width',
+      (tester) async {
+    double width(String game) =>
+        tester.getSize(find.byKey(ValueKey('game-$game'))).width;
+    double top(String game) =>
+        tester.getTopLeft(find.byKey(ValueKey('game-$game'))).dy;
+    Future<void> games(Size size) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+          MaterialApp(theme: AppTheme.dark, home: const GamesScreen()));
+      await _frames(tester, 300);
+    }
+
+    // Dar: 2+2+1, sonuncu tam genişlik.
+    await games(const Size(393, 852));
+    expect(width('Silly Yumak'), closeTo(width('Block Blast') * 2 + 12, .01));
+    expect(width('Adliye Kulesi'), closeTo(width('Block Blast'), .01));
+    // Orta: 3+2, son satırdaki iki kart yarım genişlik.
+    await games(const Size(800, 900));
+    expect(width('Silly Yumak'), closeTo(width('Adliye Kulesi'), .01));
+    expect(width('Silly Yumak'), greaterThan(width('Block Blast')));
+    expect(top('Silly Yumak'), top('Adliye Kulesi'));
+    expect(top('Silly Yumak'), greaterThan(top('Block Blast')));
+    // Çok geniş ekranda içerik 720 px'te kalır: yine 3+2.
+    await games(const Size(1200, 900));
+    expect(width('Silly Yumak'), closeTo(width('Adliye Kulesi'), .01));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('tabs switch pages, report their area and keep state',
       (tester) async {
     await _shell(tester, const Size(393, 852));
@@ -73,6 +106,7 @@ void main() {
     await _tab(tester, 'games');
     expect(find.text('Oyunlar'), findsWidgets);
     expect(find.byKey(const ValueKey('game-Adliye Kulesi')), findsOneWidget);
+    expect(find.byKey(const ValueKey('game-Silly Yumak')), findsOneWidget);
     expect(ActivityArea.instance.current, 'games');
 
     await _tab(tester, 'study');

@@ -113,6 +113,25 @@ const List<String> kLogoAdliyeKulesi = [
   'kddddddddddddddk',
 ];
 
+const List<String> kLogoSillyYumak = [
+  '................',
+  '.....kkkkkk.....',
+  '....kPppqqqk....',
+  '...kPpqqppppk...',
+  '..kPpsqpppsppk..',
+  '.kPpscsppscsppk.',
+  '.kpqsccccccsppk.',
+  '.kqqsccssccspqk.',
+  '.kqpscWccWcsqqk.',
+  '.kppsckcckcsqpk.',
+  '.kpppsCqqCsqppk.',
+  '..kpppsCCsqppk..',
+  '...kppppqqppk...',
+  '....kqqqpppk....',
+  '.....kkkkkk.....',
+  '................',
+];
+
 const List<String> kLogoBattle = [
   '................',
   '.......kkkk.....',

@@ -74,6 +74,7 @@ const kAreaNames = {
   'flappy': 'Flappy Cat',
   'subway': 'Subway Silly',
   'tower': 'Adliye Kulesi',
+  'yumak': 'Silly Yumak',
   'summaries': 'Özetler',
   'questions': 'Soru bankası',
   'beat': 'Yanlış Soruları Döv',

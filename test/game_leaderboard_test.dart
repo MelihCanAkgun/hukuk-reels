@@ -61,8 +61,10 @@ void main() {
 
   test('every game except Block Blast has its own server code', () {
     expect(LeaderboardGame.values.map((g) => g.name),
-        ['block', 'flappy', 'subway', 'tower']);
+        ['block', 'flappy', 'subway', 'tower', 'yumak']);
     expect(LeaderboardGame.tower.unit, ' kat');
+    expect(LeaderboardGame.yumak.unit, '');
+    expect(LeaderboardGame.yumak.title, 'Silly Yumak');
   });
 
   for (final (game, screen) in [
