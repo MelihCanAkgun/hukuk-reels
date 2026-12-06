@@ -522,6 +522,7 @@ class _FilmDetailState extends State<FilmDetail> {
       title: 'Yorumun',
       initial: _comment,
       hint: 'Nasıldı? Kısa bir yorum…',
+      maxLength: 300,
       action: 'Tamam',
       allowEmpty: true,
     );

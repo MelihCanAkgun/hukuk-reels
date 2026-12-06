@@ -404,7 +404,7 @@ export async function filmsRoute(env, ctx, player, path, method, data, deliver) 
       ? (Number.isSafeInteger(data.halves) && data.halves >= 1 && data.halves <= 10 ? data.halves : fail('½–5 arası kalp seç.'))
       : (Number.isSafeInteger(data.hearts) && data.hearts >= 1 && data.hearts <= 5 ? data.hearts * 2 : fail('1–5 arası kalp seç.'));
     const comment = typeof data.comment === 'string' ? data.comment.trim() : '';
-    if (comment.length > 140 || HIDDEN.test(comment)) fail('Yorum en fazla 140 karakter, tek satır olabilir.');
+    if (comment.length > 300 || HIDDEN.test(comment)) fail('Yorum en fazla 300 karakter, tek satır olabilir.');
     await env.DB.prepare(`INSERT INTO film_ratings(film_id, player_id, hearts, halves, comment, updated) VALUES (?, ?, ?, ?, ?, ?)
       ON CONFLICT(film_id, player_id) DO UPDATE SET hearts = excluded.hearts, halves = excluded.halves,
       comment = excluded.comment, updated = excluded.updated`)

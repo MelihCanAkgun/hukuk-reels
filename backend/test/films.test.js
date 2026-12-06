@@ -212,7 +212,7 @@ test('watched notifies once, can be undone, and both players rate separately', a
   r = await call('/films/watched', {id, watched: true}, 1);
   assert.equal(notifications().length, 2, 'undo/redo must not notify again');
   assert.equal((await call('/films/rate', {id, hearts: 6})).status, 400);
-  assert.equal((await call('/films/rate', {id, hearts: 4, comment: 'x'.repeat(141)})).status, 400);
+  assert.equal((await call('/films/rate', {id, hearts: 4, comment: 'x'.repeat(301)})).status, 400);
   await call('/films/rate', {id, hearts: 5, comment: '  Harikaydı  '});
   r = await call('/films/rate', {id, hearts: 3, comment: 'Uzundu'}, 1);
   assert.deepEqual(r.data.ratings.map(x => [x.player, x.hearts, x.comment]).sort(),
