@@ -73,6 +73,13 @@ class SfxService {
     'era': 'assets/sfx/era.wav',
     'miss': 'assets/sfx/miss.wav',
     'girl': 'assets/sfx/girl.wav',
+    // Silly Yumak (tools/game_sfx.py üretir)
+    'yumak_bounce': 'assets/sfx/yumak_bounce.wav',
+    'yumak_pass': 'assets/sfx/yumak_pass.wav',
+    'yumak_fire': 'assets/sfx/yumak_fire.wav',
+    'yumak_smash': 'assets/sfx/yumak_smash.wav',
+    'yumak_die': 'assets/sfx/yumak_die.wav',
+    'yumak_stage': 'assets/sfx/yumak_stage.wav',
     // Block Blast 1v1 jokerleri
     'freeze': 'assets/sfx/freeze.wav',
     'shatter': 'assets/sfx/shatter.wav',
