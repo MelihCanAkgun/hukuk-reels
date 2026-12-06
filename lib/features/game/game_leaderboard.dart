@@ -12,6 +12,7 @@ import '../profile/profile_avatar.dart';
 import '../../core/widgets/pixel_logo.dart';
 import '../../core/widgets/pixel_text.dart';
 import '../../core/services/activity_area.dart';
+import '../weekly/weekly_shelf.dart';
 
 const socialApiUrl = String.fromEnvironment('SOCIAL_API_URL',
     defaultValue: 'https://hukuk-games-social.hukuk-games-social.workers.dev');
@@ -463,6 +464,9 @@ class _GameLeaderboardState extends State<GameLeaderboard>
                                         : 'En yüksek skor',
                                 style: const TextStyle(
                                     color: Color(0xFFD5DEEE), fontSize: 13.5)),
+                            // Haftalık meydan okumada kazandığı kupalar.
+                            PlayerTrophyRow(
+                                player: players[i]['id'] as int, size: 24),
                           ],
                         ),
                       ),

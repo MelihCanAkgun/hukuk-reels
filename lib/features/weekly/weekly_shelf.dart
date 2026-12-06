@@ -103,3 +103,71 @@ class _WeeklyTrophyShelfState extends State<WeeklyTrophyShelf> {
     );
   }
 }
+
+/// Bir oyuncunun kazandığı kupalar, küçük rozetler halinde tek satır
+/// (sıralama kartlarında ve profil kartında). [player] null ise oturumdaki
+/// oyuncu. Kupa yoksa (ya da veri gelmediyse) yer kaplamaz.
+class PlayerTrophyRow extends StatefulWidget {
+  const PlayerTrophyRow({super.key, this.player, this.size = 24, this.top = 6});
+
+  final int? player;
+  final double size;
+  final double top;
+
+  @override
+  State<PlayerTrophyRow> createState() => _PlayerTrophyRowState();
+}
+
+class _PlayerTrophyRowState extends State<PlayerTrophyRow> {
+  final _store = WeeklyStore.instance;
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _store.changes.addListener(_changed);
+    _store.refresh();
+  }
+
+  @override
+  void dispose() {
+    _store.changes.removeListener(_changed);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = _store.data;
+    if (d == null) return const SizedBox.shrink();
+    final player = widget.player ?? d.me;
+    final won = d.trophiesOf(player);
+    if (won.isEmpty) return const SizedBox.shrink();
+    final kinds = won.keys.toList()..sort();
+    final total = won.values.fold(0, (a, b) => a + b);
+    return Padding(
+      key: ValueKey('trophy-row-$player'),
+      padding: EdgeInsets.only(top: widget.top),
+      child: Semantics(
+        label: '$total haftalık kupa',
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final i in kinds)
+              Tooltip(
+                message: weeklyTrophy(i).name,
+                child: TrophyBadge(
+                  trophy: weeklyTrophy(i),
+                  size: widget.size,
+                  count: won[i]!,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

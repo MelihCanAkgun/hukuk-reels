@@ -288,4 +288,18 @@ void main() {
         home: const Scaffold(body: WeeklyTrophyShelf()));
     expect(find.byKey(const ValueKey('profile-trophies')), findsNothing);
   });
+
+  testWidgets('oyuncunun kupaları sıralama kartında; kupasızsa yer kaplamaz',
+      (tester) async {
+    final state = _state(
+        history: [_result(1, 2), _result(8, 2), _result(3, 1), _result(5, 2)]);
+    await _open(tester, state,
+        home: const Scaffold(body: PlayerTrophyRow(player: 2)));
+    // Kupa 0 iki kez (tur 1 ve 8), kupa 4 bir kez: iki rozet, biri ×2.
+    expect(find.byType(TrophyBadge), findsNWidgets(2));
+    expect(find.text('×2'), findsOneWidget);
+    await _open(tester, _state(history: [_result(3, 1)]),
+        home: const Scaffold(body: PlayerTrophyRow(player: 2)));
+    expect(find.byType(TrophyBadge), findsNothing);
+  });
 }

@@ -298,6 +298,11 @@ class _SubwayCatScreenState extends State<SubwayCatScreen>
     if (!grounded) {
       vy -= gravity * dt;
       y += vy * dt;
+      // Hızlanınca rampa yüzeyi zıplayan kediden hızlı yükselir: kedi
+      // yükselirken rampanın içinde kalıp trenin önüne çarpıyordu. Rampa
+      // (ve rampanın götürdüğü çatı) kediyi altından taşır; zıplama sürer.
+      final ramp = _rampSupportAt(x);
+      if (vy > 0 && y < ramp) y = ramp;
       if (y <= support && vy <= 0) {
         final hard = vy < -9;
         y = support;
@@ -353,6 +358,21 @@ class _SubwayCatScreenState extends State<SubwayCatScreen>
       if (o.z <= 0.2 && o.z + o.len >= -0.2) {
         h = math.max(h, trainH);
       } else if (o.ramp && o.z > 0 && o.z - rampLen <= 0) {
+        h = math.max(h, trainH * (1 - o.z / rampLen));
+      }
+    }
+    return h;
+  }
+
+  /// [px] konumunda rampalı trenlerin rampa yüzeyi ya da (rampanın sonuna
+  /// gelindiyse) çatısı; rampa yoksa 0.
+  double _rampSupportAt(double px) {
+    var h = 0.0;
+    for (final o in obs) {
+      if (!o.isTrain || !o.ramp || (o.x - px).abs() > trainHW + 0.05) continue;
+      if (o.z <= 0.2 && o.z + o.len >= -0.2) {
+        h = math.max(h, trainH);
+      } else if (o.z > 0 && o.z - rampLen <= 0) {
         h = math.max(h, trainH * (1 - o.z / rampLen));
       }
     }

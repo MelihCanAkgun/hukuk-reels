@@ -425,6 +425,9 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                             ),
                           ],
                         ),
+                        // Haftalık meydan okumada kazanılan kupalar.
+                        if (_connected)
+                          const PlayerTrophyRow(size: 26, top: 10),
                       ],
                     ),
                   ),
