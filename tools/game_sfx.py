@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""Flappy Silly Cat, Subway Silly ve Adliye Kulesi ses efektleri üreticisi.
+"""Flappy Silly Cat, Subway Silly, Adliye Kulesi ve Silly Yumak ses efektleri üreticisi.
 
 Bağımlılıksız (yalnız standart kütüphane). Tüm efektler 44.1 kHz, mono,
 16-bit WAV olarak `assets/sfx/` içine yazılır; tekrar çalıştırmak aynı
 dosyaları (sabit tohumla) üretir.
 
-    python3 tools/game_sfx.py
+    python3 tools/game_sfx.py                      # hepsini üretir
+    python3 tools/game_sfx.py yumak_bounce yumak_pass   # yalnız seçilenleri
 """
 import math
 import os
 import random
 import struct
+import sys
 import wave
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -109,7 +111,7 @@ def bell(dur, f, vol=0.4, partials=((1, 1.0, 1.0), (2.0, 0.5, 1.6), (2.76, 0.35,
     return out
 
 
-def sine_drop(dur, f0, f1, vol=0.5, decay=12.0):
+def sine_drop(dur, f0, f1, vol=0.5, decay=12.0, attack=0.001):
     """Perdesi düşen sinüs (gövde darbesi)."""
     n = int(dur * SR)
     out, phase = [], 0.0
@@ -118,7 +120,7 @@ def sine_drop(dur, f0, f1, vol=0.5, decay=12.0):
         f = f1 + (f0 - f1) * math.exp(-t * 30)
         phase += f / SR
         out.append(math.sin(2 * math.pi * phase) * vol * math.exp(-decay * t)
-                   * min(1.0, t / 0.001))
+                   * min(1.0, t / attack))
     return out
 
 
@@ -146,6 +148,39 @@ def echo(samples, delay=0.11, feedback=0.32, taps=4):
         g = feedback ** k
         for i, v in enumerate(samples):
             out[i + d * k] += v * g
+    return out
+
+
+def taper(samples, fade_in=0.002, fade_out=0.03):
+    """Başı/sonu yumuşat (kısaltılmış çan, gürültü vb. için klik önleyici)."""
+    out = list(samples)
+    fi, fo = int(fade_in * SR), int(fade_out * SR)
+    for i in range(min(fi, len(out))):
+        out[i] *= i / fi
+    for i in range(1, min(fo, len(out)) + 1):
+        out[-i] *= i / fo
+    return out
+
+
+def sine(phase):
+    return math.sin(2 * math.pi * phase)
+
+
+def whoosh(dur, vol=0.3, peak_at=0.4, lp0=0.05, lp1=0.3, seed=1):
+    """Şişip sönen "fvuş": gürültü, zarf peak_at'te tepe yapar, filtre açılır."""
+    rng = random.Random(seed)
+    n = int(dur * SR)
+    out, last = [], 0.0
+    for i in range(n):
+        k = i / n
+        # yumuşak çan zarfı: tepe öncesi sin², sonrası kosinüs sönümü
+        if k < peak_at:
+            env = math.sin(0.5 * math.pi * k / peak_at) ** 2
+        else:
+            env = math.cos(0.5 * math.pi * (k - peak_at) / (1 - peak_at)) ** 2
+        lp = lp0 + (lp1 - lp0) * math.sin(math.pi * k)
+        last += (rng.uniform(-1, 1) - last) * lp
+        out.append(last * env * vol)
     return out
 
 
@@ -277,17 +312,76 @@ EFFECTS = {
         noise(0.16, vol=0.18, decay=14, lowpass=0.08, seed=73),
         noise(0.2, vol=0.16, decay=10, lowpass=0.06, seed=74),
         offsets=[0, 0.35, 0.05, 0.55]),
+    # ── Silly Yumak ──
+    # Top keçe halıya sekti: yumuşak, alçak "puf" + minik yukarı "boing".
+    # Dakikalarca ~2 kez/sn çalar; kısa, yuvarlak, düşük seviyeli.
+    'yumak_bounce': lambda: mix(
+        sine_drop(0.13, 150, 62, vol=0.30, decay=24, attack=0.006),
+        noise(0.04, vol=0.05, decay=60, lowpass=0.10, seed=81),
+        tone(0.1, 330, 400, wave_fn=triangle, vol=0.07, attack=0.008,
+             release=0.08),
+        offsets=[0, 0, 0.012]),
+    # Halkadan geçiş: çok kısa havalı "fıs" + tek perdeli küçük parlak blip
+    # (tek perde: rate ile yükselince gam gibi duyulur).
+    'yumak_pass': lambda: mix(
+        noise(0.085, vol=0.16, decay=28, lowpass=0.2, seed=83),
+        tone(0.085, note(84), wave_fn=sine, vol=0.17, attack=0.004,
+             release=0.065),
+        tone(0.085, note(96), wave_fn=sine, vol=0.04, attack=0.004,
+             release=0.065),
+        offsets=[0, 0.008, 0.008]),
+    # Ateş topu: şişip sönen alev "fvuş" + hızlı yükselen 3 notalı parıltı.
+    'yumak_fire': lambda: echo(mix(
+        whoosh(0.38, vol=0.50, peak_at=0.35, lp0=0.04, lp1=0.32, seed=85),
+        tone(0.2, 150, 320, wave_fn=triangle, vol=0.08, attack=0.05,
+             release=0.1),
+        taper(bell(0.2, note(79), vol=0.17, decay=8), 0.04),
+        taper(bell(0.2, note(84), vol=0.17, decay=8), 0.04),
+        taper(bell(0.22, note(88), vol=0.17, decay=8), 0.05),
+        offsets=[0, 0, 0.05, 0.10, 0.15]), delay=0.04, feedback=0.25, taps=1),
+    # Ateş topu halkayı kırdı: ufalanan tanecikler + darbe + kısa parlak çan.
+    'yumak_smash': lambda: mix(
+        taper(grains(0.34, 30, vol=0.32, seed=87, lowpass=0.45), 0.003, 0.02),
+        taper(noise(0.09, vol=0.26, decay=38, lowpass=0.35, seed=89), 0.002),
+        sine_drop(0.22, 170, 52, vol=0.46, decay=14, attack=0.003),
+        taper(bell(0.3, note(91), vol=0.14, decay=8), 0.002, 0.06),
+        offsets=[0, 0, 0, 0.035]),
+    # Salatalığa değdi: yumuşak "şlap" (alçak geçirgen gürültü + yalpalayan
+    # düşen sinüs) ardından kısa, üzgün alçalan 3 notalı üçgen dalga.
+    'yumak_die': lambda: echo(mix(
+        taper(noise(0.16, vol=0.34, decay=22, lowpass=0.09, seed=91), 0.004),
+        tone(0.26, 240, 70, wave_fn=sine, vol=0.40, attack=0.006,
+             release=0.15, curve=0.6, vibrato=0.05),
+        seq(tone(0.09, note(72), wave_fn=triangle, vol=0.20, attack=0.01,
+                 release=0.04),
+            tone(0.09, note(67), wave_fn=triangle, vol=0.20, attack=0.01,
+                 release=0.04),
+            tone(0.22, note(60), wave_fn=triangle, vol=0.22, attack=0.01,
+                 release=0.16, vibrato=0.008)),
+        offsets=[0, 0, 0.18]), delay=0.07, feedback=0.25, taps=1),
+    # Yeni renk evresi (her 10 halka): pentatonik 4 notalı çan arpeji + yankı.
+    'yumak_stage': lambda: echo(mix(*[
+        taper(bell(0.24, note(n), vol=0.24, decay=8), 0.002, 0.07)
+        for n in (74, 79, 81, 86)],
+        offsets=[0, 0.07, 0.14, 0.21]), delay=0.07, feedback=0.3, taps=2),
 }
 
 
-def main():
+def main(names):
+    """names boşsa tüm efektler, doluysa yalnız seçilenler üretilir."""
+    unknown = [n for n in names if n not in EFFECTS]
+    if unknown:
+        sys.exit(f'Bilinmeyen efekt: {", ".join(unknown)}\n'
+                 f'Geçerli: {", ".join(EFFECTS)}')
     os.makedirs(OUT, exist_ok=True)
     for name, make in EFFECTS.items():
+        if names and name not in names:
+            continue
         path = write(name, make())
         with wave.open(path) as w:
             dur = w.getnframes() / SR
-        print(f'{name:10s} {dur:5.2f}s  {os.path.getsize(path) / 1024:5.1f} KB')
+        print(f'{name:14s} {dur:5.2f}s  {os.path.getsize(path) / 1024:5.1f} KB')
 
 
 if __name__ == '__main__':
-    main()
+    main(sys.argv[1:])
