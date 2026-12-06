@@ -305,8 +305,10 @@ void main() {
     });
   }
 
-  testWidgets('profile records include Adliye Kulesi', (tester) async {
+  testWidgets('profile records include Adliye Kulesi and Silly Yumak',
+      (tester) async {
     await ProgressService.instance.submitTowerScore(12);
+    await ProgressService.instance.submitYumakScore(7);
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 900);
     addTearDown(tester.view.reset);
@@ -324,6 +326,13 @@ void main() {
     for (final name in ['Block Blast', 'Flappy Cat', 'Subway Silly']) {
       expect(find.byKey(ValueKey('record-$name')), findsOneWidget);
     }
+    // Silly Yumak: düz puan (birim eki yok).
+    expect(ProgressService.instance.yumakHigh, greaterThanOrEqualTo(7));
+    expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('record-Silly Yumak')))
+            .data,
+        '${ProgressService.instance.yumakHigh}');
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

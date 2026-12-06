@@ -1038,14 +1038,17 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
               children: [
                 PixelLogo(logo, size: 26),
                 const SizedBox(height: 6),
-                Text(
-                  value,
-                  key: ValueKey('record-$name'),
-                  maxLines: 1,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.textPrimary,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    value,
+                    key: ValueKey('record-$name'),
+                    maxLines: 1,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: AppTheme.textPrimary,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -1060,13 +1063,14 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
             ),
           ),
         );
-    // Dört oyun: dar ekranda 2×2, genişte tek satır.
+    // Beş oyun: dar ekranda 3+2 (iki satır da tam genişlikte), genişte tek satır.
     final tiles = [
       record(kLogoBlockBlast, 'Block Blast', _formatScore(_progress.blockHigh)),
       record(kLogoFlappyCat, 'Flappy Cat', _formatScore(_progress.flappyHigh)),
       record(
           kLogoSubwaySilly, 'Subway Silly', _formatScore(_progress.subwayHigh)),
       record(kLogoAdliyeKulesi, 'Adliye Kulesi', '${_progress.towerHigh} kat'),
+      record(kLogoSillyYumak, 'Silly Yumak', _formatScore(_progress.yumakHigh)),
     ];
     Widget row(List<Widget> items) => Row(children: [
           for (var i = 0; i < items.length; i++) ...[
@@ -1078,9 +1082,9 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
       builder: (context, c) => c.maxWidth >= 520
           ? row(tiles)
           : Column(children: [
-              row(tiles.sublist(0, 2)),
+              row(tiles.sublist(0, 3)),
               const SizedBox(height: 8),
-              row(tiles.sublist(2)),
+              row(tiles.sublist(3)),
             ]),
     );
   }

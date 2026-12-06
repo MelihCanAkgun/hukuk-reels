@@ -23,7 +23,8 @@ enum LeaderboardGame {
   block('Block Blast', kLogoBlockBlast),
   flappy('Flappy Silly Cat', kLogoFlappyCat),
   subway('Subway Silly', kLogoSubwaySilly),
-  tower('Adliye Kulesi', kLogoAdliyeKulesi, unit: ' kat');
+  tower('Adliye Kulesi', kLogoAdliyeKulesi, unit: ' kat'),
+  yumak('Silly Yumak', kLogoSillyYumak);
 
   const LeaderboardGame(this.title, this.logo, {this.unit = ''});
   final String title;
@@ -36,6 +37,7 @@ enum LeaderboardGame {
         flappy => ProgressService.instance.flappyHigh,
         subway => ProgressService.instance.subwayHigh,
         tower => ProgressService.instance.towerHigh,
+        yumak => ProgressService.instance.yumakHigh,
       };
 
   /// Rekoru ikimizin sıralamasına gönderir (bağlı değilse JS tarafı yok sayar;

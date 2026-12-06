@@ -4,7 +4,7 @@ import '../../core/services/social_bridge.dart';
 import '../game/game_leaderboard.dart';
 
 /// Haftalık meydan okuma: turu yönetici (1. oyuncu) elle başlatır, tur 7 gün
-/// sürer. Dört oyunun da o turdaki en iyi skoru sayılır. Oyunu yüksek skor
+/// sürer. Beş oyunun da o turdaki en iyi skoru sayılır. Oyunu yüksek skor
 /// alır, turu (ve kupasını) daha çok oyun alan kazanır; eşitlikte sunucu yazı
 /// tura atar.
 ///

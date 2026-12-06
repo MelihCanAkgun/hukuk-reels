@@ -808,11 +808,38 @@ def adliye_kulesi():
     return rows_of(g)
 
 
+def silly_yumak():
+    """Pembe yumak topu: yuvarlak top, üstünde kıvrık iplik çizgileri,
+    ortasında tekir kedi yüzü kafasını çıkarmış (kulaklar topun içinde,
+    silüet yuvarlak kalır)."""
+    g = grid(16, 16)
+    stamp(g, 0, 0, [
+        '................',
+        '.....kkkkkk.....',
+        '....kPppqqqk....',
+        '...kPpqqppppk...',
+        '..kPpsqpppsppk..',
+        '.kPpscsppscsppk.',
+        '.kpqsccccccsppk.',
+        '.kqqsccssccspqk.',
+        '.kqpscWccWcsqqk.',
+        '.kppsckcckcsqpk.',
+        '.kpppsCqqCsqppk.',
+        '..kpppsCCsqppk..',
+        '...kppppqqppk...',
+        '....kqqqpppk....',
+        '.....kkkkkk.....',
+        '................',
+    ])
+    return rows_of(g)
+
+
 SPRITES = {
     'blockBlast': block_blast(),
     'flappyCat': flappy_cat(),
     'subwaySilly': subway_silly(),
     'adliyeKulesi': adliye_kulesi(),
+    'sillyYumak': silly_yumak(),
     'battle': battle(),
     'games': gamepad(),
     'questionBank': scales_small(),

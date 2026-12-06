@@ -2,7 +2,7 @@
 (() => {
   const storageKey = 'hukuk_social_v1';
   // best: Block Blast; bests: the arcade games' personal bests (own leaderboards).
-  const games = ['flappy', 'subway', 'tower'];
+  const games = ['flappy', 'subway', 'tower', 'yumak'];
   let config = {url: '', token: '', best: 0, bests: {}};
   // Okunamayan kayıt açılışta üzerine yazılmaz (kod yeniden girilene kadar).
   let unreadable = false;
@@ -18,7 +18,7 @@
   // sayılacağına sunucu karar verir (tur başlamadan yapılan skor sayılmaz).
   // Bir oyunun listesinde skorlar zamanla azalır: yeni skor, kendinden düşük
   // eskileri siler. round: sunucunun son bildirdiği tur ({start, end} | null).
-  const weekGames = ['block', 'flappy', 'subway', 'tower'];
+  const weekGames = ['block', 'flappy', 'subway', 'tower', 'yumak'];
   const nowSec = () => Math.floor(Date.now() / 1000);
   if (!config.plays || typeof config.plays !== 'object') config.plays = {};
   const roundActive = () => !!config.round && nowSec() < config.round.end;
