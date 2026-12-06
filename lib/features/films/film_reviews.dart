@@ -90,7 +90,12 @@ class _ComposerState extends State<_Composer> {
     super.dispose();
   }
 
-  String get _value => _text.text.replaceAll('\n', ' ').trim();
+  // Paragraflar korunur: satır sonu boşlukları atılır, en fazla bir boş satır.
+  String get _value => _text.text
+      .replaceAll('\r', '')
+      .replaceAll(RegExp(r'[ \t]+\n'), '\n')
+      .replaceAll(RegExp(r'\n{3,}'), '\n\n')
+      .trim();
 
   @override
   Widget build(BuildContext context) {
@@ -156,7 +161,8 @@ class _ComposerState extends State<_Composer> {
                       autofocus: true,
                       maxLength: widget.maxLength,
                       minLines: 2,
-                      maxLines: 5,
+                      maxLines: 8,
+                      keyboardType: TextInputType.multiline,
                       textCapitalization: TextCapitalization.sentences,
                       onChanged: (_) => setState(() {}),
                       style: const TextStyle(

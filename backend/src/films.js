@@ -16,6 +16,10 @@ const MAX_EPISODES = 10;
 const MAX_REPLIES = 200;
 const MAX_REPLY = 280;
 const HIDDEN = /[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/;
+// Yorum ve yanıtlarda paragraf olabilir: \n serbest, diğer gizli karakterler değil.
+const HIDDEN_TEXT = /[\x00-\x09\x0b-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/;
+const paragraphs = (v) => typeof v === 'string'
+  ? v.replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim() : '';
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), {status}); };
 const nowSec = () => Math.floor(Date.now() / 1000);
@@ -403,8 +407,8 @@ export async function filmsRoute(env, ctx, player, path, method, data, deliver) 
     const halves = data.halves !== undefined
       ? (Number.isSafeInteger(data.halves) && data.halves >= 1 && data.halves <= 10 ? data.halves : fail('½–5 arası kalp seç.'))
       : (Number.isSafeInteger(data.hearts) && data.hearts >= 1 && data.hearts <= 5 ? data.hearts * 2 : fail('1–5 arası kalp seç.'));
-    const comment = typeof data.comment === 'string' ? data.comment.trim() : '';
-    if (comment.length > 300 || HIDDEN.test(comment)) fail('Yorum en fazla 300 karakter, tek satır olabilir.');
+    const comment = paragraphs(data.comment);
+    if (comment.length > 300 || HIDDEN_TEXT.test(comment)) fail('Yorum en fazla 300 karakter olabilir.');
     await env.DB.prepare(`INSERT INTO film_ratings(film_id, player_id, hearts, halves, comment, updated) VALUES (?, ?, ?, ?, ?, ?)
       ON CONFLICT(film_id, player_id) DO UPDATE SET hearts = excluded.hearts, halves = excluded.halves,
       comment = excluded.comment, updated = excluded.updated`)
@@ -416,8 +420,8 @@ export async function filmsRoute(env, ctx, player, path, method, data, deliver) 
     const review = Number.isSafeInteger(data.reviewBy) && await env.DB.prepare(
       'SELECT player_id FROM film_ratings WHERE film_id = ? AND player_id = ?').bind(f.id, data.reviewBy).first();
     if (!review) fail('Bu yorum artık yok.', 404);
-    const text = typeof data.text === 'string' ? data.text.trim() : '';
-    if (text.length < 1 || text.length > MAX_REPLY || HIDDEN.test(text)) fail(`Yanıt 1–${MAX_REPLY} karakter, tek satır olabilir.`);
+    const text = paragraphs(data.text);
+    if (text.length < 1 || text.length > MAX_REPLY || HIDDEN_TEXT.test(text)) fail(`Yanıt 1–${MAX_REPLY} karakter olabilir.`);
     const count = await env.DB.prepare('SELECT COUNT(*) AS count FROM film_replies WHERE film_id = ?').bind(f.id).first();
     if (count.count >= MAX_REPLIES) fail(`Bir filmde en fazla ${MAX_REPLIES} yanıt olabilir.`);
     await env.DB.prepare('INSERT INTO film_replies(film_id, review_by, player_id, text, created) VALUES (?, ?, ?, ?, ?)')
@@ -426,7 +430,7 @@ export async function filmsRoute(env, ctx, player, path, method, data, deliver) 
     for (const other of others) {
       const whose = other.id === data.reviewBy ? 'yorumuna' : 'yorumlara';
       await env.DB.prepare('INSERT INTO notifications(player_id, title, body) VALUES (?, ?, ?)')
-        .bind(other.id, `${player.name} ${whose} yanıt verdi 💬`, clip(`${label(f)}: ${text}`, 180)).run();
+        .bind(other.id, `${player.name} ${whose} yanıt verdi 💬`, clip(`${label(f)}: ${text.replace(/\s*\n+\s*/g, ' ')}`, 180)).run();
     }
     if (others.length) ctx?.waitUntil(deliver(env));
     return list(env, player.id);
