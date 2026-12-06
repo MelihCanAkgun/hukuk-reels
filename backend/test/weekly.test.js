@@ -52,7 +52,7 @@ test('only the admin starts a round; it lasts seven days', async () => {
   assert.equal(r.data.canStart, false);
   assert.equal((await start()).status, 409);
   assert.deepEqual(notifications(), [{player_id: 2, title: 'mqcan meydan okuma başlattı! ⚔️',
-    body: '7 gün, 4 oyun. Ödül: Altın Kupa. İlk skoru sen yap!'}]);
+    body: '7 gün, 5 oyun. Ödül: Altın Kupa. İlk skoru sen yap!'}]);
   assert.equal(TROPHIES.length, 7);
 });
 
@@ -142,7 +142,7 @@ test('the round ends with a winner, a trophy, a result push and a history entry'
   assert.deepEqual(r.data.totals, {1: 1, 2: 0});
   assert.deepEqual(r.data.reveal, {id: 1, start: START, end: END, winner: 1, wins: {1: 2, 2: 1}, coin: false, trophy: 0,
     detail: [{game: 'block', s1: 500, s2: 100}, {game: 'flappy', s1: 5, s2: 0}, {game: 'subway', s1: 0, s2: 0},
-      {game: 'tower', s1: 0, s2: 8}]});
+      {game: 'tower', s1: 0, s2: 8}, {game: 'yumak', s1: 0, s2: 0}]});
   assert.equal(r.data.history.length, 1);
   const n = notifications().filter(x => x.title === 'Meydan okuma bitti! 🏆');
   assert.deepEqual(n.map(x => [x.player_id, x.body]), [[1, 'Turu 2-1 kazandın, Altın Kupa senin!'],
@@ -223,3 +223,16 @@ test('weekly needs a player code', async () => {
   const response = await worker.fetch(new Request('https://worker.example/weekly', {headers: {Origin: env.APP_ORIGIN}}), env, {waitUntil() {}});
   assert.equal(response.status, 401);
 });
+
+test('Silly Yumak counts in the round and decides it like the others', async () => {
+  at(START);
+  const {start, score, call} = await setup();
+  await start();
+  await score(0, 'block', 100); await score(1, 'block', 50);
+  await score(0, 'flappy', 5); await score(1, 'flappy', 9);
+  assert.equal((await score(1, 'yumak', 420)).status, 200);
+  const r = await call('/weekly');
+  assert.deepEqual(r.data.wins, {1: 1, 2: 2});
+  assert.equal((await call('/score', {game: 'yumak', score: 777}, 0)).status, 200);
+});
+

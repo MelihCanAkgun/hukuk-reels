@@ -1,16 +1,16 @@
 // Weekly challenge ("haftalık meydan okuma"). Player 1 (admin) starts each
-// round by hand; it lasts seven days from that moment. All four games count:
+// round by hand; it lasts seven days from that moment. All five games count:
 // the better best of the round wins the game, most games wins the round and
 // its trophy. A tie is decided by a coin flip made here (the app only
 // animates the result).
 //
 // Notifications: round started, overtaken in a game, the last four hours, and
 // the result when the round ends.
-export const WEEK_GAMES = ['block', 'flappy', 'subway', 'tower'];
+export const WEEK_GAMES = ['block', 'flappy', 'subway', 'tower', 'yumak'];
 // Trophy designs cycle round by round; names match the app's badges.
 export const TROPHIES = ['Altın Kupa', 'Yıldız Kupası', 'Kalp Kupası', 'Taç Kupası', 'Elmas Kupa', 'Şimşek Kupası',
   'Tokmak Kupası'];
-const TITLES = {block: 'Block Blast', flappy: 'Flappy Silly Cat', subway: 'Subway Silly', tower: 'Adliye Kulesi'};
+const TITLES = {block: 'Block Blast', flappy: 'Flappy Silly Cat', subway: 'Subway Silly', tower: 'Adliye Kulesi', yumak: 'Silly Yumak'};
 export const ROUND_LENGTH = 7 * 86400;
 const REMIND_BEFORE = 4 * 3600;
 const HISTORY = 30;
@@ -115,7 +115,7 @@ export async function weeklyRoute(env, ctx, player, path, method, data, deliver)
     const other = await env.DB.prepare('SELECT id FROM players WHERE id != ? AND active = 1').bind(player.id).first();
     if (other) {
       await notify(env, other.id, `${player.name} meydan okuma başlattı! ⚔️`,
-        `7 gün, 4 oyun. Ödül: ${TROPHIES[trophy]}. İlk skoru sen yap!`);
+        `7 gün, ${WEEK_GAMES.length} oyun. Ödül: ${TROPHIES[trophy]}. İlk skoru sen yap!`);
       ctx?.waitUntil(deliver(env));
     }
     return weeklyState(env, player.id, now);

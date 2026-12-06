@@ -37,7 +37,7 @@ async function body(request) {
   try { return JSON.parse(value); } catch { fail('Geçersiz istek.'); }
 }
 // Arcade games with their own leaderboard (game_scores). Block Blast keeps players.best.
-export const GAMES = ['flappy', 'subway', 'tower'];
+export const GAMES = ['flappy', 'subway', 'tower', 'yumak'];
 // Block Blast season. A new season comes with a migration that archives and
 // zeroes players.best. Scores without the current season come from older
 // clients whose stored best may be last season's record: they count only when
@@ -82,7 +82,7 @@ const pruneNotes = env => env.DB.prepare('DELETE FROM notes WHERE created <= ?')
 // the elapsed time (at most MAX_STEP) to the area of the previous report.
 // An open never adds time: the app was hidden before it.
 export const DEVICES = ['ipad', 'iphone', 'android', 'mac', 'windows', 'other'];
-export const AREAS = ['home', 'games', 'study', 'block', 'battle', 'flappy', 'subway', 'tower', 'summaries',
+export const AREAS = ['home', 'games', 'study', 'block', 'battle', 'flappy', 'subway', 'tower', 'yumak', 'summaries',
   'questions', 'beat', 'profile', 'countdown', 'leaderboard', 'films', 'other'];
 const SESSION_JOIN = 120, SESSION_GAP = 600, MAX_STEP = 150, ACTIVITY_TTL = 90 * 86400;
 // Turkey has used UTC+3 all year since 2016.

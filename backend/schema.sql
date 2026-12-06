@@ -78,7 +78,7 @@ CREATE TABLE IF NOT EXISTS block_season_archive (
 );
 CREATE TABLE IF NOT EXISTS game_scores (
  player_id INTEGER NOT NULL REFERENCES players(id),
- game TEXT NOT NULL CHECK (game IN ('flappy', 'subway', 'tower')),
+ game TEXT NOT NULL CHECK (game IN ('flappy', 'subway', 'tower', 'yumak')),
  best INTEGER NOT NULL DEFAULT 0 CHECK (best >= 0),
  PRIMARY KEY (player_id, game)
 );
@@ -87,7 +87,7 @@ WHEN NEW.best > 0
 BEGIN
  INSERT INTO notifications(player_id, title, body)
  SELECT p.id, 'Lider değişti! 🏆', me.name || ', ' ||
-  CASE NEW.game WHEN 'flappy' THEN 'Flappy Silly Cat' WHEN 'subway' THEN 'Subway Silly' ELSE 'Adliye Kulesi' END ||
+  CASE NEW.game WHEN 'flappy' THEN 'Flappy Silly Cat' WHEN 'subway' THEN 'Subway Silly' WHEN 'yumak' THEN 'Silly Yumak' ELSE 'Adliye Kulesi' END ||
   ' sıralamasında seni geçti! Yeni rekor: ' || NEW.best || CASE NEW.game WHEN 'tower' THEN ' kat' ELSE '' END
  FROM players p JOIN players me ON me.id = NEW.player_id
  WHERE p.id != NEW.player_id AND p.active = 1
@@ -98,7 +98,7 @@ WHEN NEW.best > OLD.best
 BEGIN
  INSERT INTO notifications(player_id, title, body)
  SELECT p.id, 'Lider değişti! 🏆', me.name || ', ' ||
-  CASE NEW.game WHEN 'flappy' THEN 'Flappy Silly Cat' WHEN 'subway' THEN 'Subway Silly' ELSE 'Adliye Kulesi' END ||
+  CASE NEW.game WHEN 'flappy' THEN 'Flappy Silly Cat' WHEN 'subway' THEN 'Subway Silly' WHEN 'yumak' THEN 'Silly Yumak' ELSE 'Adliye Kulesi' END ||
   ' sıralamasında seni geçti! Yeni rekor: ' || NEW.best || CASE NEW.game WHEN 'tower' THEN ' kat' ELSE '' END
  FROM players p JOIN players me ON me.id = NEW.player_id
  WHERE p.id != NEW.player_id AND p.active = 1
@@ -204,7 +204,7 @@ CREATE TABLE IF NOT EXISTS weekly_rounds (
 CREATE TABLE IF NOT EXISTS weekly_scores (
  round_id INTEGER NOT NULL REFERENCES weekly_rounds(id) ON DELETE CASCADE,
  player_id INTEGER NOT NULL REFERENCES players(id),
- game TEXT NOT NULL CHECK (game IN ('block', 'flappy', 'subway', 'tower')),
+ game TEXT NOT NULL CHECK (game IN ('block', 'flappy', 'subway', 'tower', 'yumak')),
  best INTEGER NOT NULL CHECK (best >= 0),
  updated INTEGER NOT NULL,
  PRIMARY KEY (round_id, player_id, game)
