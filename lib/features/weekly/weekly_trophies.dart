@@ -156,6 +156,23 @@ const _gavel = [
   '...kkkkkkkkk...',
 ];
 
+/// Kaybedilen kupanın üstündeki kırmızı arcade çarpısı.
+const _lostX = [
+  'kkkk.....kkkk',
+  'krrkk...kkrrk',
+  'krrrkk.kkrrrk',
+  'kkrrrkkkrrrkk',
+  '.kkrrrkrrrkk.',
+  '..kkrrrrrkk..',
+  '...kkrrrkk...',
+  '..kkrrrrrkk..',
+  '.kkrrrkrrrkk.',
+  'kkrrrkkkrrrkk',
+  'krrrkk.kkrrrk',
+  'krrkk...kkrrk',
+  'kkkk.....kkkk',
+];
+
 /// Kupa rozeti: sert gölgeli piksel çerçeve içinde kupa. [won] değilse
 /// (henüz kazanılmamış) soluk ve gri.
 class TrophyBadge extends StatelessWidget {
@@ -164,12 +181,17 @@ class TrophyBadge extends StatelessWidget {
     required this.trophy,
     this.size = 64,
     this.won = true,
+    this.lost = false,
     this.count = 0,
   });
 
   final WeeklyTrophy trophy;
   final double size;
   final bool won;
+
+  /// Bu kupanın yarışıldığı tur kaybedildi: soluk kupanın üstünde kırmızı
+  /// çarpı ([won] ise yok sayılır).
+  final bool lost;
 
   /// Aynı kupadan birden fazla kazanıldıysa köşede "×2".
   final int count;
@@ -200,6 +222,15 @@ class TrophyBadge extends StatelessWidget {
         child: PixelLogo(trophy.sprite, size: size * .72),
       ),
     );
+    if (lost && !won) {
+      return Stack(
+        alignment: Alignment.center,
+        children: [
+          badge,
+          PixelLogo(_lostX, size: size * .78),
+        ],
+      );
+    }
     if (count < 2) return badge;
     return Stack(
       clipBehavior: Clip.none,

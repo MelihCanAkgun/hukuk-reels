@@ -302,4 +302,17 @@ void main() {
         home: const Scaffold(body: PlayerTrophyRow(player: 2)));
     expect(find.byType(TrophyBadge), findsNothing);
   });
+
+  testWidgets('rafta kaybedilen kupa çarpılı, kazanılan net, gelecek soluk',
+      (tester) async {
+    // mqcan (1) kupa 0'ı kaybetti, kupa 1'i kazandı; 2–6 henüz yarışılmadı.
+    await _open(tester, _state(history: [_result(1, 2), _result(2, 1)]),
+        home: const Scaffold(body: WeeklyTrophyShelf()));
+    final badges =
+        tester.widgetList<TrophyBadge>(find.byType(TrophyBadge)).toList();
+    expect(badges.length, kWeeklyTrophies.length);
+    expect([badges[0].won, badges[0].lost], [false, true]);
+    expect([badges[1].won, badges[1].lost], [true, false]);
+    expect([badges[2].won, badges[2].lost], [false, false]);
+  });
 }

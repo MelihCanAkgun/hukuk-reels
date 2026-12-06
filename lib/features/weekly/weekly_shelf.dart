@@ -43,6 +43,7 @@ class _WeeklyTrophyShelfState extends State<WeeklyTrophyShelf> {
     final d = _store.data;
     if (d == null) return const SizedBox.shrink();
     final won = d.trophiesOf(d.me);
+    final lost = d.trophiesOf(d.other).keys.toSet();
     final total = d.totals[d.me] ?? 0;
     return Padding(
       padding: const EdgeInsets.only(top: 10),
@@ -91,6 +92,7 @@ class _WeeklyTrophyShelfState extends State<WeeklyTrophyShelf> {
                         trophy: kWeeklyTrophies[i],
                         size: size,
                         won: (won[i] ?? 0) > 0,
+                        lost: lost.contains(i),
                         count: won[i] ?? 0,
                       ),
                   ],
