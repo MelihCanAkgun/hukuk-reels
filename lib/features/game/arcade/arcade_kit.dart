@@ -8,6 +8,7 @@ import 'arcade_sprites.dart';
 
 export 'arcade_sprites.dart';
 export 'tower_sprites.dart';
+export 'yumak_sprites.dart';
 
 /// Piksel sprite'ları bir kez 1 piksel = 1 birim [ui.Image]'a çevirir;
 /// oyunlar onları en-yakın-komşu ölçekleme ile çizer (keskin pikseller,
