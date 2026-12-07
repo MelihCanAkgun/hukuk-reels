@@ -20,16 +20,20 @@
       else sessionStorage.setItem(key, value);
     } catch (_) { /* Updating also works when storage is unavailable. */ }
   };
-  function versionOf(worker) {
+  function ask(worker, question, wait = 4000) {
     return new Promise((resolve, reject) => {
       const channel = new MessageChannel();
-      const timer = setTimeout(() => { channel.port1.close(); reject(new Error('Sürüm yanıtı alınamadı')); }, 4000);
+      const timer = setTimeout(() => { channel.port1.close(); reject(new Error('Sürüm yanıtı alınamadı')); }, wait);
       channel.port1.onmessage = (event) => {
         clearTimeout(timer); channel.port1.close(); resolve(event.data);
       };
-      worker.postMessage('getVersion', [channel.port2]);
+      worker.postMessage(question, [channel.port2]);
     });
   }
+  const versionOf = (worker) => ask(worker, 'getVersion');
+  // Zorunlu sürüm kendisi devreye girer: ona "Şimdi güncelle" kartı gösterilmez.
+  // (Eski service worker'lar bu soruyu bilmez; yanıt gelmezse normal sürüm.)
+  const isForced = (worker) => ask(worker, 'getForce', 1500).then((v) => v === true, () => false);
   // Ayarlardaki "Güncellemeleri denetle" düğmesi (lib/core/services/update_bridge).
   window.hukukCheckUpdate = async () => 'unavailable';
   window.addEventListener('flutter-first-frame', async () => {
@@ -44,6 +48,20 @@
       window.location.reload();
     }
     sw.addEventListener('controllerchange', reloadWhenReady);
+    // Kullanıcı dokunmadan yeni sürüm devreye girdiyse (zorunlu güncelleme ya
+    // da başka sekmede "Şimdi güncelle"): sayfa kendini yeni sürümle açar.
+    // İlk kurulumda (önceden service worker yoksa) yeniden yüklenmez.
+    const hadController = Boolean(sw.controller);
+    sw.addEventListener('controllerchange', async () => {
+      if (applying || reloading || !hadController || !sw.controller) return;
+      reloading = true;
+      let version = '';
+      try { version = await versionOf(sw.controller); } catch (_) {}
+      if (version === pageVersion) { reloading = false; return; }
+      const url = new URL(location.href);
+      if (version) url.searchParams.set('guncellendi', version);
+      location.replace(url.href);
+    });
     function notice(title, detail, success = false) {
       document.getElementById('update-app')?.remove();
       const card = document.createElement('section');
@@ -74,8 +92,10 @@
         }
       }
       const reg = await sw.register('flutter_service_worker.js', {updateViaCache: 'none'});
-      function offerUpdate() {
+      async function offerUpdate() {
         if (!reg.waiting || !sw.controller || applying) return;
+        if (await isForced(reg.waiting)) return;
+        if (!reg.waiting || applying) return;
         const {card, heading, description} = notice('Yeni bir şeyler var ✨', 'Yeni sürüm hazır. Hazır olduğunda güncelle.');
         const button = document.createElement('button'); button.textContent = 'Şimdi güncelle';
         card.appendChild(button);
@@ -122,7 +142,7 @@
           });
         }
         if (!reg.waiting || !sw.controller) return reg.installing ? 'offline' : 'latest';
-        offerUpdate();
+        await offerUpdate();
         document.querySelector('#update-app button')?.click();
         return 'updating';
       };

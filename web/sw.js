@@ -31,6 +31,7 @@ self.addEventListener('install', (event) => {
 });
 self.addEventListener('message', (event) => {
   if (event.data === 'getVersion') event.ports[0]?.postMessage(VERSION);
+  if (event.data === 'getForce') event.ports[0]?.postMessage(FORCE);
   if (event.data === 'skipWaiting') self.skipWaiting();
 });
 self.addEventListener('activate', (event) => {
