@@ -163,64 +163,169 @@ class _BackdropPainter extends CustomPainter {
         angle: -0.2);
   }
 
-  /// Subway: ufka koşan üç şerit, raylar, traversler, tren ve paralar.
+  /// Subway: ufka koşan üç şerit; raylar ve traversler trenlerin ARKASINDA
+  /// kalır (tren gövdesi raylardan oyulur). Yakında bir tren (ön + yan yüz,
+  /// tavan, camlar, farlar), uzakta ikinci tren, kenarda direkler ve paralar.
   void _subway(Canvas canvas, Size s) {
-    final vp = Offset(s.width * 0.66, -s.height * 0.12);
-    final bottom = s.height;
-    // Şerit sınırları altta (oranlar).
-    const edges = [-0.25, 0.22, 0.66, 1.1, 1.55];
-    Offset along(double fx, double t) {
-      final b = Offset(s.width * fx, bottom);
-      return Offset.lerp(b, vp, t)!;
+    final vp = Offset(s.width * 0.62, -s.height * 0.10);
+    const edges = [-0.30, 0.18, 0.62, 1.06, 1.50];
+    Offset along(double fx, double t) =>
+        Offset.lerp(Offset(s.width * fx, s.height), vp, t)!;
+    // Perspektif: t'de ölçek (1 = en ön).
+    double scale(double t) => 1 - t;
+
+    // Bir şeritteki trenin parçaları: ön yüz, yan yüz (ufka doğru), tavan.
+    ({Path body, Rect front, Path side, Path roof}) train(
+        int lane, double t, double length) {
+      final l = along(edges[lane], t), r = along(edges[lane + 1], t);
+      final w = (r.dx - l.dx) * 0.86, h = w * 1.08;
+      final front = Rect.fromLTWH(l.dx + (r.dx - l.dx) * 0.07, l.dy - h, w, h);
+      // Arka uç: aynı şeridin daha uzak noktası.
+      final t2 = t + length * (1 - t);
+      final k = scale(t2) / scale(t);
+      Offset back(Offset p) => vp + (p - vp) * k;
+      final side = front.center.dx < vp.dx
+          ? (Path()
+            ..moveTo(front.right, front.bottom)
+            ..lineTo(front.right, front.top + h * 0.12)
+            ..lineTo(back(Offset(front.right, front.top + h * 0.12)).dx,
+                back(Offset(front.right, front.top + h * 0.12)).dy)
+            ..lineTo(back(front.bottomRight).dx, back(front.bottomRight).dy)
+            ..close())
+          : (Path()
+            ..moveTo(front.left, front.bottom)
+            ..lineTo(front.left, front.top + h * 0.12)
+            ..lineTo(back(Offset(front.left, front.top + h * 0.12)).dx,
+                back(Offset(front.left, front.top + h * 0.12)).dy)
+            ..lineTo(back(front.bottomLeft).dx, back(front.bottomLeft).dy)
+            ..close());
+      final roof = Path()
+        ..moveTo(front.left + w * 0.08, front.top + h * 0.04)
+        ..lineTo(front.right - w * 0.08, front.top + h * 0.04)
+        ..lineTo(back(Offset(front.right - w * 0.08, front.top)).dx,
+            back(Offset(front.right - w * 0.08, front.top)).dy)
+        ..lineTo(back(Offset(front.left + w * 0.08, front.top)).dx,
+            back(Offset(front.left + w * 0.08, front.top)).dy)
+        ..close();
+      final body = Path()
+        ..addRRect(RRect.fromRectAndCorners(front,
+            topLeft: Radius.circular(w * 0.2),
+            topRight: Radius.circular(w * 0.2)))
+        ..addPath(side, Offset.zero)
+        ..addPath(roof, Offset.zero);
+      return (body: body, front: front, side: side, roof: roof);
     }
 
-    // Raylar (her şeritte iki ray).
-    final rail = _line(0.11, 1.6);
+    final near = train(2, 0.34, 0.55);
+    final far = train(1, 0.66, 0.5);
+
+    // 1) Zemin çizgileri: trenlerin kapladığı yer oyulur (raylar arkada kalır).
+    canvas.save();
+    canvas.clipPath(Path.combine(
+        PathOperation.difference,
+        Path()..addRect(Offset.zero & s),
+        Path.combine(PathOperation.union, near.body, far.body)));
+    // Şerit aralarındaki taş zemin (çok hafif).
     for (var i = 0; i < edges.length - 1; i++) {
       final a = edges[i], b = edges[i + 1];
-      for (final f in [a + (b - a) * 0.25, a + (b - a) * 0.75]) {
-        canvas.drawLine(along(f, 0), along(f, 1), rail);
+      final bed = Path()
+        ..moveTo(along(a + (b - a) * 0.12, 0).dx, s.height)
+        ..lineTo(along(b - (b - a) * 0.12, 0).dx, s.height)
+        ..lineTo(vp.dx, vp.dy)
+        ..close();
+      canvas.drawPath(bed, _shade(0.06));
+    }
+    // Traversler: ufka yaklaştıkça sıklaşır ve incelir.
+    for (var k = 0; k < 16; k++) {
+      final t = 1 - math.pow(0.86, k).toDouble();
+      final y = along(0, t).dy;
+      if (y <= 0) break;
+      for (var i = 0; i < edges.length - 1; i++) {
+        final a = edges[i], b = edges[i + 1];
+        final l = along(a + (b - a) * 0.16, t),
+            r = along(b - (b - a) * 0.16, t);
+        canvas.drawLine(l, r, _line(0.09 * (1 - t * 0.6), 4.5 * scale(t)));
       }
     }
-    // Traversler: yaklaştıkça seyrelir.
-    for (var k = 0; k < 14; k++) {
-      final t = 1 - math.pow(0.82, k + 1).toDouble();
-      final y = along(0, 1 - t).dy;
-      if (y < vp.dy) continue;
-      final l = along(edges.first, 1 - t), r = along(edges.last, 1 - t);
-      canvas.drawLine(Offset(l.dx, y), Offset(r.dx, y),
-          _line(0.05 + 0.05 * t, 1 + 2.5 * t));
+    // Raylar: her şeritte iki ray; önde kalın.
+    for (var i = 0; i < edges.length - 1; i++) {
+      final a = edges[i], b = edges[i + 1];
+      for (final f in [a + (b - a) * 0.28, a + (b - a) * 0.72]) {
+        final rail = Path()
+          ..moveTo(along(f, 0).dx - 1.6, s.height)
+          ..lineTo(along(f, 0).dx + 1.6, s.height)
+          ..lineTo(vp.dx, vp.dy)
+          ..close();
+        canvas.drawPath(rail, _white(0.13));
+      }
     }
-    // Ortadaki şeritte tren (önden görünüş).
-    final t = 0.42;
-    final l = along(edges[2], t), r = along(edges[3], t);
-    final w = r.dx - l.dx, h = w * 1.05;
-    final train = Rect.fromLTWH(l.dx + w * 0.06, l.dy - h, w * 0.88, h);
-    canvas.drawRRect(
-        RRect.fromRectAndCorners(train,
-            topLeft: Radius.circular(w * 0.22),
-            topRight: Radius.circular(w * 0.22)),
-        _white(0.12));
-    // Camlar ve farlar (gölge ile oyulmuş).
-    canvas.drawRRect(
-        RRect.fromRectAndRadius(
-            Rect.fromLTWH(train.left + w * 0.12, train.top + h * 0.14, w * 0.64,
-                h * 0.30),
-            Radius.circular(w * 0.06)),
-        _shade(0.14));
-    for (final fx in [0.2, 0.68]) {
-      canvas.drawCircle(
-          Offset(train.left + w * fx + w * 0.05, train.top + h * 0.72),
-          w * 0.07,
-          _white(0.16));
+    // Yol kenarı direkleri (sağda, ufka doğru).
+    for (var k = 0; k < 5; k++) {
+      final t = 0.08 + k * 0.17;
+      final base = along(edges.last - 0.08, t);
+      final h = s.height * 0.62 * scale(t);
+      canvas.drawLine(
+          base, base - Offset(0, h), _line(0.10, 3 * scale(t) + 0.6));
+      canvas.drawLine(base - Offset(0, h), base - Offset(h * 0.35, h),
+          _line(0.08, 2 * scale(t) + 0.5));
     }
-    // Sol şeritte paralar.
-    for (var k = 0; k < 4; k++) {
-      final tt = 0.12 + k * 0.17;
-      final c = along((edges[1] + edges[2]) / 2, tt);
-      final rr = (s.width * 0.05) * (1 - tt * 0.8);
-      canvas.drawCircle(c - Offset(0, rr * 2), rr, _white(0.14));
-      canvas.drawCircle(c - Offset(0, rr * 2), rr * 0.5, _shade(0.08));
+    canvas.restore();
+
+    // 2) Trenler: önce uzaktaki.
+    void drawTrain(
+        ({Path body, Rect front, Path side, Path roof}) tr, double a) {
+      final f = tr.front, w = f.width, h = f.height;
+      canvas.drawPath(tr.side, _white(a * 0.65));
+      canvas.drawPath(tr.roof, _white(a * 0.9));
+      final face = RRect.fromRectAndCorners(f,
+          topLeft: Radius.circular(w * 0.2),
+          topRight: Radius.circular(w * 0.2));
+      canvas.drawRRect(face, _white(a));
+      // Ön cam (iki parça) ve orta kolon.
+      final glass =
+          Rect.fromLTWH(f.left + w * 0.1, f.top + h * 0.13, w * 0.8, h * 0.30);
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(glass, Radius.circular(w * 0.08)),
+          _shade(0.16));
+      canvas.drawRect(
+          Rect.fromCenter(
+              center: glass.center, width: w * 0.06, height: glass.height),
+          _white(a * 0.8));
+      // Cam parlaması.
+      canvas.drawLine(glass.topLeft + Offset(w * 0.08, h * 0.22),
+          glass.topLeft + Offset(w * 0.2, h * 0.04), _line(a * 0.8, w * 0.03));
+      // Hat tabelası, farlar, tampon.
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(
+              Rect.fromLTWH(
+                  f.left + w * 0.3, f.top + h * 0.03, w * 0.4, h * 0.07),
+              Radius.circular(w * 0.03)),
+          _shade(0.12));
+      for (final fx in [0.2, 0.8]) {
+        final c = Offset(f.left + w * fx, f.top + h * 0.62);
+        canvas.drawCircle(c, w * 0.08, _shade(0.10));
+        canvas.drawCircle(c, w * 0.05, _white(a * 1.4));
+      }
+      canvas.drawRect(
+          Rect.fromLTWH(f.left + w * 0.05, f.top + h * 0.78, w * 0.9, h * 0.06),
+          _shade(0.12));
+      canvas.drawRect(
+          Rect.fromLTWH(
+              f.left - w * 0.02, f.bottom - h * 0.08, w * 1.04, h * 0.08),
+          _shade(0.16));
+    }
+
+    drawTrain(far, 0.09);
+    drawTrain(near, 0.12);
+
+    // 3) Sol şeritte paralar (en önde).
+    for (var k = 0; k < 3; k++) {
+      final t = 0.10 + k * 0.17;
+      final c = along((edges[1] + edges[2]) / 2, t) -
+          Offset(0, s.height * 0.10 * scale(t));
+      final rr = s.width * 0.045 * scale(t) + 1;
+      canvas.drawCircle(c, rr, _white(0.15));
+      canvas.drawCircle(c, rr * 0.55, _shade(0.08));
     }
   }
 
@@ -268,23 +373,22 @@ class _BackdropPainter extends CustomPainter {
   /// Silly Yumak: kartı boydan boya kaplayan sarmal kule; boşluklu
   /// halkalar, direk ve sıçrayan yumak.
   void _yumak(Canvas canvas, Size s) {
-    final cx = s.width * 0.62;
-    final pillarW = s.width * 0.14;
-    // Direk: halkaların arkasında, aralarından görünür.
-    canvas.drawRect(
-        Rect.fromLTWH(cx - pillarW / 2, 0, pillarW, s.height), _white(0.08));
-    canvas.drawRect(
-        Rect.fromLTWH(cx - pillarW / 2, 0, pillarW * 0.28, s.height),
-        _white(0.05));
-    final ringW = s.width * 0.92, ringH = s.height * 0.17;
-    final step = s.height * 0.30;
+    final cx = s.width * 0.60;
+    final pillarW = s.width * 0.10;
+    final ringW = s.width * 0.54, ringH = s.width * 0.15;
+    final step = s.height * 0.27;
     // Disk: merkezden yay; boşluk dilimi kesik kalır.
     Path disc(Rect oval, double start, double sweep) => Path()
       ..moveTo(oval.center.dx, oval.center.dy)
       ..arcTo(oval, start, sweep, false)
       ..close();
+    // Direk diskin ön yarısının arkasında kalır (önden görünmez), arka
+    // yarısının önünde durur: diskler çizildikten sonra, ön yarılar oyularak.
+    final hidden = Path();
     var k = 0;
     for (var y = s.height * 0.10; y < s.height + ringH; y += step, k++) {
+      hidden.addRect(Rect.fromLTRB(
+          cx - pillarW, y, cx + pillarW, y + ringH / 2 + ringH * 0.24));
       final oval =
           Rect.fromCenter(center: Offset(cx, y), width: ringW, height: ringH);
       // Boşluk (yaklaşık 70°) her katta başka yönde; önde ya da yanda.
@@ -298,10 +402,18 @@ class _BackdropPainter extends CustomPainter {
       // Kırmızı (tehlikeli) dilim: daha koyu.
       canvas.drawPath(disc(oval, start + sweep * 0.55, 0.6), _shade(0.10));
     }
+    canvas.save();
+    canvas.clipPath(Path.combine(
+        PathOperation.difference, Path()..addRect(Offset.zero & s), hidden));
+    canvas.drawRect(
+        Rect.fromLTWH(cx - pillarW / 2, 0, pillarW, s.height), _white(0.09));
+    canvas.drawRect(Rect.fromLTWH(cx - pillarW / 2, 0, pillarW * 0.3, s.height),
+        _white(0.06));
+    canvas.restore();
     // Yumak ve sıçrama izleri.
     final r = s.height * 0.07;
-    final ball =
-        Offset(s.width * 0.36, s.height * 0.10 + step - ringH * 0.2 - r * 3.2);
+    final ball = Offset(
+        cx - ringW * 0.26, s.height * 0.10 + step - ringH * 0.2 - r * 2.6);
     canvas.drawCircle(ball, r, _white(0.18));
     final yarn = _line(0.12, 1.2);
     canvas.drawArc(
