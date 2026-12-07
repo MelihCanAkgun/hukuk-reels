@@ -1,3 +1,4 @@
+import 'game_card_backdrop.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -79,6 +80,7 @@ class _GamesScreenState extends State<GamesScreen> {
         title: 'Block Blast',
         record: '${_progress.blockHigh}',
         colors: const [Color(0xFF2E4C80), Color(0xFF1C2D52)],
+        backdrop: GameBackdrop.block,
         screen: const BlockBlastScreen(),
       ),
       _gameCard(
@@ -86,6 +88,7 @@ class _GamesScreenState extends State<GamesScreen> {
         title: 'Flappy Silly Cat',
         record: '${_progress.flappyHigh}',
         colors: const [Color(0xFF2F6A73), Color(0xFF1B3A44)],
+        backdrop: GameBackdrop.flappy,
         screen: const FlappyCatScreen(),
       ),
       _gameCard(
@@ -93,6 +96,7 @@ class _GamesScreenState extends State<GamesScreen> {
         title: 'Subway Silly',
         record: '${_progress.subwayHigh}',
         colors: const [Color(0xFF5B2C6F), Color(0xFF32183F)],
+        backdrop: GameBackdrop.subway,
         screen: const SubwayCatScreen(),
       ),
       _gameCard(
@@ -100,6 +104,7 @@ class _GamesScreenState extends State<GamesScreen> {
         title: 'Adliye Kulesi',
         record: '${_progress.towerHigh} kat',
         colors: const [Color(0xFF7A4A2A), Color(0xFF452817)],
+        backdrop: GameBackdrop.tower,
         screen: const TowerScreen(),
       ),
       _gameCard(
@@ -107,6 +112,7 @@ class _GamesScreenState extends State<GamesScreen> {
         title: 'Silly Yumak',
         record: '${_progress.yumakHigh}',
         colors: const [Color(0xFF8A3B5E), Color(0xFF4A1E36)],
+        backdrop: GameBackdrop.yumak,
         screen: const YumakScreen(),
       ),
     ];
@@ -196,6 +202,7 @@ class _GamesScreenState extends State<GamesScreen> {
     required String title,
     required String record,
     required List<Color> colors,
+    required GameBackdrop backdrop,
     required Widget screen,
   }) {
     return Pressable(
@@ -204,7 +211,7 @@ class _GamesScreenState extends State<GamesScreen> {
       onTap: () => _push(screen),
       child: Container(
         height: 156,
-        padding: const EdgeInsets.fromLTRB(14, 14, 12, 12),
+        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
@@ -214,45 +221,52 @@ class _GamesScreenState extends State<GamesScreen> {
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: Colors.white.withValues(alpha: .10)),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            PixelLogo(logo, size: 50),
-            const Spacer(),
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-                color: Colors.white,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Row(
+        // Oyundan bir sahne, çok saydam (renkli zeminin üstünde).
+        child: Stack(children: [
+          Positioned.fill(child: GameCardBackdrop(backdrop)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 12, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.emoji_events_rounded,
-                    size: 14, color: Color(0xFFFFD36A)),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    record,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white.withValues(alpha: .8),
-                    ),
+                PixelLogo(logo, size: 50),
+                const Spacer(),
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
                   ),
                 ),
-                const Icon(Icons.play_circle_fill_rounded,
-                    color: Colors.white, size: 28),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    const Icon(Icons.emoji_events_rounded,
+                        size: 14, color: Color(0xFFFFD36A)),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        record,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white.withValues(alpha: .8),
+                        ),
+                      ),
+                    ),
+                    const Icon(Icons.play_circle_fill_rounded,
+                        color: Colors.white, size: 28),
+                  ],
+                ),
               ],
             ),
-          ],
-        ),
+          ),
+        ]),
       ),
     );
   }
