@@ -1,14 +1,17 @@
 {{flutter_js}}
 {{flutter_build_config}}
 
-// Görüntü motoru: varsayılan WebAssembly (skwasm), Safari dahil (Flutter
-// WebKit'te varsayılan olarak kapalı tutar). Ayarlar → Uygulama'dan
-// JavaScript'e (CanvasKit) geçilebilir. WebAssembly açılışı yarıda kalır ya
+// Görüntü motoru: Chrome/Android'de varsayılan WebAssembly (skwasm).
+// WebKit'te (iPhone/iPad, Safari) varsayılan JavaScript (CanvasKit): Flutter da
+// WebKit'te WebAssembly'yi kapalı tutar; skwasm_heavy iPhone'da yazıları
+// bozuyordu (harf kaybı, yanlış satır kırılması, "1.513" → "1‿513";
+// 2026-12-07). Ayarlar → "Hızlı görüntü motoru" ile her cihazda değiştirilebilir. WebAssembly açılışı yarıda kalır ya
 // da hata verirse bir sonraki açılış JS'e döner. Servis çalışanı sayfayı
 // cross-origin isolated sunduğunda skwasm çizimi ayrı bir iş parçacığında
 // yapar (web/sw.js).
 (function () {
-  const KEY = 'hukuk_engine', BOOT = 'hukuk_engine_boot', FAIL = 'hukuk_engine_fail';
+  // v2: varsayılanlar değişti; eski anahtardan yalnız açık 'js' seçimi taşınır.
+  const KEY = 'hukuk_engine_v2', OLD_KEY = 'hukuk_engine', BOOT = 'hukuk_engine_boot', FAIL = 'hukuk_engine_fail';
   const get = (k) => { try { return localStorage.getItem(k); } catch (_) { return null; } };
   const put = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (_) {} };
 
@@ -18,7 +21,14 @@
   // başarısız olursa cihaz kalıcı olarak JavaScript'e geçer (Ayarlar'dan
   // yeniden açılabilir).
   const MAX_FAILS = 3;
-  const preferred = get(KEY) === 'js' ? 'js' : 'wasm';
+  const ua = navigator.userAgent;
+  const webkit = /iPhone|iPad|iPod/.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ||
+    (/AppleWebKit/.test(ua) && !/Chrome\/|Chromium|Edg\//.test(ua));
+  const stored = get(KEY);
+  const preferred = stored === 'js' || stored === 'wasm' ? stored
+    : get(OLD_KEY) === 'js' ? 'js'
+    : webkit ? 'js' : 'wasm';
   const boot = get(BOOT);
   let fails = Number(get(FAIL)) || 0;
   let mode = preferred;
@@ -50,7 +60,7 @@
   };
 
   const config = { canvasKitBaseUrl: 'canvaskit/', canvasKitVariant: 'full' };
-  void mark(get(KEY) === 'js' ? 'js' : 'wasm');
+  void mark(preferred);
   if (mode === 'wasm') {
     config.wasmAllowList = { blink: true, webkit: true, gecko: true, unknown: false };
     put(BOOT, 'pending');

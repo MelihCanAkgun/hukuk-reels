@@ -148,9 +148,11 @@ async function main() {
   // JavaScript once, three in a row switch the device to JavaScript.
   const bootSource = fs.readFileSync('web/flutter_bootstrap.js', 'utf8').replace(/^\{\{.*\}\}$/gm, '');
   const store = new Map();
-  const boot = async (outcome) => {
+  const chrome = {userAgent: 'Mozilla/5.0 (Macintosh) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140 Safari/537.36', platform: 'MacIntel', maxTouchPoints: 0};
+  const iphone = {userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1', platform: 'iPhone', maxTouchPoints: 5};
+  const boot = async (outcome, navigator = chrome) => {
     let config, reloaded = false;
-    const ctx = vm.createContext({console: {warn() {}, error() {}}, Response: class {}, document: {getElementById: () => null},
+    const ctx = vm.createContext({navigator, console: {warn() {}, error() {}}, Response: class {}, document: {getElementById: () => null},
       localStorage: {getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k)},
       caches: {open: async () => ({put: async () => {}})}, location: {reload() { reloaded = true; }},
       _flutter: {loader: {load: ({config: c}) => { config = c;
@@ -170,10 +172,20 @@ async function main() {
   await boot('fail'); await boot('ok');                                    // second failure, JS once
   await boot('fail');                                                      // third failure in a row
   assert.equal((await boot('ok')).engine, 'js');
-  assert.equal(store.get('hukuk_engine'), 'js');                           // now permanent
+  assert.equal(store.get('hukuk_engine_v2'), 'js');                        // now permanent
   assert.equal((await boot('ok')).engine, 'js');
   store.clear(); store.set('hukuk_engine', 'js');
-  assert.equal((await boot('ok')).engine, 'js');                           // explicit choice is kept
+  assert.equal((await boot('ok')).engine, 'js');                           // old explicit JS choice is kept
+  // WebKit (iPhone/iPad/Safari): JavaScript by default (skwasm_heavy garbled
+  // text on iPhone); the Settings switch can still turn WebAssembly on.
+  store.clear();
+  assert.equal((await boot('ok', iphone)).engine, 'js');
+  assert.equal((await boot('ok', {userAgent: 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15', platform: 'MacIntel', maxTouchPoints: 5})).engine, 'js'); // iPad
+  assert.equal((await boot('ok', {userAgent: 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15', platform: 'MacIntel', maxTouchPoints: 0})).engine, 'js'); // Safari
+  store.set('hukuk_engine', 'wasm');                                       // old default-era value: ignored on WebKit
+  assert.equal((await boot('ok', iphone)).engine, 'js');
+  store.set('hukuk_engine_v2', 'wasm');                                    // switched on in Settings
+  assert.equal((await boot('ok', iphone)).engine, 'wasm');
   console.log('Web audio, engine choice and offline/update lifecycle checks passed.');
 }
 main().catch(error => {console.error(error); process.exitCode = 1;});
