@@ -36,3 +36,9 @@ Elle yayın yapman gerekirse şu kurallar ŞART:
 ## Kod
 
 - `dart format` yalnız düzenlediğin dosyalara. Depoda biçimlendirilmemiş çok dosya var; toplu format gereksiz fark üretir.
+
+## Web görüntü motoru
+
+- iPhone/iPad/Safari (WebKit) varsayılanı **JavaScript (CanvasKit)**, Chrome/Android varsayılanı WebAssembly (skwasm). Seçim `web/flutter_bootstrap.js` içinde, `hukuk_engine_v2` anahtarıyla.
+- WebKit'te WebAssembly'yi varsayılan yapma: `skwasm_heavy` iPhone'da yazıları bozdu. Harfler kayboldu, satırlar yanlış kırıldı, "1.513" "1‿513" oldu (2026-12-07). Kullanıcı isterse Ayarlar → "Hızlı görüntü motoru" ile açabilir.
+- Hata ayıklarken: Mac'teki Chrome iPhone'daki çizimi temsil etmez. iPhone'a özgü yazı ya da çizim hatasında önce motoru şüphele.
