@@ -41,7 +41,7 @@ PALETTE = {
 HOT = {
     'k': 0x4A140A, 'd': 0x7A2A12,
     'Q': 0xC0381A, 'q': 0xE4561E, 'p': 0xFF8E2C, 'P': 0xFFBC4A, 'h': 0xFFF2B0,
-    'f': 0xF2A63E, 'F': 0xFFDF8C, 's': 0xB5501C, 'g': 0xD47F2E,
+    'f': 0xFFC95E, 'F': 0xFFE8A8, 's': 0xB5501C, 'g': 0xE29A38,
     'e': 0x3A0E08, 'w': 0xFFFFFF, 'n': 0xFF4A2A, 'b': 0xFF7A3A, 'm': 0x7A1E10,
 }
 
@@ -164,19 +164,22 @@ def put_highlight(g):
             g[y][x] = c
 
 
-# Yüz şablonu (x=3..13 baş, kulaklar satır 3-5). '.' = iplik kalır.
+# Yüz şablonu: yuvarlak, geniş (13 px) tombul kafa; kulaklar satır 3-5.
+# '.' = iplik kalır. Baş x=2..14, satır 5..12 (8 satır): yanaklar satır 7-10'da
+# en geniş, çene yuvarlak. Gözler/ağız ayrı yerleştirilir.
 HEAD = [
-    '....d.......d....',  # 4
-    '...dfd.....dfd...',  # 5
-    '...dffdddddffd...',  # 6
-    '...dffsfsfsffd...',  # 7
-    '...dfFfffffFfd...',  # 8   (gözler sonra)
-    '...dfFfffffFfd...',  # 9
-    '...dfbfFnFfbfd...',  # 10
-    '....dffFFFffd....',  # 11
-    '.....ddddddd.....',  # 12
+    '.....d.....d.....',
+    '....dbd...dbd....',
+    '...dfbfdddfbfd...',
+    '...dfffsfsfffd...',
+    '...dffffsffffd...',
+    '..dfffffffffffd..',
+    '..dfffffffffffd..',
+    '...dfbfFnFfbfd...',
+    '....dfffffffd....',
+    '.....ddddddd.....',
 ]
-HEAD_Y0 = 4
+HEAD_Y0 = 3
 
 EYES = {
     'open': {
@@ -184,22 +187,28 @@ EYES = {
         (10, 8): 'w', (11, 8): 'e', (10, 9): 'e', (11, 9): 'e',
     },
     'closed': {
-        (4, 9): 'e', (5, 9): 'e', (6, 9): 'e',
-        (10, 9): 'e', (11, 9): 'e', (12, 9): 'e',
+        (4, 8): 'e', (5, 9): 'e', (6, 9): 'e', (7, 8): 'e',
+        (9, 8): 'e', (10, 9): 'e', (11, 9): 'e', (12, 8): 'e',
     },
     'dizzy': {
         (4, 7): 'e', (6, 7): 'e', (5, 8): 'e', (4, 9): 'e', (6, 9): 'e',
         (10, 7): 'e', (12, 7): 'e', (11, 8): 'e', (10, 9): 'e', (12, 9): 'e',
     },
     'happy': {
-        (5, 8): 'e', (4, 9): 'e', (6, 9): 'e',
-        (11, 8): 'e', (10, 9): 'e', (12, 9): 'e',
+        (4, 9): 'e', (5, 8): 'e', (6, 8): 'e', (7, 9): 'e',
+        (9, 9): 'e', (10, 8): 'e', (11, 8): 'e', (12, 9): 'e',
     },
 }
 NOSE = {}
 MOUTH = {
-    'normal': {(7, 11): 's', (9, 11): 's', (8, 11): 'F'},
+    'normal': {(7, 11): 's', (9, 11): 's'},
     'happy': {(7, 11): 's', (8, 11): 'm', (9, 11): 's'},
+}
+# Yüzün üstüne binen iplik teli (kedi yumağa sarılmış görünsün)
+STRAND = {
+    (3, 10): 'P', (4, 10): 'p',
+    (4, 11): 'p', (5, 11): 'q',
+    (5, 12): 'q', (6, 12): 'Q',
 }
 
 
@@ -214,6 +223,8 @@ def face_overlay(g, eyes, mouth):
     for (x, y), c in NOSE.items():
         g[y][x] = c
     for (x, y), c in MOUTH[mouth].items():
+        g[y][x] = c
+    for (x, y), c in STRAND.items():
         g[y][x] = c
 
 
