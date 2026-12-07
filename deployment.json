@@ -1,3 +1,8 @@
 {
-  "app_build": "e035632072a89a3c"
+  "source_commit": "2c8fd6126eb9d6789299e277c5871baff4fd995b",
+  "built_at": "2026-12-07T00:50:34Z",
+  "checks": "flutter analyze (no errors); flutter test; release build with base-href /hukuk-reels/",
+  "change": "iPhone/Safari'de varsayılan motor JavaScript (CanvasKit)",
+  "pubspec_lock_sha256": "b6af5c71d9f0c982b4aef7ec780d562b3e4eb39fc4f5ce3ae80938c482319f8f",
+  "app_build": "d1b9999d1c4e3e34"
 }
