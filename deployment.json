@@ -1,8 +1,8 @@
 {
-  "source_commit": "6b274f30e5b5196290b163793f8b67861d7470c9",
-  "built_at": "2026-12-07T10:05:40Z",
+  "source_commit": "2f2b35b4b1c6f8b1da13734dd607071b125a7839",
+  "built_at": "2026-12-07T10:12:11Z",
   "checks": "flutter analyze (no errors); flutter test; release build with base-href /hukuk-reels/",
-  "change": "Oyun kartlarına oyundan çok saydam sahneler (Block Blast tablosu, Flappy boruları, Subway rayları, Adliye Kulesi, Yumak sarmalı)",
+  "change": "Oyun kartları: Subway sahnesi (raylar trenin arkasında, 3B tren, ikinci tren, direkler), Yumak kulesi daraltıldı ve direk halkaların arkasında",
   "pubspec_lock_sha256": "b6af5c71d9f0c982b4aef7ec780d562b3e4eb39fc4f5ce3ae80938c482319f8f",
-  "app_build": "088162c696b61f22"
+  "app_build": "b5dc8b7575dcd93c"
 }
