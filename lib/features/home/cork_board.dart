@@ -272,7 +272,8 @@ class _CorkBoardState extends State<CorkBoard> {
         note: n,
         onDelete:
             (n.player == me || me == 1) && !_busy ? () => _delete(n) : null,
-        onOpen: n.isPhoto
+        // Tam ekran (büyütme) yalnız yöneticiye (Oyuncu 1); ari panoda görür.
+        onOpen: n.isPhoto && me == 1
             ? () => Navigator.of(context).push(MaterialPageRoute<void>(
                   fullscreenDialog: true,
                   builder: (_) => NotePhotoViewer(note: n, admin: me == 1),
@@ -457,7 +458,7 @@ class NotePaper extends StatelessWidget {
                     children: [
                       Semantics(
                         button: onOpen != null,
-                        label: 'Fotoğrafı aç',
+                        label: onOpen != null ? 'Fotoğrafı aç' : 'Fotoğraf',
                         child: GestureDetector(
                           onTap: onOpen,
                           child: SizedBox.square(

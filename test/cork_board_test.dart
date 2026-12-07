@@ -137,4 +137,42 @@ void main() {
           admin ? findsOneWidget : findsNothing);
     }
   });
+
+  testWidgets('only the admin can open (enlarge) a photo note', (tester) async {
+    final store = HomeStore.instance;
+    // 1×1 PNG: fotoğraf iner, dokunuş "yeniden dene"ye değil fotoğrafa gider.
+    store.call = (action, [data = const {}]) async => {
+          'data': 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8'
+              'z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+        };
+    store.notes = [
+      Note.fromJson({
+        'id': 5,
+        'player': 2,
+        'name': 'ari',
+        'text': 'tatil',
+        'photo': 'd' * 20,
+        'files': ['display'],
+        'expires': DateTime.now()
+                .add(const Duration(hours: 3))
+                .millisecondsSinceEpoch ~/
+            1000,
+      })
+    ];
+    for (final me in [2, 1]) {
+      store.me = me;
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body:
+                  SingleChildScrollView(child: CorkBoard(key: ValueKey(me))))));
+      await tester.pump();
+      await tester.tap(find.byType(NotePhotoImage));
+      await tester.pumpAndSettle();
+      expect(
+          find.byType(NotePhotoViewer), me == 1 ? findsOneWidget : findsNothing,
+          reason: 'player $me');
+    }
+    store.notes = [];
+    store.me = null;
+  });
 }
