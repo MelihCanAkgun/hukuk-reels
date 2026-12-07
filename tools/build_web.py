@@ -4,6 +4,7 @@ Pass Flutter options through, e.g. --base-href /hukuk_reels/.
 """
 import hashlib
 import json
+import os
 import shutil
 from pathlib import Path
 import subprocess
@@ -51,13 +52,20 @@ for name in files + wasm_files:
     hash_value.update((out / name).read_bytes())
 source = (root / 'web/sw.js').read_text()
 hash_value.update(source.encode())
+# HUKUK_FORCE_UPDATE=1: bu yayın telefonlarda sorulmadan devreye girer
+# (web/sw.js FORCE). Yalnız o derleme için; varsayılan kapalı.
+force = os.environ.get('HUKUK_FORCE_UPDATE') == '1'
+hash_value.update(b'force' if force else b'')
 version = hash_value.hexdigest()[:16]
 index = out / 'index.html'
 index.write_text(index.read_text().replace('__BUILD_VERSION__', version))
 worker = (source.replace('__BUILD_VERSION__', version).replace('__CORE_FILES__', json.dumps(files))
-          .replace('__WASM_FILES__', json.dumps(wasm_files)))
+          .replace('__WASM_FILES__', json.dumps(wasm_files))
+          .replace('__FORCE_UPDATE__', 'true' if force else 'false'))
 (out / 'flutter_service_worker.js').write_text(worker)
 (out / 'sw.js').unlink(missing_ok=True)
 size = lambda names: sum((out / f).stat().st_size for f in names) / 1024**2
 print(f'Offline game shell: {len(files)} files, {size(files):.1f} MiB (+{size(wasm_files):.1f} MiB WebAssembly engine, '
       'the default). Music requires a connection.')
+if force:
+    print('FORCE UPDATE: bu sürüm telefonlarda sorulmadan devreye girecek.')

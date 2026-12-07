@@ -7,6 +7,11 @@ const CORE = __CORE_FILES__;
 // precached unless the device switched to JavaScript in Settings
 // (flutter_bootstrap.js writes the 'hukuk-engine' marker).
 const WASM = __WASM_FILES__;
+// Zorunlu güncelleme (yalnız `HUKUK_FORCE_UPDATE=1` ile derlenen yayında
+// true): yeni sürüm kullanıcıya sorulmadan devreye girer ve açık uygulama
+// kendiliğinden yeniden açılır. Telefondaki eski sayfanın koduna gerek yok;
+// bunu yeni service worker yapar. Normal yayınlarda false: "Şimdi güncelle".
+const FORCE = __FORCE_UPDATE__;
 const scoped = (path) => new URL(path, self.registration.scope).href;
 async function wantsWasm() {
   try {
@@ -19,6 +24,8 @@ self.addEventListener('install', (event) => {
     const files = (await wantsWasm()) ? CORE.concat(WASM) : CORE;
     const cache = await caches.open(CACHE);
     await cache.addAll(files.map((path) => new Request(scoped(path), {cache: 'reload'})));
+    // Dosyaların hepsi indikten sonra (yarım sürüm devreye girmez).
+    if (FORCE) await self.skipWaiting();
   })());
   // A new version waits until the user chooses to reload or closes all tabs.
 });
@@ -32,6 +39,18 @@ self.addEventListener('activate', (event) => {
     await Promise.all(keys.filter((key) => key.startsWith('hukuk-games-') && key !== CACHE)
       .map((key) => caches.delete(key)));
     await self.clients.claim();
+    if (FORCE) {
+      // Açık pencereler yeni sürümle yeniden açılır; update.js
+      // "Güncelleme tamamlandı" kartını gösterip işareti adresten siler.
+      const windows = await self.clients.matchAll({type: 'window'});
+      await Promise.all(windows.map(async (client) => {
+        try {
+          const url = new URL(client.url);
+          url.searchParams.set('guncellendi', VERSION);
+          await client.navigate(url.href);
+        } catch (_) { /* Gezinemezse bir sonraki açılışta yeni sürüm gelir. */ }
+      }));
+    }
   })());
 });
 // Kalıcı medya önbelleği (sürümden bağımsız): Flutter'ın yedek yazı tipleri

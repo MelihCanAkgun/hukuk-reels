@@ -2,6 +2,17 @@
   'use strict';
   const key = 'hukuk-update-pending';
   const pageVersion = document.querySelector('meta[name="app-build"]')?.content;
+  // Zorunlu güncellemeden sonra service worker sayfayı ?guncellendi=<sürüm>
+  // ile açar: işaret Flutter başlamadan adresten silinir, kart gösterilir.
+  let forced = false;
+  try {
+    const url = new URL(location.href);
+    if (url.searchParams.has('guncellendi')) {
+      forced = url.searchParams.get('guncellendi') === pageVersion;
+      url.searchParams.delete('guncellendi');
+      history.replaceState(history.state, '', url.href);
+    }
+  } catch (_) { /* Adres değiştirilemezse kart gösterilmez. */ }
   const saved = (value) => {
     try {
       if (value === undefined) return sessionStorage.getItem(key);
@@ -50,6 +61,10 @@
       return {card, heading, description};
     }
     try {
+      if (forced) {
+        const {card} = notice('Güncelleme tamamlandı!', 'En yeni sürüm hazır. Keyfini çıkar ✨', true);
+        setTimeout(() => card.remove(), 6000);
+      }
       if (saved() && sw.controller) {
         const activeVersion = await versionOf(sw.controller).catch(() => null);
         if (activeVersion === pageVersion && saved() === pageVersion) {

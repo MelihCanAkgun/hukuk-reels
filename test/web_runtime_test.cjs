@@ -91,13 +91,13 @@ async function main() {
   assert.equal(track.preservesPitch, true);
   assert.equal(mediaSources.length, 2);
 
-  let skipped = 0, claimed = 0;
+  let skipped = 0, claimed = 0; const navigated = [];
   const deleted = [], added = [];
   const cache = {addAll: async items => added.push(...items), match: async key => String(key).endsWith('index.html') ? new Response('offline-shell', {headers: {'Content-Type': 'text/html'}}) : undefined};
   const self = {location: {origin: 'https://example.test'}, registration: {scope: 'https://example.test/game/'},
     clients: {claim: async () => claimed++}, skipWaiting() {skipped++;}, addEventListener(name, fn) {handlers[name] = fn;}};
   const worker = vm.createContext({self, URL, Request, Response, Headers, caches: {open: async () => cache, keys: async () => ['unrelated-app', 'hukuk-games-old', 'hukuk-games-test'], delete: async key => deleted.push(key)}, fetch: async () => 'network'});
-  const source = fs.readFileSync('web/sw.js','utf8').replace('__BUILD_VERSION__','test').replace('__CORE_FILES__','["index.html"]').replace('__WASM_FILES__','[]');
+  const source = fs.readFileSync('web/sw.js','utf8').replace('__BUILD_VERSION__','test').replace('__CORE_FILES__','["index.html"]').replace('__WASM_FILES__','[]').replace('__FORCE_UPDATE__','false');
   vm.runInContext(source, worker);
   let pending;
   handlers.install({waitUntil(p) {pending = p;}}); await pending;
@@ -106,6 +106,24 @@ async function main() {
   handlers.activate({waitUntil(p) {pending = p;}}); await pending;
   assert.deepEqual(deleted, ['hukuk-games-old']); assert.equal(claimed, 1);
   handlers.message({data: 'skipWaiting'}); assert.equal(skipped, 1);
+  assert.equal(navigated.length, 0); // normal yayın açık pencereyi yeniden açmaz
+
+  // Zorunlu güncelleme: dosyalar indikten sonra beklemeden devreye girer ve
+  // açık pencereleri işaretli adresle yeniden açar (biri gezinemese de).
+  {
+    const forced = {}; let order = [];
+    const fself = {...self, clients: {claim: async () => order.push('claim'), matchAll: async () => [
+      {url: 'https://example.test/game/?oda=AB12', navigate: async (u) => navigated.push(u)},
+      {url: 'https://example.test/game/', navigate: async () => { throw new Error('nope'); }}]},
+      skipWaiting: async () => order.push('skip'), addEventListener(name, fn) {forced[name] = fn;}};
+    const fcache = {addAll: async () => { await null; order.push('cached'); }};
+    vm.runInContext(source.replace('const FORCE = false', 'const FORCE = true'), vm.createContext({self: fself, URL, Request, Response, Headers,
+      caches: {open: async () => fcache, keys: async () => [], delete: async () => {}}, fetch: async () => 'network'}));
+    let p; forced.install({waitUntil(x) {p = x;}}); await p;
+    assert.deepEqual(order, ['cached', 'skip']);
+    forced.activate({waitUntil(x) {p = x;}}); await p;
+    assert.deepEqual(navigated, ['https://example.test/game/?oda=AB12&guncellendi=test']);
+  }
   let response;
   handlers.fetch({request: {method: 'GET', url: 'https://example.test/game/', mode: 'navigate', headers: {has: () => false}}, respondWith(p) {response = p;}});
   const page = await response;

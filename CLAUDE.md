@@ -22,6 +22,7 @@ Elle yayın yapman gerekirse şu kurallar ŞART:
   - Tüm işi yeniden çalıştır: `gh run rerun <id>`.
   - `--failed` İŞE YARAMAZ, çünkü artifact build adımında üretilir.
 - **Uygulama kendini otomatik güncellemez (kasıtlı).** Yeni sürüm arka planda iner, kullanıcı "Şimdi güncelle" kartına ya da Ayarlar → "Güncellemeleri denetle"ye basar. Kullanıcıya "yenile" deme; bunu anlat.
+- **Zorunlu güncelleme (yalnız istenirse, tek yayınlık):** `HUKUK_FORCE_UPDATE=1 zsh ./yayinla.command`. Bu yayının service worker'ı dosyaları indirince sormadan devreye girer, açık uygulamayı `?guncellendi=<sürüm>` ile yeniden açar (update.js "Güncelleme tamamlandı" kartını gösterir). Telefondaki eski sürümde ek kod gerekmez. Sonraki yayınlar bayraksız yapılır, yani yine "Şimdi güncelle" kartıyla gelir. İlk kez 2026-12-07'de şipşak notları için kullanıldı.
 
 ## Backend (Cloudflare Worker + D1)
 
