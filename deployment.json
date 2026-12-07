@@ -1,8 +1,8 @@
 {
-  "source_commit": "34928a886a1a337a552a8bd2f29ae20bc46d9615",
-  "built_at": "2026-12-07T09:58:10Z",
+  "source_commit": "5bd1ab346f4c772ca2066c902802ed9d6d247e8e",
+  "built_at": "2026-12-07T10:00:17Z",
   "checks": "flutter analyze (no errors); flutter test; release build with base-href /hukuk-reels/",
-  "change": "Şipşak: fotoğrafı büyütme (tam ekran) yalnız yöneticiye",
+  "change": "Profil: durum 'Çevrim içi', menü 'Sıralama tablosu'",
   "pubspec_lock_sha256": "b6af5c71d9f0c982b4aef7ec780d562b3e4eb39fc4f5ce3ae80938c482319f8f",
-  "app_build": "5e23e6bfc4ee46af"
+  "app_build": "f05b982121ea3896"
 }
