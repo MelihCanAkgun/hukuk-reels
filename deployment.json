@@ -1,8 +1,8 @@
 {
-  "source_commit": "f4b1cf4a30e1b19e655a6d759198079720018f22",
-  "built_at": "2026-12-07T09:51:15Z",
+  "source_commit": "34928a886a1a337a552a8bd2f29ae20bc46d9615",
+  "built_at": "2026-12-07T09:58:10Z",
   "checks": "flutter analyze (no errors); flutter test; release build with base-href /hukuk-reels/",
-  "change": "Şipşak: seçilen fotoğraf alt menüden kaybolmasın (Future sonucu kutuya alındı)",
+  "change": "Şipşak: fotoğrafı büyütme (tam ekran) yalnız yöneticiye",
   "pubspec_lock_sha256": "b6af5c71d9f0c982b4aef7ec780d562b3e4eb39fc4f5ce3ae80938c482319f8f",
-  "app_build": "3e1380a5f27de238"
+  "app_build": "5e23e6bfc4ee46af"
 }
