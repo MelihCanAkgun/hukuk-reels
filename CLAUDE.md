@@ -1,0 +1,38 @@
+# Proje notları (hukuk_reels)
+
+## Web yayını (GitHub Pages)
+
+**Tek yol: `./yayinla.command`** (main dalında, temiz çalışma ağacıyla). Bu betik yereldir: `.gitignore` `/*.command` dosyalarını kasıtlı olarak dışarıda tutar, git'te yoktur. Betik sırayla şunları yapar:
+1. Oynatma listesi dışındaki müzikleri derlemeden çıkarır.
+2. analyze, test ve web derlemesini (`tools/build_web.py`) çalıştırır.
+3. gh-pages'e içerik karşılaştırmalı kopyalar ve push eder.
+4. Pages işini izler.
+5. Canlı sitedeki sürüm kimliğini doğrular.
+
+Elle yayın yapman gerekirse şu kurallar ŞART:
+
+- **`rsync` her zaman `--checksum` ile.** Sürüm kimliği (`app-build`, service worker `VERSION`) hep 16 karakterdir, yani `index.html` ve `flutter_service_worker.js` dosyalarının boyutu değişmez. Derleme ile gh-pages worktree'si aynı saniyeye denk gelirse düz `rsync -a` bu iki dosyayı "değişmemiş" sayıp atlar. Oyun kodu yayına girer ama telefonlar sürüm değişmediği için güncellemeyi hiç teklif etmez. (2026-12-07'de yaşandı.)
+- **Yayından sonra canlı sürümü doğrula.** Canlıdaki `flutter_service_worker.js` dosyasının `const VERSION = '…'` satırı, `build/web/index.html` içindeki `app-build` değerine eşit olmalı:
+  ```sh
+  curl -s "https://melihcanakgun.github.io/hukuk-reels/flutter_service_worker.js?v=$RANDOM" | sed -n 3p
+  ```
+  CDN 10 dakikaya kadar önbellek tutabilir.
+- **Pages işi şu hatayla düşerse:**
+  - "No artifacts named github-pages" veya "Deployment failed, try again later" geçicidir.
+  - Tüm işi yeniden çalıştır: `gh run rerun <id>`.
+  - `--failed` İŞE YARAMAZ, çünkü artifact build adımında üretilir.
+- **Uygulama kendini otomatik güncellemez (kasıtlı).** Yeni sürüm arka planda iner, kullanıcı "Şimdi güncelle" kartına ya da Ayarlar → "Güncellemeleri denetle"ye basar. Kullanıcıya "yenile" deme; bunu anlat.
+
+## Backend (Cloudflare Worker + D1)
+
+- Yayın: `cd backend && npx wrangler d1 migrations apply hukuk-games-social --remote && npx wrangler deploy`
+- **Migration'dan önce D1 yedeği al.** Skorlar ve isimler asla kaybolmamalı:
+  ```sh
+  npx wrangler d1 export hukuk-games-social --remote --output ~/hukuk_reels_backups/d1-<tarih>.sql
+  ```
+  Migration'ı önce yedeğin sqlite kopyasında dene; uyguladıktan sonra canlıdaki satır sayılarını yedekle karşılaştır.
+- Testler: `node --test $(ls test/*.test.js | grep -v battle-network)`. `battle-network` testi takılır.
+
+## Kod
+
+- `dart format` yalnız düzenlediğin dosyalara. Depoda biçimlendirilmemiş çok dosya var; toplu format gereksiz fark üretir.
