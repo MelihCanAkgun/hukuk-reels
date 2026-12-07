@@ -1,8 +1,8 @@
 {
-  "source_commit": "e1e1f89195ebf4a3bdd212767a594d08ab3d4415",
-  "built_at": "2026-12-07T09:39:17Z",
+  "source_commit": "1d9117001fbb4047b1811f056d74f87f373c750f",
+  "built_at": "2026-12-07T09:48:33Z",
   "checks": "flutter analyze (no errors); flutter test; release build with base-href /hukuk-reels/",
-  "change": "Not panosuna şipşak fotoğraf: düzenleyici, 20 karakterlik not, yönetici için tam kalite indirme, 24 saatte silinme",
+  "change": "Tek yayınlık zorunlu güncelleme: HUKUK_FORCE_UPDATE=1 ile service worker sormadan devreye girer ve uygulamayı yeniden açar",
   "pubspec_lock_sha256": "b6af5c71d9f0c982b4aef7ec780d562b3e4eb39fc4f5ce3ae80938c482319f8f",
-  "app_build": "50e252e973272413"
+  "app_build": "0c4048cada1cb342"
 }
