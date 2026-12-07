@@ -7,6 +7,7 @@ import 'package:hukuk_reels/features/game/block_blast_screen.dart';
 import 'package:hukuk_reels/features/game/flappy_cat_screen.dart';
 import 'package:hukuk_reels/features/game/subway_cat_screen.dart';
 import 'package:hukuk_reels/features/game/tower_screen.dart';
+import 'package:hukuk_reels/features/game/yumak_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // iPhone'da kenardan sağa kaydırma Flutter'ın kendi iOS geri hareketidir
@@ -58,6 +59,7 @@ void main() {
     'Flappy': () => const FlappyCatScreen(),
     'Subway': () => const SubwayCatScreen(),
     'Adliye Kulesi': () => const TowerScreen(),
+    'Silly Yumak': () => const YumakScreen(),
   };
   for (final g in games.entries) {
     testWidgets('${g.key}: edge swipe returns to the previous screen',

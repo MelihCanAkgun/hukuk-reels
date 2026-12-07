@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -13,6 +12,7 @@ import '../../core/widgets/fit_panel.dart';
 import '../../core/widgets/pixel_logo.dart';
 import '../reels/widgets/music_button.dart';
 import 'arcade/arcade_kit.dart';
+import 'arcade/quad_batch.dart';
 import 'game_leaderboard.dart';
 import 'game_pause_overlay.dart';
 import 'revive_overlay.dart';

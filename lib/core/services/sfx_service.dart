@@ -205,6 +205,29 @@ class SfxService {
   /// Soru pes etti: 8-bit zafer melodisi.
   void ko() => _play('ko');
 
+  // ───────────────────────── Silly Yumak ─────────────────────────
+
+  /// Yumak keçe dilimde sekti: yumuşak "puf"; her seferinde perdesi biraz
+  /// değişir (sürekli tekrarlanırken mekanik duyulmasın).
+  void yumakBounce() =>
+      _play('yumak_bounce', rate: 0.94 + _rng.nextDouble() * 0.12);
+
+  /// Halkadan düşüldü: kombo arttıkça yarım ses yükselir (tırmanan gam).
+  void yumakPass(int combo) =>
+      _play('yumak_pass', rate: 1 + (combo - 1).clamp(0, 7) * 0.0595);
+
+  /// Yumak alev aldı (3 halka art arda).
+  void yumakFire() => _play('yumak_fire');
+
+  /// Alevli yumak bir halkayı kırdı.
+  void yumakSmash() => _play('yumak_smash');
+
+  /// Salatalığa değildi: oyun bitti.
+  void yumakDie() => _play('yumak_die');
+
+  /// Yeni aşama (renk teması) başladı.
+  void yumakStage() => _play('yumak_stage');
+
   /// Pes etmeden şık seçilmeye çalışıldı.
   void nope() => _play('nope');
 

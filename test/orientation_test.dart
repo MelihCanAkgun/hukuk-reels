@@ -16,6 +16,7 @@ import 'package:hukuk_reels/features/game/game_leaderboard.dart';
 import 'package:hukuk_reels/features/game/game_pause_overlay.dart';
 import 'package:hukuk_reels/features/game/subway_cat_screen.dart';
 import 'package:hukuk_reels/features/game/tower_screen.dart';
+import 'package:hukuk_reels/features/game/yumak_screen.dart';
 import 'package:hukuk_reels/features/games/games_screen.dart';
 import 'package:hukuk_reels/features/home/home_tab.dart';
 import 'package:hukuk_reels/features/intro/confidence_gate_screen.dart';
@@ -63,6 +64,7 @@ final _screens = <String, Widget Function()>{
   'Flappy': () => const FlappyCatScreen(),
   'Subway': () => const SubwayCatScreen(),
   'Adliye Kulesi': () => const TowerScreen(),
+  'Silly Yumak': () => const YumakScreen(),
 };
 
 Future<void> _frames(WidgetTester tester, int ms) async {

@@ -2,55 +2,6 @@ part of 'subway_cat_screen.dart';
 
 // ═══════════════════════════ Çizim ═══════════════════════════
 
-/// Dörtgenleri renkleriyle biriktirip tek `drawVertices` ile çizer.
-/// Tamponlar tiplidir ve yeniden kullanılır: kare başına liste ayırmaz.
-class _QuadBatch {
-  Float32List _pos = Float32List(12 * 512);
-  Int32List _col = Int32List(6 * 512);
-  int _n = 0;
-
-  void quad(Offset a, Offset b, Offset c, Offset d, Color color) {
-    if ((_n + 1) * 12 > _pos.length) {
-      _pos = Float32List(_pos.length * 2)..setAll(0, _pos);
-      _col = Int32List(_col.length * 2)..setAll(0, _col);
-    }
-    final p = _pos, i = _n * 12;
-    p[i] = a.dx;
-    p[i + 1] = a.dy;
-    p[i + 2] = b.dx;
-    p[i + 3] = b.dy;
-    p[i + 4] = c.dx;
-    p[i + 5] = c.dy;
-    p[i + 6] = a.dx;
-    p[i + 7] = a.dy;
-    p[i + 8] = c.dx;
-    p[i + 9] = c.dy;
-    p[i + 10] = d.dx;
-    p[i + 11] = d.dy;
-    final v = color.toARGB32(), j = _n * 6;
-    _col.fillRange(j, j + 6, v);
-    _n++;
-  }
-
-  void flush(Canvas canvas, Paint paint) {
-    if (_n == 0) return;
-    // Köşe renkleri boya alfasıyla çarpılır: önceki çizimden kalan yarı
-    // saydam renk sahneyi titretmesin.
-    paint
-      ..color = const Color(0xFFFFFFFF)
-      ..shader = null
-      ..colorFilter = null;
-    final v = ui.Vertices.raw(
-      ui.VertexMode.triangles,
-      Float32List.sublistView(_pos, 0, _n * 12),
-      colors: Int32List.sublistView(_col, 0, _n * 6),
-    );
-    canvas.drawVertices(v, BlendMode.dst, paint);
-    v.dispose();
-    _n = 0;
-  }
-}
-
 class _RunnerPainter extends CustomPainter {
   final _SubwayCatScreenState g;
   _RunnerPainter(this.g, {required Listenable repaint})
@@ -58,7 +9,7 @@ class _RunnerPainter extends CustomPainter {
 
   final Paint _p = Paint()..isAntiAlias = true;
   final Paint _flat = Paint()..isAntiAlias = false;
-  final _QuadBatch _batch = _QuadBatch();
+  final QuadBatch _batch = QuadBatch();
 
   late double W, H, f, horizonY, camX, camY, camZ, nearZ;
 

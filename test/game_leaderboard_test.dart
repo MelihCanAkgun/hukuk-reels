@@ -6,6 +6,7 @@ import 'package:hukuk_reels/features/game/flappy_cat_screen.dart';
 import 'package:hukuk_reels/features/game/game_leaderboard.dart';
 import 'package:hukuk_reels/features/game/subway_cat_screen.dart';
 import 'package:hukuk_reels/features/game/tower_screen.dart';
+import 'package:hukuk_reels/features/game/yumak_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -71,6 +72,7 @@ void main() {
     (LeaderboardGame.flappy, const FlappyCatScreen()),
     (LeaderboardGame.subway, const SubwayCatScreen()),
     (LeaderboardGame.tower, const TowerScreen()),
+    (LeaderboardGame.yumak, const YumakScreen()),
   ]) {
     testWidgets('${game.title} opens its own leaderboard', (tester) async {
       tester.view.devicePixelRatio = 1;
