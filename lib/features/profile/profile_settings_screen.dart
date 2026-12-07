@@ -303,7 +303,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         final status = !_socialLoaded
             ? 'Bağlanıyor…'
             : _connected
-                ? 'İkimizin sıralamasında'
+                ? 'Çevrim içi'
                 : 'Sıralamaya henüz katılmadın';
         return Container(
           padding: const EdgeInsets.fromLTRB(18, 20, 18, 18),
@@ -689,7 +689,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
         icon: Icons.emoji_events_rounded,
         color: AppTheme.accent,
         title: 'Takma ad sıralamadan gelir',
-        message: 'Takma adını belirlemek için "İkimizin sıralaması"na '
+        message: 'Takma adını belirlemek için "Sıralama tablosu"na '
             'oyuncu kodunla katıl. Katıldıktan sonra buradan değiştirebilirsin.',
         confirmLabel: 'Sıralamaya git',
       );
@@ -1456,7 +1456,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
     return _actionRow(
       icon: Icons.emoji_events_rounded,
       color: const Color(0xFFFFC857),
-      title: 'İkimizin sıralaması',
+      title: 'Sıralama tablosu',
       subtitle: subtitle,
       onTap: _openLeaderboard,
       trailing: partner == null
@@ -1664,7 +1664,7 @@ class _NickDialogState extends State<_NickDialog> {
             ),
             const SizedBox(height: 6),
             const Text(
-              'İkimizin sıralamasında da bu ad görünür.',
+              'Sıralama tablosunda da bu ad görünür.',
               style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
             ),
             const SizedBox(height: 16),

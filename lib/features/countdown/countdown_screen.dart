@@ -203,7 +203,7 @@ class _CountdownScreenState extends State<CountdownScreen> {
                     if (_busy) const LinearProgressIndicator(),
                     if (!_store.connected)
                       _info('Kavuşma sayacı yalnız oyuncu kodu olan ikiniz '
-                          'içindir. "İkimizin sıralaması"na oyuncu kodunla '
+                          'içindir. Profildeki "Sıralama tablosu"na oyuncu kodunla '
                           'katılınca kullanabilirsin.')
                     else if (_trips.isEmpty)
                       _empty()

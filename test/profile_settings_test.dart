@@ -58,7 +58,7 @@ void main() {
         'İLERLEME',
         'SORULAR',
         'SES',
-        'İkimizin sıralaması',
+        'Sıralama tablosu',
         'Her şeyi sıfırla',
         'Sendeyiz Sevgilim 🫂',
       ]) {
