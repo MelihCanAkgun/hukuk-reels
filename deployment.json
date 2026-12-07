@@ -1,8 +1,8 @@
 {
-  "source_commit": "5bd1ab346f4c772ca2066c902802ed9d6d247e8e",
-  "built_at": "2026-12-07T10:00:17Z",
+  "source_commit": "6b274f30e5b5196290b163793f8b67861d7470c9",
+  "built_at": "2026-12-07T10:05:40Z",
   "checks": "flutter analyze (no errors); flutter test; release build with base-href /hukuk-reels/",
-  "change": "Profil: durum 'Çevrim içi', menü 'Sıralama tablosu'",
+  "change": "Oyun kartlarına oyundan çok saydam sahneler (Block Blast tablosu, Flappy boruları, Subway rayları, Adliye Kulesi, Yumak sarmalı)",
   "pubspec_lock_sha256": "b6af5c71d9f0c982b4aef7ec780d562b3e4eb39fc4f5ce3ae80938c482319f8f",
-  "app_build": "f05b982121ea3896"
+  "app_build": "088162c696b61f22"
 }
