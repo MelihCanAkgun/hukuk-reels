@@ -1,6 +1,7 @@
 import webpush from 'web-push';
 import {validRoom, roomCode} from './battle-room.js';
 import {avatarRoute, avatarFullRoute} from './avatar.js';
+import {addPhotoNote, addPhotoCopy, readPhotoCopy, pruneNotePhotos} from './note-photos.js';
 import {filmsRoute} from './films.js';
 import {swipeRoute, swipeSummary} from './swipe.js';
 import {weeklyRoute, weeklyTick} from './weekly.js';
@@ -67,13 +68,32 @@ async function home(env, me) {
   const {results: trips} = await env.DB.prepare(`SELECT t.id, t.player_id AS player, p.name, t.destination, t.arrival, t.created
     FROM trips t JOIN players p ON p.id = t.player_id WHERE t.arrival >= ? ORDER BY t.arrival, t.id LIMIT 20`)
     .bind(now - 86400).all();
+  // photo: fotoğraflı notun sürüm etiketi (yazılı notta null); files: hangi
+  // kopyaların yüklendiği (display, edited, original).
   const {results: notes} = await env.DB.prepare(`SELECT n.id, n.player_id AS player, p.name, n.text, n.created,
-    n.created + ${NOTE_TTL} AS expires FROM notes n JOIN players p ON p.id = n.player_id
+    n.created + ${NOTE_TTL} AS expires, n.photo,
+    (SELECT group_concat(f.kind) FROM note_photo_files f WHERE f.note_id = n.id) AS files
+    FROM notes n JOIN players p ON p.id = n.player_id
     WHERE n.deleted = 0 AND n.created > ? ORDER BY n.player_id LIMIT 2`).bind(now - NOTE_TTL).all();
-  return {trips, notes, now, me};
+  return {trips, notes: notes.map(n => ({...n, files: n.files ? String(n.files).split(',').sort() : []})), now, me};
 }
-const pruneNotes = env => env.DB.prepare('DELETE FROM notes WHERE created <= ?')
-  .bind(Math.floor(Date.now() / 1000) - NOTE_TTL).run();
+// Süresi dolan notlar ve silinen/süresi dolan notların fotoğraf kopyaları.
+async function pruneNotes(env) {
+  await env.DB.prepare('DELETE FROM notes WHERE created <= ?').bind(Math.floor(Date.now() / 1000) - NOTE_TTL).run();
+  await pruneNotePhotos(env, NOTE_TTL);
+}
+// Yeni not bildirimi: oyuncu başına 10 dakikada en çok bir (sil/yeniden ekle döngüsü).
+async function notifyNote(env, ctx, player, noteId, photo) {
+  const now = Math.floor(Date.now() / 1000);
+  const recent = await env.DB.prepare('SELECT id FROM notes WHERE player_id = ? AND created > ? AND id != ?')
+    .bind(player.id, now - 600, noteId).first();
+  const other = await env.DB.prepare('SELECT id FROM players WHERE id != ? AND active = 1').bind(player.id).first();
+  if (!other || recent) return;
+  await env.DB.prepare('INSERT INTO notifications(player_id, title, body) VALUES (?, ?, ?)')
+    .bind(other.id, photo ? `${player.name} panoya fotoğraf bıraktı! 📸` : `${player.name} sana not bıraktı! 📌`,
+      'Kaybolmadan görüntüle.').run();
+  ctx.waitUntil(deliver(env));
+}
 // Activity ("son görülme"): POST /seen from every player, GET /activity only
 // for Player 1. Opening the app (or returning to it) within SESSION_JOIN of the
 // last report continues that session; otherwise a new one starts. Heartbeats
@@ -168,10 +188,21 @@ export async function route(request, env, ctx) {
     if (path === '/seen' && request.method === 'POST') return json(await seen(env, player, await body(request)));
     fail('Bulunamadı.', 404);
   }
-  if (['/home', '/trips', '/trips/delete', '/notes', '/notes/delete'].includes(path)) {
+  if (['/home', '/trips', '/trips/delete', '/notes', '/notes/delete', '/notes/photo', '/notes/photo/full'].includes(path)) {
     if (isTestPlayer) fail('Bu bölüm yalnız kayıtlı oyunculara açıktır.', 403);
     if (!player.active) fail('Önce oyuncu adını kaydet.', 403);
     if ((path === '/home' || path === '/trips') && request.method === 'GET') return json(await home(env, player.id));
+    // Fotoğraflı notlar: büyük metin gövdeleri (4 KB JSON sınırından önce).
+    if (path === '/notes/photo' && request.method === 'GET') return readPhotoCopy(request, env, player, NOTE_TTL);
+    if (path === '/notes/photo' && request.method === 'POST') {
+      return addPhotoNote(request, env, player, NOTE_TTL, async id => {
+        await pruneNotes(env);
+        await notifyNote(env, ctx, player, id, true);
+        return json(await home(env, player.id));
+      });
+    }
+    if (path === '/notes/photo/full' && request.method === 'POST') return json(await addPhotoCopy(request, env, player, NOTE_TTL));
+    if (path === '/notes/photo/full') fail('Bulunamadı.', 404);
   }
   if (path === '/films' || path.startsWith('/films/')) {
     if (isTestPlayer) fail('Bu bölüm yalnız kayıtlı oyunculara açıktır.', 403);
@@ -250,26 +281,21 @@ export async function route(request, env, ctx) {
     if (text.length < 1 || text.length > 200 || text.split('\n').length > 8 ||
         /[\x00-\x09\x0b-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/.test(text)) fail('1–200 karakterlik bir not yaz.');
     const now = Math.floor(Date.now() / 1000);
-    const active = await env.DB.prepare('SELECT id FROM notes WHERE player_id = ? AND deleted = 0 AND created > ?')
+    const active = await env.DB.prepare('SELECT id FROM notes WHERE player_id = ? AND deleted IN (0, 2) AND created > ?')
       .bind(player.id, now - NOTE_TTL).first();
     if (active) fail('Panoda zaten bir notun var. Yeni not için önce onu sil.', 409);
-    // Notify at most once per 10 minutes per player (delete/re-post loops).
-    const recent = await env.DB.prepare('SELECT id FROM notes WHERE player_id = ? AND created > ?')
-      .bind(player.id, now - 600).first();
-    await env.DB.prepare('INSERT INTO notes(player_id, text, created) VALUES (?, ?, ?)').bind(player.id, text, now).run();
+    const row = await env.DB.prepare('INSERT INTO notes(player_id, text, created) VALUES (?, ?, ?) RETURNING id')
+      .bind(player.id, text, now).first();
     await pruneNotes(env);
-    const other = await env.DB.prepare('SELECT id FROM players WHERE id != ? AND active = 1').bind(player.id).first();
-    if (other && !recent) {
-      await env.DB.prepare('INSERT INTO notifications(player_id, title, body) VALUES (?, ?, ?)')
-        .bind(other.id, `${player.name} sana not bıraktı! 📌`, 'Kaybolmadan görüntüle.').run();
-      ctx.waitUntil(deliver(env));
-    }
+    await notifyNote(env, ctx, player, row.id, false);
     return json(await home(env, player.id));
   }
   if (path === '/notes/delete') {
     // Own note; Player 1 (admin) can remove any. Kept as deleted until expiry.
     if (!Number.isSafeInteger(data.id)) fail('Geçersiz not.');
     await env.DB.prepare('UPDATE notes SET deleted = 1 WHERE id = ? AND (player_id = ? OR ? = 1)').bind(data.id, player.id, player.id).run();
+    // Fotoğraf kopyaları hemen silinir (not satırı bildirim sınırı için kalır).
+    await pruneNotePhotos(env, NOTE_TTL);
     return json(await home(env, player.id));
   }
   if (path === '/score') {
@@ -437,5 +463,7 @@ export default {
     // Weekly reminders are queued first so the same tick delivers them.
     ctx.waitUntil(weeklyTick(env).catch(error => console.warn('weekly_tick_failed', {type: error.name}))
       .then(() => deliver(env)));
+    // 24 saati dolan notlar ve fotoğrafları en geç 5 dakika içinde silinir.
+    ctx.waitUntil(pruneNotes(env).catch(error => console.warn('note_prune_failed', {type: error.name})));
   },
 };

@@ -15,3 +15,7 @@ void forgetAvatarSource() {}
 /// Profil fotoğrafını cihaza kaydeder; yalnız web uygulamasında çalışır.
 Future<String> saveAvatarJpeg(String base64Jpeg, String filename) async =>
     'error:Fotoğraf indirme yalnız web uygulamasında çalışır.';
+
+/// Fotoğraflı not kopyalarını hazırlar; yalnız web uygulamasında çalışır.
+Future<String> renderNotePhoto(String specJson) async =>
+    'error:Fotoğraf düzenleme yalnız web uygulamasında çalışır.';

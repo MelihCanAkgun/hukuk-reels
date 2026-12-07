@@ -16,7 +16,7 @@ import 'package:flutter/foundation.dart';
 /// `test/font_prewarm_test.dart` lib/ altındaki bütün emoji ve sembollerin
 /// burada olduğunu denetler: yeni bir emoji kullanınca buraya da ekle.
 const kAppSymbols =
-    '→↔⏱○●★♥⚔⚡✈✓✕✗⭐🌷🍿🎉🎞🎬🎲🏃🏆🏏👆👇👈👉👋👤💌💕💖💗💞💥💪💬📌📚📺'
+    '→↔⏱○●★♥⚔⚡✈✓✕✗⭐🌷🍿🎉🎞🎬🎲🏃🏆🏏👆👇👈👉👋👤💌💕💖💗💞💥💪💬📌📚📸📺'
     '🔁🔍🔥😅😆😈😎😘😝😟😤😭😿🙄🙈🛠🤔🥰🥹🥺🧠🪓🫂🦋🎵😔'
     // Bildirim ve mesajlarda sık geçenler (oyuncu adı, not, yorum).
     '❤🧡💛💚💙💜🖤🤍💘💝😀😂🤣😊😍😉😋😜🤗😴😢😡👍👏🙏✨🎁🎂🌹☕🍕🍫🐱🐶🌙☀⏳🪙🎮🎯';

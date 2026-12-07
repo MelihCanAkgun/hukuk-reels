@@ -66,9 +66,28 @@ CREATE TABLE IF NOT EXISTS notes (
  player_id INTEGER NOT NULL REFERENCES players(id),
  text TEXT NOT NULL,
  created INTEGER NOT NULL,
- deleted INTEGER NOT NULL DEFAULT 0
+ deleted INTEGER NOT NULL DEFAULT 0,
+ photo TEXT
 );
 CREATE INDEX IF NOT EXISTS notes_created ON notes(created);
+-- Fotoğraflı notların kopyaları (0016_note_photos.sql).
+CREATE TABLE IF NOT EXISTS note_photo_files (
+ note_id INTEGER NOT NULL,
+ kind TEXT NOT NULL CHECK (kind IN ('display', 'edited', 'original')),
+ type TEXT NOT NULL CHECK (type IN ('jpeg', 'png')),
+ size INTEGER NOT NULL,
+ width INTEGER NOT NULL,
+ height INTEGER NOT NULL,
+ parts INTEGER NOT NULL,
+ PRIMARY KEY (note_id, kind)
+);
+CREATE TABLE IF NOT EXISTS note_photo_parts (
+ note_id INTEGER NOT NULL,
+ kind TEXT NOT NULL,
+ part INTEGER NOT NULL,
+ data TEXT NOT NULL,
+ PRIMARY KEY (note_id, kind, part)
+);
 CREATE TABLE IF NOT EXISTS block_season_archive (
  season INTEGER NOT NULL,
  player_id INTEGER NOT NULL REFERENCES players(id),

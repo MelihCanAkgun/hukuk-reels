@@ -69,4 +69,72 @@ void main() {
       }
     }
   });
+
+  testWidgets('photo notes (polaroid) never overflow, with or without caption',
+      (tester) async {
+    Note photo(int player, String caption) => Note.fromJson({
+          'id': 40 + player,
+          'player': player,
+          'name': player == 1 ? 'mqcan 😎' : 'ari',
+          'text': caption,
+          'photo': 'b' * 20,
+          'files': ['display'],
+          'expires': DateTime.now()
+                  .add(const Duration(hours: 3))
+                  .millisecondsSinceEpoch ~/
+              1000,
+        });
+    HomeStore.instance.call = (action, [data = const {}]) async => {};
+    for (final size in const [Size(110, 150), Size(150, 200), Size(240, 210)]) {
+      for (final player in [1, 2]) {
+        for (final caption in ['', 'güneş 🌞', 'W' * 20]) {
+          await tester.pumpWidget(MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: SizedBox.fromSize(
+                  size: size,
+                  child: NotePaper(
+                      note: photo(player, caption),
+                      onDelete: () {},
+                      onOpen: () {}),
+                ),
+              ),
+            ),
+          ));
+          await tester.pump();
+          expect(tester.takeException(), isNull,
+              reason: '$size / player $player / "$caption"');
+          expect(find.byType(NotePhotoImage), findsOneWidget);
+          if (caption.isNotEmpty) expect(find.text(caption), findsOneWidget);
+        }
+      }
+    }
+  });
+
+  testWidgets('photo viewer: download buttons only for the admin',
+      (tester) async {
+    final note = Note.fromJson({
+      'id': 9,
+      'player': 2,
+      'name': 'ari',
+      'text': 'tatil',
+      'photo': 'c' * 20,
+      'files': ['display', 'edited'],
+      'expires':
+          DateTime.now().add(const Duration(hours: 3)).millisecondsSinceEpoch ~/
+              1000,
+    });
+    HomeStore.instance.call = (action, [data = const {}]) async => {};
+    for (final admin in [false, true]) {
+      await tester.pumpWidget(
+          MaterialApp(home: NotePhotoViewer(note: note, admin: admin)));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text('tatil'), findsOneWidget);
+      expect(find.text('Düzenlenmiş'), admin ? findsOneWidget : findsNothing);
+      // Orijinal henüz yüklenmedi.
+      expect(find.text('Orijinal (yükleniyor)'),
+          admin ? findsOneWidget : findsNothing);
+    }
+  });
 }

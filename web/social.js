@@ -107,6 +107,22 @@
   // Full-quality photos (Player 1 only), kept in memory per version so a
   // second tap can save without downloading again.
   const fullCache = {};
+  // Fotoğraflı notlar: panodaki kopya Cache API'de (sürümüyle) tutulur, not
+  // panodan kalkınca silinir; tam kalite kopyalar yalnız bellekte (yönetici).
+  const notePhotoCache = 'hukuk-note-photos-v1';
+  const notePhotoKey = (id, version) => `https://note-photo.invalid/${id}/${version}`;
+  const noteFullCache = {};
+  async function forgetNotePhotos(keepIds) {
+    for (const k of Object.keys(noteFullCache)) if (!keepIds || !keepIds.includes(Number(k.split(':')[0]))) delete noteFullCache[k];
+    try {
+      if (!keepIds) { await caches.delete(notePhotoCache); return; }
+      const cache = await caches.open(notePhotoCache);
+      for (const req of await cache.keys()) {
+        const id = Number(new URL(req.url).pathname.split('/')[1]);
+        if (!keepIds.includes(id)) await cache.delete(req);
+      }
+    } catch (_) { /* Cache API yoksa yalnız bellek */ }
+  }
   async function bigRequest(path, body) {
     if (!config.url || !config.token) throw new Error('Önce sıralamaya oyuncu kodunla katıl.');
     const response = await fetch(config.url + path, {
@@ -219,6 +235,7 @@
     verifiedSubscription = ''; lastBoard = null;
     avatars = {}; persistAvatars();
     for (const k of Object.keys(fullCache)) delete fullCache[k];
+    void forgetNotePhotos(null);
     try { localStorage.removeItem(tripsKey); localStorage.removeItem(filmsKey); localStorage.removeItem(weeklyKey); } catch (_) {}
     for (const k of Object.keys(delivered)) delete delivered[k];
     saveCache.last = {};
@@ -342,6 +359,7 @@
         config.token = ''; config.best = 0; config.bests = {}; config.plays = {}; delete config.round; delete config.roundChecked; verifiedSubscription = ''; lastBoard = null; persist();
         avatars = {}; persistAvatars();
         for (const k of Object.keys(fullCache)) delete fullCache[k];
+        void forgetNotePhotos(null);
         try { localStorage.removeItem(tripsKey); localStorage.removeItem(filmsKey); localStorage.removeItem(weeklyKey); } catch (_) {}
         for (const k of Object.keys(delivered)) delete delivered[k];
         saveCache.last = {};
@@ -409,6 +427,72 @@
     if (action === 'tripDelete') return deliver(tripsKey, saveTrips(await api('/trips/delete', {id: data.id})), false);
     if (action === 'noteAdd') return deliver(tripsKey, saveTrips(await api('/notes', {text: data.text})), false);
     if (action === 'noteDelete') return deliver(tripsKey, saveTrips(await api('/notes/delete', {id: data.id})), false);
+    // Fotoğraflı not: önce panodaki kopya (not hemen panoya çıkar), sonra
+    // notePhotoFull ile düzenlenmiş hâl ve orijinal (büyük, uzun sürebilir).
+    if (action === 'notePhotoAdd') {
+      const display = window.hukukTakeNotePhoto ? window.hukukTakeNotePhoto('display') : '';
+      if (!display) throw new Error('Fotoğraf hazır değil. Lütfen yeniden seç.');
+      const caption = String(data.caption || '');
+      const r = await (await bigRequest('/notes/photo', JSON.stringify({caption}) + '\n' + display)).json();
+      // Kendi fotoğrafını yeniden indirmesin.
+      const mine = (r.notes || []).find(n => n.player === r.me && n.photo);
+      if (mine) try {
+        await (await caches.open(notePhotoCache)).put(notePhotoKey(mine.id, mine.photo), new Response(display));
+      } catch (_) {}
+      return deliver(tripsKey, saveTrips(r), false);
+    }
+    if (action === 'notePhotoFull') {
+      const id = Number(data.id);
+      const type = window.hukukTakeNotePhoto ? window.hukukTakeNotePhoto('originalType') : 'jpeg';
+      const copies = [['edited', 'jpeg'], ['original', type]];
+      let files = [], error = '';
+      for (const [kind, t] of copies) {
+        const body = window.hukukTakeNotePhoto ? window.hukukTakeNotePhoto(kind) : '';
+        if (!body) { error = error || 'Fotoğraf hazır değil.'; continue; }
+        try {
+          files = (await (await bigRequest(`/notes/photo/full?id=${id}&kind=${kind}&type=${t}`, body)).json()).files || files;
+        } catch (e) { error = error || e.message; }
+      }
+      if (window.hukukTakeNotePhoto) window.hukukTakeNotePhoto('all');
+      return {files, ...(error ? {error} : {})};
+    }
+    if (action === 'notePhotoForget') {
+      if (window.hukukTakeNotePhoto) window.hukukTakeNotePhoto('all');
+      return {};
+    }
+    // Panodaki kopya (iki oyuncu): önbellekte yoksa indirilir. keep: panodaki
+    // notların kimlikleri; diğerlerinin kopyaları silinir.
+    if (action === 'notePhoto') {
+      const id = Number(data.id), version = String(data.version || '');
+      if (!Number.isSafeInteger(id) || !/^[0-9a-f]{20}$/.test(version)) throw new Error('Geçersiz fotoğraf.');
+      if (Array.isArray(data.keep)) await forgetNotePhotos(data.keep.map(Number));
+      let cache = null;
+      try { cache = await caches.open(notePhotoCache); } catch (_) {}
+      const hit = cache && await cache.match(notePhotoKey(id, version));
+      if (hit) return {data: await hit.text()};
+      const response = await bigRequest(`/notes/photo?id=${id}&kind=display`);
+      const b64 = await response.text();
+      if (cache && response.headers.get('X-Photo-Version') === version) {
+        try { await cache.put(notePhotoKey(id, version), new Response(b64)); } catch (_) {}
+      }
+      return {data: b64};
+    }
+    // Yönetici: düzenlenmiş hâli ya da orijinali cihaza kaydeder (indirilen
+    // kopya bellekte kalır; ikinci dokunuş beklemeden kaydeder).
+    if (action === 'notePhotoSave') {
+      const id = Number(data.id), kind = data.kind === 'original' ? 'original' : 'edited';
+      if (!Number.isSafeInteger(id)) throw new Error('Geçersiz fotoğraf.');
+      const key = id + ':' + kind;
+      let entry = noteFullCache[key];
+      if (!entry) {
+        const response = await bigRequest(`/notes/photo?id=${id}&kind=${kind}`);
+        const b64 = await response.text();
+        entry = noteFullCache[key] = {data: b64, type: response.headers.get('X-Photo-Type') === 'png' ? 'png' : 'jpeg'};
+      }
+      const base = String(data.filename || 'not-fotografi').replace(/\.(jpe?g|png)$/i, '');
+      const ext = entry.type === 'png' ? '.png' : '.jpg';
+      return {status: await window.hukukSaveAvatar(entry.data, base + ext, 'image/' + entry.type)};
+    }
     // Film listesi: son kopya çevrimdışı açılış için saklanır.
     if (action === 'films') {
       if (!config.token) return {films: [], ratings: [], players: [], connected: false};

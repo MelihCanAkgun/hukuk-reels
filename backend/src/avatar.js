@@ -15,8 +15,8 @@ export const AVATAR_MAX_BYTES = 96 * 1024;
 // Full-quality copy (edited on the device, re-encoded through a canvas).
 export const FULL_MAX_BYTES = 12 * 1024 * 1024;
 const FULL_MAX_CHARS = Math.ceil(FULL_MAX_BYTES / 3) * 4;
-const FULL_MAX_SIDE = 8192;
-const PART_CHARS = 1_000_000; // D1 values are limited to ~2 MB.
+export const FULL_MAX_SIDE = 8192;
+export const PART_CHARS = 1_000_000; // D1 values are limited to ~2 MB.
 // Only the header is decoded and cleaned: scanning a multi-megabyte body
 // in JS would exceed the Free plan's CPU budget.
 const FULL_HEAD_CHARS = 64 * 1024; // canvas JPEG headers are a few KB
@@ -61,6 +61,24 @@ export function sanitizeJpeg(bytes) {
   return out;
 }
 
+/**
+ * The only EXIF the server keeps: a 34-byte APP1 that holds nothing but the
+ * orientation (built by the app for untouched originals, so a photo taken
+ * sideways is not shown rotated). Layout: "Exif\0\0", little-endian TIFF
+ * header, one IFD entry (0x0112, SHORT, 1, value 1–8), no next IFD.
+ */
+export const ORIENTATION_APP1 = v => [0xFF, 0xE1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0, 0x49, 0x49, 0x2A, 0, 8, 0, 0, 0,
+  1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, v, 0, 0, 0, 0, 0, 0, 0];
+function isOrientationApp1(bytes, i) {
+  const want = ORIENTATION_APP1(0);
+  if (i + want.length > bytes.length) return false;
+  for (let k = 0; k < want.length; k++) {
+    if (k === 28) { if (bytes[i + k] < 1 || bytes[i + k] > 8) return false; continue; }
+    if (bytes[i + k] !== want[k]) return false;
+  }
+  return true;
+}
+
 export function toBase64(bytes) {
   let s = '';
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -98,12 +116,13 @@ const BASE64_TAIL = /^[A-Za-z0-9+/]{2}(?:[A-Za-z0-9+/]{2}|[A-Za-z0-9+/]=|==)$/;
  * the colour profile (APP2 "ICC_PROFILE") and Adobe APP14 are kept. The rest
  * of the base64 text is reused as-is; to keep it aligned, JPEG fill bytes
  * (0xFF before a marker) make the removed length a multiple of 3.
- * Returns {text, width, height, size}.
+ * Returns {text, width, height, size}. `keepOrientation` also keeps the
+ * app's orientation-only APP1 (see ORIENTATION_APP1); any other EXIF goes.
  */
-export function cleanFullJpeg(text) {
+export function cleanFullJpeg(text, {keepOrientation = false, maxBytes = FULL_MAX_BYTES} = {}) {
   const bad = () => err('Fotoğraf geçersiz. Lütfen başka bir fotoğraf seç.');
   if (typeof text !== 'string' || text.length < 88 || text.length % 4) throw bad();
-  if (text.length > FULL_MAX_CHARS) throw err('Fotoğraf çok büyük.', 413);
+  if (text.length > Math.ceil(maxBytes / 3) * 4) throw err('Fotoğraf çok büyük.', 413);
   if (!BASE64_TAIL.test(text.slice(-4))) throw bad();
   const whole = text.length <= FULL_HEAD_CHARS + 4;
   const headText = whole ? text : text.slice(0, FULL_HEAD_CHARS);
@@ -129,7 +148,8 @@ export function cleanFullJpeg(text) {
     if (length < 2 || i + 2 + length > head.length) throw bad();
     const icc = marker === 0xE2 && length > 14 &&
       String.fromCharCode(...head.subarray(i + 4, i + 16)) === 'ICC_PROFILE\0';
-    const metadata = (marker >= 0xE1 && marker <= 0xEF && !icc && marker !== 0xEE) || marker === 0xFE;
+    const orientation = keepOrientation && marker === 0xE1 && isOrientationApp1(head, i);
+    const metadata = (marker >= 0xE1 && marker <= 0xEF && !icc && !orientation && marker !== 0xEE) || marker === 0xFE;
     if (!metadata) kept.push(head.subarray(i, i + 2 + length));
     if (marker >= 0xC0 && marker <= 0xCF && ![0xC4, 0xC8, 0xCC].includes(marker)) {
       if (length < 8) throw bad();

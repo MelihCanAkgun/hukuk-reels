@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hukuk_reels/features/home/home_store.dart';
@@ -85,5 +87,81 @@ void main() {
     store.forgetPlayer();
     expect(store.isAri, isFalse);
     expect(store.changes.value, changes + 1);
+  });
+
+  test('photo note: display first, then full copies; photos cached per version',
+      () async {
+    final store = HomeStore.instance;
+    final calls = <String>[];
+    final expires =
+        DateTime.now().add(const Duration(hours: 20)).millisecondsSinceEpoch ~/
+            1000;
+    var files = ['display'];
+    Map<String, dynamic> board() => {
+          'connected': true,
+          'me': 2,
+          'notes': [
+            {
+              'id': 7,
+              'player': 2,
+              'name': 'ari',
+              'text': 'güneş 🌞',
+              'expires': expires,
+              'photo': 'a' * 20,
+              'files': files,
+            }
+          ],
+        };
+    store.call = (action, [data = const {}]) async {
+      calls.add(action);
+      switch (action) {
+        case 'notePhotoAdd':
+          expect(data['caption'], 'güneş 🌞');
+          return board();
+        case 'notePhotoFull':
+          expect(data['id'], 7);
+          files = ['display', 'edited', 'original'];
+          return {'files': files};
+        case 'notePhoto':
+          expect(data['keep'], [7]);
+          return {
+            'data': base64Encode([1, 2, 3])
+          };
+        default:
+          return board();
+      }
+    };
+    var posted = false;
+    final r = await store.addPhotoNote('güneş 🌞', onPosted: () {
+      posted = true;
+      expect(calls, ['notePhotoAdd']);
+    });
+    expect(posted, isTrue);
+    expect(r['error'], isNull);
+    expect(r['fullError'], isNull);
+    expect(calls, ['notePhotoAdd', 'notePhotoFull', 'home']);
+    final note = store.notes.single;
+    expect(note.isPhoto, isTrue);
+    expect(note.text, 'güneş 🌞');
+    expect(note.files, ['display', 'edited', 'original']);
+
+    // Panodaki kopya bir kez indirilir, sonra bellekten gelir.
+    expect(store.cachedNotePhoto(note), isNull);
+    final a = await Future.wait([store.notePhoto(note), store.notePhoto(note)]);
+    expect(a[0], [1, 2, 3]);
+    expect(calls.where((c) => c == 'notePhoto').length, 1);
+    expect(store.cachedNotePhoto(note), [1, 2, 3]);
+
+    // Sunucu reddederse kopyalar JS'de bırakılır, tam kalite denenmez.
+    calls.clear();
+    store.call = (action, [data = const {}]) async {
+      calls.add(action);
+      return action == 'notePhotoAdd'
+          ? {'error': 'Panoda zaten bir notun var.'}
+          : {};
+    };
+    final bad = await store.addPhotoNote('x');
+    expect(bad['error'], 'Panoda zaten bir notun var.');
+    expect(calls, ['notePhotoAdd', 'notePhotoForget']);
   });
 }

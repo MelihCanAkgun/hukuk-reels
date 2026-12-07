@@ -135,4 +135,34 @@ void main() {
     final st = (spec!['stickers'] as List).single as Map<String, dynamic>;
     expect((st['rows'] as List).first, arcade.$2.first.$1.first);
   });
+
+  testWidgets('photo-note mode: own title, button and hint, no profile circle',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    Future<int> circles() async => tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .where((p) => p.painter.runtimeType.toString() == '_CircleGuidePainter')
+        .length;
+    await tester.pumpWidget(MaterialApp(
+        home: AvatarEditorScreen(
+            preview: _png, srcWidth: 4032, srcHeight: 3024)));
+    await tester.pump();
+    expect(find.text('Fotoğrafı düzenle'), findsOneWidget);
+    expect(await circles(), 1);
+    await tester.pumpWidget(MaterialApp(
+        home: AvatarEditorScreen(
+            preview: _png,
+            srcWidth: 4032,
+            srcHeight: 3024,
+            title: 'Şipşak',
+            confirmLabel: 'Devam',
+            circleGuide: false,
+            hint: 'Kare alan panoda görünür.')));
+    await tester.pump();
+    expect(find.text('Şipşak'), findsOneWidget);
+    expect(find.text('Devam'), findsOneWidget);
+    expect(find.text('Kaydet'), findsNothing);
+    expect(find.text('Kare alan panoda görünür.'), findsOneWidget);
+    expect(await circles(), 0);
+  });
 }

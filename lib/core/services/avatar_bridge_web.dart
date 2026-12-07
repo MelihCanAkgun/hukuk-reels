@@ -6,6 +6,9 @@ external JSPromise<JSString> _pickSource();
 @JS('hukukRenderAvatar')
 external JSPromise<JSString> _render(JSString spec);
 
+@JS('hukukRenderNotePhoto')
+external JSPromise<JSString> _renderNote(JSString spec);
+
 @JS('hukukForgetAvatarSource')
 external void _forget();
 
@@ -50,4 +53,15 @@ void forgetAvatarSource() {
   try {
     _forget();
   } catch (_) {}
+}
+
+/// Fotoğraflı not: panodaki kopya + düzenlenmiş tam çözünürlük + orijinal.
+/// JSON (display, edited ve original boyutları) ya da `error:` ile başlayan
+/// bir mesaj döner. Kopyalar JS'de yüklemeyi bekler.
+Future<String> renderNotePhoto(String specJson) async {
+  try {
+    return (await _renderNote(specJson.toJS).toDart).toDart;
+  } catch (_) {
+    return 'error:Fotoğraf hazırlanamadı.';
+  }
 }

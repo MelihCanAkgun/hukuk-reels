@@ -132,6 +132,10 @@ class AvatarEditorScreen extends StatefulWidget {
     required this.srcWidth,
     required this.srcHeight,
     this.admin = false,
+    this.title = 'Fotoğrafı düzenle',
+    this.confirmLabel = 'Kaydet',
+    this.circleGuide = true,
+    this.hint,
   });
 
   final Uint8List preview;
@@ -140,6 +144,16 @@ class AvatarEditorScreen extends StatefulWidget {
 
   /// Oyuncu 1: indirme / çözünürlük bilgileri yalnız ona gösterilir.
   final bool admin;
+
+  /// Başlık ve onay düğmesi (fotoğraflı notlar başka metin kullanır).
+  final String title, confirmLabel;
+
+  /// Profilde görünen daire kılavuzu (fotoğraflı notta kare görünür).
+  final bool circleGuide;
+
+  /// Fotoğraf seçiliyken (çıkartma seçili değilken) gösterilen açıklama;
+  /// verilmezse profil açıklaması.
+  final String? hint;
 
   @override
   State<AvatarEditorScreen> createState() => _AvatarEditorScreenState();
@@ -324,13 +338,13 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> {
       backgroundColor: AppTheme.bg,
       appBar: AppBar(
         backgroundColor: AppTheme.bg,
-        title: const Text('Fotoğrafı düzenle', style: AppTheme.screenTitle),
+        title: Text(widget.title, style: AppTheme.screenTitle),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 10),
             child: FilledButton(
               onPressed: () => Navigator.of(context).pop(_spec()),
-              child: const Text('Kaydet'),
+              child: Text(widget.confirmLabel),
             ),
           ),
         ],
@@ -353,12 +367,14 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> {
                 sel != null
                     ? 'Çıkartmayı sürükle; iki parmakla ya da kaydırıcılarla '
                         'boyutlandır ve döndür.'
-                    : widget.admin
-                        ? 'Fotoğrafı sürükle ve iki parmakla yakınlaştır. Kırpma yalnız '
-                            'profil içindir; indirilen fotoğraf orijinal boyutunda '
-                            '(${widget.srcWidth}×${widget.srcHeight} px) kalır.'
-                        : 'Fotoğrafı sürükle ve iki parmakla yakınlaştır. Daire içi '
-                            'profilde görünür.',
+                    : widget.hint != null
+                        ? widget.hint!
+                        : widget.admin
+                            ? 'Fotoğrafı sürükle ve iki parmakla yakınlaştır. Kırpma yalnız '
+                                'profil içindir; indirilen fotoğraf orijinal boyutunda '
+                                '(${widget.srcWidth}×${widget.srcHeight} px) kalır.'
+                            : 'Fotoğrafı sürükle ve iki parmakla yakınlaştır. Daire içi '
+                                'profilde görünür.',
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
               ),
@@ -572,12 +588,13 @@ class _AvatarEditorScreenState extends State<AvatarEditorScreen> {
                   ),
                 ),
               // Profilde görünen daire (yalnız kılavuz, kaydedilmez).
-              IgnorePointer(
-                child: CustomPaint(
-                  size: Size.square(side),
-                  painter: _CircleGuidePainter(),
+              if (widget.circleGuide)
+                IgnorePointer(
+                  child: CustomPaint(
+                    size: Size.square(side),
+                    painter: _CircleGuidePainter(),
+                  ),
                 ),
-              ),
             ],
           ),
         ),
