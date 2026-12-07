@@ -60,7 +60,8 @@ class _YumakScreenState extends State<YumakScreen>
   static const double poleR = 14; // direk yarıçapı = halka iç yarıçapı
   static const double tilt = 0.34; // halkaların basıklığı (bakış açısı)
   static const double ringTh = 7; // halka kalınlığı (ön yüz)
-  static const double spacing = 56; // halkalar arası dikey mesafe
+  static const double spacing =
+      80; // halkalar arası dikey mesafe (sekerken üst halkaya ~33 px boşluk)
   static const double ballR = 8.5;
   static const double ballOrbit = 36; // yumağın direk ekseninden uzaklığı
   static const double gravity = 900;
@@ -531,8 +532,8 @@ class _YumakScreenState extends State<YumakScreen>
   void _onDrag(double dx) {
     if (_paused || _phase == _Phase.dying || _phase == _Phase.over) return;
     _start();
-    // Telefon genişliği boyunca kaydırma ≈ 3/4 tur (geniş ekranda da aynı his).
-    _rotate(dx / screenW.clamp(240.0, 520.0) * math.pi * 1.5);
+    // Telefon genişliği boyunca kaydırma ≈ 1 tur (geniş ekranda da aynı his).
+    _rotate(dx / screenW.clamp(240.0, 520.0) * math.pi * 2.1);
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
@@ -590,11 +591,23 @@ class _YumakScreenState extends State<YumakScreen>
       return best;
     }
 
-    final best = die
-        ? (nearest(YumakCell.cucumber) ?? nearest(YumakCell.gap))
-        : near
-            ? nearest(YumakCell.felt, YumakCell.gap)
-            : nearest(YumakCell.gap);
+    // Halkaya varış süresi: o ana kadar dönebildiği kadar boşluğa ilerler;
+    // varacağı yer salatalık olacaksa en yakın güvenli dilime gider.
+    final d = math.max(0.0, ringY(k) - (ballY + ballR));
+    final tArr = (-vy + math.sqrt(vy * vy + 2 * gravity * d)) / gravity;
+    final gap = nearest(YumakCell.gap);
+    double? best;
+    if (die) {
+      best = nearest(YumakCell.cucumber) ?? gap;
+    } else if (near || gap == null) {
+      best = nearest(YumakCell.felt, YumakCell.gap);
+    } else {
+      final reach = math.max(0.0, tArr - 0.08) * 0.09 * 60;
+      final land = gap.sign * math.min(gap.abs(), reach);
+      best = r.frontCell(rot + land, t + tArr) == YumakCell.cucumber
+          ? nearest(YumakCell.felt, YumakCell.gap)
+          : land;
+    }
     if (best == null) return;
     final step = math.min(best.abs(), near ? 0.14 : 0.09);
     _rotate(best.sign * step);

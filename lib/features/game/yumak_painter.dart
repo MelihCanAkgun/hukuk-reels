@@ -176,6 +176,8 @@ class _WorldPainter extends CustomPainter {
       double r0, double tl, double th, YumakTheme theme,
       {required bool back, required double spread, required double alpha}) {
     final cells = r.cells;
+    // Boşluk duvarları önce: önlerindeki dilimler onları doğru örtsün.
+    _walls(b, r, cx, cy, rr, r0, tl, th, theme, spread, alpha, back: back);
     // Adımları önce kenarlardan öne doğru sırala: ön yüzler doğru örtüşsün.
     for (var pass = 0; pass < 2; pass++) {
       for (var i = 0; i < _steps; i++) {
@@ -191,7 +193,6 @@ class _WorldPainter extends CustomPainter {
             r.squashed);
       }
     }
-    if (!back) _walls(b, r, cx, cy, rr, r0, tl, th, theme, spread, alpha);
   }
 
   void _step(
@@ -213,20 +214,19 @@ class _WorldPainter extends CustomPainter {
     double y(double rad, double c) => (cy + rad * tl * c);
 
     final cuke = cell == YumakCell.cucumber;
-    // Derinliğe göre 3 bantlı gölgeleme (yumuşak geçiş yerine).
-    final band = cm > 0.45
-        ? 0
-        : cm > -0.35
-            ? 1
-            : 2;
-    int shade(int base, int dark) =>
-        band == 0 ? base : _lerpArgb(base, dark, band == 1 ? 0.09 : 0.24);
+    // Derinlik sisi: arkaya gittikçe hafifçe koyulaşır. Sürekli değişir;
+    // basamaklı bantlar dönerken renkleri birden atlatıyordu.
+    final fog = (1 - cm) * 0.5 * 0.26;
+    int shade(int base, int dark) => _lerpArgb(base, dark, fog);
 
-    // Dış yan yüz (yalnız önde görünür).
-    if (cm > -0.05) {
+    // Dış yan yüz (yalnız kameraya dönük kısım: cos > 0). Işık önden-soldan;
+    // kenara döndükçe yumuşakça kararır.
+    if (cm > 0) {
       final side = cuke ? _cukeSkin : theme.feltSide;
       final sideDark = cuke ? _cukeSkinDark : theme.feltDark;
-      final sc = cm > 0.75 ? side : _lerpArgb(side, sideDark, 0.35);
+      final sm = (s0 + s1) * 0.5;
+      final light = (0.75 * cm - 0.35 * sm).clamp(0.0, 1.0);
+      final sc = _lerpArgb(side, sideDark, 0.5 * (1 - light));
       final ax = x(rr, s0), ay = y(rr, c0), bx = x(rr, s1), by = y(rr, c1);
       b.quadXY(ax, ay, bx, by, bx, by + th, ax, ay + th, _withAlpha(sc, alpha));
       // Alt kontur (1 piksel).
@@ -258,11 +258,11 @@ class _WorldPainter extends CustomPainter {
       band2(r0 + 3, rr - 2.5, base);
       // Dış kenar parlaklığı (önde) / gölge (arkada).
       band2(rr - 2.5, rr,
-          band == 2 ? shade(theme.feltSide, theme.feltDark) : theme.feltLight);
+          _lerpArgb(theme.feltLight, theme.feltSide, (1 - cm) * 0.5 * 0.7));
     }
   }
 
-  /// Boşluk kenarlarındaki dik duvarlar (ön yarıda).
+  /// Boşluk kenarlarındaki dik duvarlar (kameraya dönük olanlar).
   void _walls(
       QuadBatch b,
       YumakRing r,
@@ -274,18 +274,26 @@ class _WorldPainter extends CustomPainter {
       double th,
       YumakTheme theme,
       double spread,
-      double alpha) {
+      double alpha,
+      {required bool back}) {
     final cells = r.cells;
     for (var s = 0; s < kYumakSectors; s++) {
       final cur = cells[s], next = cells[(s + 1) % kYumakSectors];
       if ((cur == YumakCell.gap) == (next == YumakCell.gap)) continue;
       final i = (s + 1) * 3; // sınır adımı
       final c = _c[i], sn = _s[i];
-      if (c < 0.05) continue;
+      if ((c < 0) != back) continue;
+      // Duvar, dolu dilimin boşluğa bakan uç yüzüdür. Açı arttıkça teğetin
+      // kameraya doğru bileşeni −sin: dolu dilim sınırın önündeyse (boşluk
+      // sonra) yüz +θ'ya, değilse −θ'ya bakar. Arkası dönük duvar çizilmez;
+      // dönerken genişliği |sin| ile sıfırdan büyüdüğü için atlama olmaz.
+      final facing = cur == YumakCell.gap ? sn : -sn;
+      if (facing <= 0) continue;
       final solid = cur == YumakCell.gap ? next : cur;
-      final col = solid == YumakCell.cucumber
-          ? _cukeSkin
-          : _lerpArgb(theme.feltSide, theme.feltDark, 0.35);
+      // Yan yüzle aynı ışık: kameraya döndükçe aydınlanır.
+      final base = solid == YumakCell.cucumber ? _cukeSkin : theme.feltSide;
+      final dark = solid == YumakCell.cucumber ? _cukeSkinDark : theme.feltDark;
+      final col = _lerpArgb(base, dark, 0.55 - 0.4 * facing);
       final dx = sn * spread, dy = c * spread * tl;
       final x0 = cx + dx + r0 * sn, y0 = cy + dy + r0 * tl * c;
       final x1 = cx + dx + rr * sn, y1 = cy + dy + rr * tl * c;

@@ -81,6 +81,17 @@ class YumakRing {
 /// art arda geçilen halka sayısı, 1'den) çarpan olur.
 int yumakPoints(int combo, int stage) => (1 + stage) * math.max(1, combo);
 
+/// [n]. halkanın boşluk genişliği (dilim). İlerledikçe kademeli daralır:
+/// ilk 15 halka hep 3 dilim; 15–60 arası 3 dilimin olasılığı %100'den %30'a
+/// iner (gerisi 2); 60–120 hep 2; 120'den sonra tek dilimlik dar boşluk
+/// yavaşça belirir (en çok %35). [roll] 0..1 arası rastgele sayıdır.
+int yumakGapWidth(int n, double roll) {
+  if (n < 15) return 3;
+  if (n < 60) return roll < 1 - 0.7 * (n - 15) / 45 ? 3 : 2;
+  if (n < 120) return 2;
+  return roll < math.min(0.35, (n - 120) / 400) ? 1 : 2;
+}
+
 /// Halka üreticisi: aynı tohum aynı kuleyi üretir. Halkalar sırayla
 /// istenmelidir (her halka bir öncekinin boşluğuna bakar).
 class YumakLevel {
@@ -111,12 +122,7 @@ class YumakLevel {
     }
     final prev = _rings[n - 1];
 
-    // Boşluk genişliği: başta 3 dilim, sonra 2, derinde 1–2.
-    final gapW = n < 8
-        ? 3
-        : n < 30
-            ? 2
-            : (_rng.nextDouble() < 0.55 ? 2 : 1);
+    final gapW = yumakGapWidth(n, _rng.nextDouble());
     final gapStart = _rng.nextInt(kYumakSectors);
     for (var i = 0; i < gapW; i++) {
       cells[(gapStart + i) % kYumakSectors] = YumakCell.gap;

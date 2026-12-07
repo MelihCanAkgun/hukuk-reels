@@ -62,6 +62,26 @@ void main() {
           everyElement(0));
     });
 
+    test('boşluklar ilerledikçe kademeli daralır', () {
+      double avg(int n) =>
+          [for (var i = 0; i < 100; i++) yumakGapWidth(n, i / 100)]
+              .fold(0, (a, b) => a + b) /
+          100;
+      expect(avg(0), 3);
+      expect(avg(14), 3);
+      expect(avg(20), greaterThan(avg(50)));
+      expect(avg(50), greaterThanOrEqualTo(2));
+      expect(avg(90), 2);
+      // 120'den önce tek dilimlik boşluk yok; sonra yavaşça ve en çok %35.
+      for (var n = 0; n < 120; n++) {
+        for (var i = 0; i < 100; i++) {
+          expect(yumakGapWidth(n, i / 100), greaterThanOrEqualTo(2));
+        }
+      }
+      expect(avg(200), greaterThan(avg(2000)));
+      expect(avg(5000), closeTo(1.65, 0.01));
+    });
+
     test('aynı tohum aynı kule', () {
       final a = YumakLevel(42), b = YumakLevel(42);
       for (var i = 0; i < 100; i++) {
