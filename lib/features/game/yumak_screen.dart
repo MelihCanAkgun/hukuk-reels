@@ -64,9 +64,9 @@ class _YumakScreenState extends State<YumakScreen>
       80; // halkalar arası dikey mesafe (sekerken üst halkaya ~33 px boşluk)
   static const double ballR = 8.5;
   static const double ballOrbit = 36; // yumağın direk ekseninden uzaklığı
-  static const double gravity = 900;
-  static const double bounceH = 30;
-  static const double maxFall = 520;
+  static const double gravity = 540; // düşük: süzülür gibi
+  static const double bounceH = 34;
+  static const double maxFall = 400;
   static double get bounceV => math.sqrt(2 * gravity * bounceH);
 
   /// Halkanın yumak altındaki ön noktası, halka merkez çizgisinden bu kadar
@@ -879,7 +879,7 @@ class _YumakScreenState extends State<YumakScreen>
                 SizedBox(height: 4),
                 Text(
                     'Kuleyi çevir, boşluklardan düş.\n'
-                    'Salatalıklara değme! 3 halka art arda = alev 🔥',
+                    'Kırmızı alanlara değme! 3 halka art arda = alev 🔥',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: Colors.white70, fontSize: 12.5)),
               ],

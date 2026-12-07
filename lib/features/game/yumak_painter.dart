@@ -18,8 +18,9 @@ final Float64List _sinT = Float64List.fromList(
     [for (var i = 0; i <= _steps; i++) math.sin(i * 2 * math.pi / _steps)]);
 
 // Sabit renkler (ARGB).
-const int _cuke = 0xFFA9DB86, _cukeLight = 0xFFD6F0B5, _cukeSkin = 0xFF2F7A4A;
-const int _cukeSkinDark = 0xFF1F5A35, _cukeSeed = 0xFF86BE6C;
+// Tehlike dilimleri: koyu, doygun kırmızı; her temada keçeden net ayrılır.
+const int _cuke = 0xFFE0353F, _cukeLight = 0xFFFF7468, _cukeSkin = 0xFFA81C2B;
+const int _cukeSkinDark = 0xFF6E0F1B, _cukeSeed = 0xFFFFB0A6;
 const int _sisal = 0xFFD9B27A, _sisalLight = 0xFFF0D3A0;
 const int _sisalShade = 0xFFB88E58, _sisalDark = 0xFF8A6236;
 const int _ink = 0xFF2B1220;
@@ -241,11 +242,11 @@ class _WorldPainter extends CustomPainter {
     }
 
     if (cuke) {
-      final flesh = squashed ? _lerpArgb(_cuke, 0xFF5E8F45, 0.4) : _cuke;
+      final flesh = squashed ? _lerpArgb(_cuke, 0xFF4A0A12, 0.4) : _cuke;
       band2(r0, rr - 4, shade(flesh, _cukeSkinDark));
       band2(rr - 4, rr - 2, shade(_cukeLight, _cuke));
       band2(rr - 2, rr, shade(_cukeSkin, _cukeSkinDark));
-      // Çekirdekler: dilim ortasında, az ve sade.
+      // Parlama pikselleri: dilim ortasında, az ve sade.
       if (i % 3 == 1) {
         final sx = x(rr * 0.62, (s0 + s1) / 2),
             sy = y(rr * 0.62, (c0 + c1) / 2);

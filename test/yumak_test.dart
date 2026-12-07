@@ -62,6 +62,25 @@ void main() {
           everyElement(0));
     });
 
+    test('boşluklar sık sık hizalı: kombo zincirleri mümkün', () {
+      var aligned = 0, total = 0;
+      for (var seed = 0; seed < 20; seed++) {
+        final lv = YumakLevel(seed);
+        for (var n = 1; n < 100; n++) {
+          final a = lv.ring(n - 1), b = lv.ring(n);
+          if (a.spinAmp != 0 || b.spinAmp != 0) continue;
+          total++;
+          final overlap = [
+            for (var s = 0; s < kYumakSectors; s++)
+              a.cells[s] == YumakCell.gap && b.cells[s] == YumakCell.gap
+          ].any((x) => x);
+          if (overlap) aligned++;
+        }
+      }
+      // Rastgele olsaydı ~%25 civarı; hizalama bunu belirgin artırır.
+      expect(aligned / total, greaterThan(0.45));
+    });
+
     test('boşluklar ilerledikçe kademeli daralır', () {
       double avg(int n) =>
           [for (var i = 0; i < 100; i++) yumakGapWidth(n, i / 100)]

@@ -85,6 +85,10 @@ int yumakPoints(int combo, int stage) => (1 + stage) * math.max(1, combo);
 /// ilk 15 halka hep 3 dilim; 15–60 arası 3 dilimin olasılığı %100'den %30'a
 /// iner (gerisi 2); 60–120 hep 2; 120'den sonra tek dilimlik dar boşluk
 /// yavaşça belirir (en çok %35). [roll] 0..1 arası rastgele sayıdır.
+/// Boşluğun üstteki boşlukla hizalanma olasılığı (kombo zincirleri).
+/// Başta yüksek, derinde biraz düşer ama hep cömert kalır.
+double yumakAlignChance(int n) => n < 40 ? 0.5 : (n < 120 ? 0.42 : 0.35);
+
 int yumakGapWidth(int n, double roll) {
   if (n < 15) return 3;
   if (n < 60) return roll < 1 - 0.7 * (n - 15) / 45 ? 3 : 2;
@@ -123,7 +127,16 @@ class YumakLevel {
     final prev = _rings[n - 1];
 
     final gapW = yumakGapWidth(n, _rng.nextDouble());
-    final gapStart = _rng.nextInt(kYumakSectors);
+    // Kombo fırsatı: boşluk sık sık bir üstteki halkanın boşluğuyla hizalanır,
+    // böylece yumak tek düşüşte birkaç halka geçebilir. Salınan halkalarda
+    // hizalama anlamsız (boşluk kayar), orada rastgele.
+    var gapStart = _rng.nextInt(kYumakSectors);
+    final prevGap = prev.cells.indexOf(YumakCell.gap);
+    if (prevGap >= 0 &&
+        prev.spinAmp == 0 &&
+        _rng.nextDouble() < yumakAlignChance(n)) {
+      gapStart = (prevGap + _rng.nextInt(2)) % kYumakSectors;
+    }
     for (var i = 0; i < gapW; i++) {
       cells[(gapStart + i) % kYumakSectors] = YumakCell.gap;
     }
@@ -198,15 +211,15 @@ class YumakTheme {
 }
 
 const List<YumakTheme> kYumakThemes = [
-  YumakTheme('Pembe', 0xFFF49AB4, 0xFFFFC2D6, 0xFFC9567E, 0xFF7A2A4E,
-      0xFF3A1730, 0xFF1C0B19, 0xFF6E3558),
   YumakTheme('Lila', 0xFFB9A2F0, 0xFFDCCFFF, 0xFF7E62C9, 0xFF42307A, 0xFF25183F,
       0xFF110B21, 0xFF4E3C86),
-  YumakTheme('Şeftali', 0xFFF7B98A, 0xFFFFDDB8, 0xFFC9774E, 0xFF74391F,
-      0xFF3A1F17, 0xFF1B0D09, 0xFF6A3B28),
+  // Tehlike dilimleri kırmızı: kırmızıya yakın (pembe) tema yok.
+  YumakTheme('Nane', 0xFF8FD9B6, 0xFFC4F2DC, 0xFF4E9E7C, 0xFF24553F, 0xFF12302A,
+      0xFF07140F, 0xFF2E5E4E),
   YumakTheme('Gök', 0xFF8CC4F2, 0xFFC6E4FF, 0xFF4F86C2, 0xFF233F6E, 0xFF13223F,
       0xFF09111F, 0xFF2C4878),
-  // Salatalıkla karışmasın diye yeşil tema yok.
+  YumakTheme('Şeftali', 0xFFF7B98A, 0xFFFFDDB8, 0xFFC9774E, 0xFF74391F,
+      0xFF3A1F17, 0xFF1B0D09, 0xFF6A3B28),
   YumakTheme('Krem', 0xFFF1DDB6, 0xFFFFF3DA, 0xFFC29E6A, 0xFF6E5030, 0xFF2E1B26,
       0xFF150B12, 0xFF5A3A46),
 ];
