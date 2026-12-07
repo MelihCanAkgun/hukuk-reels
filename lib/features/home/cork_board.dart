@@ -84,7 +84,7 @@ class _CorkBoardState extends State<CorkBoard> {
               title: const Text('Şipşak fotoğraf'),
               subtitle: const Text('Çıkartmalar ve 20 karakterlik not'),
               // Seçici dokunuşun içinde açılmalı.
-              onTap: () => Navigator.of(ctx).pop(pickAvatarSource()),
+              onTap: () => Navigator.of(ctx).pop(_Picking(pickAvatarSource())),
             ),
             const SizedBox(height: 8),
           ],
@@ -93,7 +93,7 @@ class _CorkBoardState extends State<CorkBoard> {
     );
     if (!mounted) return;
     if (choice == 'text') return _write();
-    if (choice is Future<String>) return _photo(choice);
+    if (choice is _Picking) return _photo(choice.result);
   }
 
   Future<void> _photo(Future<String> picking) async {
@@ -914,4 +914,12 @@ class _CaptionDialogState extends State<_CaptionDialog> {
       ],
     );
   }
+}
+
+/// Açılmış fotoğraf seçicinin sonucu. Kutuya konur: alt menü bir Future ile
+/// kapanırsa Navigator onu bekleyip yerine metni döndürür ve seçim kaybolur.
+class _Picking {
+  _Picking(this.result);
+
+  final Future<String> result;
 }
