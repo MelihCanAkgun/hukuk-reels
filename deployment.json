@@ -1,8 +1,8 @@
 {
-  "source_commit": "7ce46137061dbd2367deceb0d11f5216ca59e753",
-  "built_at": "2026-12-08T22:18:23Z",
+  "source_commit": "fa177abb5fc818806eb3e258dc566c18c1851805",
+  "built_at": "2026-12-08T23:01:20Z",
   "checks": "flutter analyze (no errors); flutter test; release build with base-href /hukuk-reels/",
-  "change": "Aşk Bahçesi: hediyeler tarlada bitki olarak açıyor (buket lale demeti, şiir mor çiçek); gerçek saat ve mevsim (kışın kar ve Noel), dolaşan, uyuyan, kulübesine giren ve miyavlayan bahçe kedisi; ana sayfada tek bahçe düğmesi",
+  "change": "Sürpriz testleri bahçe hediyesini tabelanın erişilebilirlik dokunuşuyla açıyor (kedi tabelanın önünde durduğunda rastgele düşmesin)",
   "pubspec_lock_sha256": "b6af5c71d9f0c982b4aef7ec780d562b3e4eb39fc4f5ce3ae80938c482319f8f",
-  "app_build": "526745afdaebcd49"
+  "app_build": "fe5877c0016e1790"
 }
