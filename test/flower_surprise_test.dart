@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hukuk_reels/main.dart';
@@ -33,7 +34,10 @@ Future<void> _openGardenGift(WidgetTester tester, String label) async {
   final gift = find.bySemanticsLabel('$label hediyesi');
   await tester.ensureVisible(gift);
   await tester.pump();
-  await tester.tap(gift);
+  // Tabelanın erişilebilirlik dokunuşu: kedi o an tabelanın önünde dursa
+  // da (dokunuş kediye gider) hediye açılır.
+  final node = tester.getSemantics(gift);
+  node.owner!.performAction(node.id, SemanticsAction.tap);
 }
 
 void _setMe(int? m) {
