@@ -23,7 +23,7 @@ class _Art {
     return 0.7 + (h % 7) * 0.05;
   }
 
-  final Map<int, List<String>> _litRows = {};
+  static final Map<int, List<String>> _litRows = {};
   final Paint _img = Paint()
     ..filterQuality = FilterQuality.none
     ..isAntiAlias = false;
@@ -85,18 +85,26 @@ class _Art {
   ui.Image module(int era) => SpriteBank.instance
       .of(kTowerEras[era].module, palette: kTowerEras[era].palette);
 
-  ui.Image litModule(int era) => SpriteBank.instance.of(
-      _litRows.putIfAbsent(
-          era,
-          () => [
-                for (final r in kTowerEras[era].module)
-                  r
-                      .replaceAll(RegExp('[^wW]'), '.')
-                      .replaceAll(RegExp('[wW]'), 'Y')
-              ]),
-      palette: const {'de', 'eu'}.contains(kTowerEras[era].code)
-          ? _coolLitPalette
-          : _litPalette);
+  ui.Image litModule(int era) {
+    final (rows, palette) = _lit(era);
+    return SpriteBank.instance.of(rows, palette: palette);
+  }
+
+  /// Gece ışığı katmanı: modülün yalnız pencereleri. Satırlar oyunlar arası
+  /// paylaşılır (sprite deposu satır nesnesine göre önbelleğe alır).
+  static (List<String>, Map<String, Color>) _lit(int era) => (
+        _litRows.putIfAbsent(
+            era,
+            () => [
+                  for (final r in kTowerEras[era].module)
+                    r
+                        .replaceAll(RegExp('[^wW]'), '.')
+                        .replaceAll(RegExp('[wW]'), 'Y')
+                ]),
+        const {'de', 'eu'}.contains(kTowerEras[era].code)
+            ? _coolLitPalette
+            : _litPalette
+      );
 
   /// Bir katı (dünya: x0..x1, alt kenar yb) tuvale çizer. Tuval y ekseni
   /// aşağı doğrudur: dünya y'si -y olarak çizilir.
@@ -261,77 +269,124 @@ class _Art {
   }
 
   /// Uzak İstanbul silüeti: kubbeler, minareler, Galata.
-  static ui.Image skylineImage() => skyline ??= () {
-        const w = 240, h = 64;
-        final rec = ui.PictureRecorder();
-        final c = Canvas(rec);
-        final p = Paint()
-          ..isAntiAlias = false
-          ..color = Colors.white;
-        final r = math.Random(5);
-        var x = 0.0;
-        while (x < w) {
-          final bw = 8 + r.nextInt(12).toDouble();
-          final bh = 6 + r.nextDouble() * 12;
-          c.drawRect(Rect.fromLTWH(x, h - bh, bw, bh), p);
-          x += bw + r.nextInt(2);
-        }
-        void dome(double cx, double base, double rad) {
-          for (var dy = 0.0; dy < rad; dy++) {
-            final half =
-                math.sqrt(math.max(0, rad * rad - dy * dy)).roundToDouble();
-            c.drawRect(Rect.fromLTWH(cx - half, base - dy - 1, half * 2, 1), p);
-          }
-          c.drawRect(Rect.fromLTWH(cx - 0.5, base - rad - 4, 1, 4), p);
-        }
+  static ui.Image skylineImage() => skyline ??= _skylinePixels().toImageSync();
 
-        void minaret(double mx, double topY) {
-          c.drawRect(Rect.fromLTWH(mx - 1, topY, 2.5, h - topY), p);
-          c.drawRect(Rect.fromLTWH(mx - 2, topY + 10, 4.5, 1.5), p);
-          for (var i = 0; i < 6; i++) {
-            c.drawRect(
-                Rect.fromLTWH(mx - 1 + i * 0.2, topY - i, 2.5 - i * 0.4, 1), p);
-          }
-        }
+  static PixelCanvas _skylinePixels() {
+    const w = 240, h = 64;
+    final c = PixelCanvas(w, h);
+    final p = Paint()
+      ..isAntiAlias = false
+      ..color = Colors.white;
+    final r = math.Random(5);
+    var x = 0.0;
+    while (x < w) {
+      final bw = 8 + r.nextInt(12).toDouble();
+      final bh = 6 + r.nextDouble() * 12;
+      c.drawRect(Rect.fromLTWH(x, h - bh, bw, bh), p);
+      x += bw + r.nextInt(2);
+    }
+    void dome(double cx, double base, double rad) {
+      for (var dy = 0.0; dy < rad; dy++) {
+        final half =
+            math.sqrt(math.max(0, rad * rad - dy * dy)).roundToDouble();
+        c.drawRect(Rect.fromLTWH(cx - half, base - dy - 1, half * 2, 1), p);
+      }
+      c.drawRect(Rect.fromLTWH(cx - 0.5, base - rad - 4, 1, 4), p);
+    }
 
-        // Büyük cami
-        c.drawRect(const Rect.fromLTWH(40, 44, 44, 20), p);
-        dome(62, 44, 15);
-        dome(44, 48, 7);
-        dome(80, 48, 7);
-        minaret(32, 12);
-        minaret(92, 12);
-        minaret(26, 22);
-        minaret(98, 22);
-        // Galata
-        c.drawRect(const Rect.fromLTWH(146, 24, 10, 40), p);
-        c.drawRect(const Rect.fromLTWH(145, 22, 12, 3), p);
-        for (var i = 0; i < 10; i++) {
-          c.drawRect(Rect.fromLTWH(146 + i * 0.5, 21.0 - i, 10.0 - i, 1), p);
-        }
-        // Küçük cami
-        c.drawRect(const Rect.fromLTWH(192, 50, 24, 14), p);
-        dome(204, 50, 9);
-        minaret(188, 26);
-        minaret(220, 26);
-        return rec.endRecording().toImageSync(w, h);
-      }();
+    void minaret(double mx, double topY) {
+      c.drawRect(Rect.fromLTWH(mx - 1, topY, 2.5, h - topY), p);
+      c.drawRect(Rect.fromLTWH(mx - 2, topY + 10, 4.5, 1.5), p);
+      for (var i = 0; i < 6; i++) {
+        c.drawRect(
+            Rect.fromLTWH(mx - 1 + i * 0.2, topY - i, 2.5 - i * 0.4, 1), p);
+      }
+    }
 
-  static ui.Image hillsImage() => hills ??= () {
-        const w = 240, h = 40;
-        final rec = ui.PictureRecorder();
-        final c = Canvas(rec);
-        final p = Paint()
-          ..isAntiAlias = false
-          ..color = Colors.white;
-        for (var x = 0; x < w; x++) {
-          final t = x / w * math.pi * 2;
-          final y = 18 + math.sin(t) * 8 + math.sin(t * 2 + 1) * 4;
-          c.drawRect(
-              Rect.fromLTWH(x.toDouble(), y.roundToDouble(), 1, h - y), p);
-        }
-        return rec.endRecording().toImageSync(w, h);
-      }();
+    // Büyük cami
+    c.drawRect(const Rect.fromLTWH(40, 44, 44, 20), p);
+    dome(62, 44, 15);
+    dome(44, 48, 7);
+    dome(80, 48, 7);
+    minaret(32, 12);
+    minaret(92, 12);
+    minaret(26, 22);
+    minaret(98, 22);
+    // Galata
+    c.drawRect(const Rect.fromLTWH(146, 24, 10, 40), p);
+    c.drawRect(const Rect.fromLTWH(145, 22, 12, 3), p);
+    for (var i = 0; i < 10; i++) {
+      c.drawRect(Rect.fromLTWH(146 + i * 0.5, 21.0 - i, 10.0 - i, 1), p);
+    }
+    // Küçük cami
+    c.drawRect(const Rect.fromLTWH(192, 50, 24, 14), p);
+    dome(204, 50, 9);
+    minaret(188, 26);
+    minaret(220, 26);
+    return c;
+  }
+
+  static ui.Image hillsImage() => hills ??= _hillsPixels().toImageSync();
+
+  static PixelCanvas _hillsPixels() {
+    const w = 240, h = 40;
+    final c = PixelCanvas(w, h);
+    final p = Paint()
+      ..isAntiAlias = false
+      ..color = Colors.white;
+    for (var x = 0; x < w; x++) {
+      final t = x / w * math.pi * 2;
+      final y = 18 + math.sin(t) * 8 + math.sin(t * 2 + 1) * 4;
+      c.drawRect(Rect.fromLTWH(x.toDouble(), y.roundToDouble(), 1, h - y), p);
+    }
+    return c;
+  }
+
+  /// Uzak katmanları ve dönem sprite'larını GPU'yu bekletmeden hazırlar.
+  static Future<void> warm() async {
+    for (var era = 0; era < kTowerEras.length; era++) {
+      final e = kTowerEras[era];
+      await SpriteBank.instance.warm(e.module, palette: e.palette);
+      await SpriteBank.instance.warm(e.flag);
+      final (rows, palette) = _lit(era);
+      await SpriteBank.instance.warm(rows, palette: palette);
+    }
+    final sky = await _skylinePixels().toImage();
+    if (skyline == null) {
+      skyline = sky;
+    } else {
+      sky.dispose();
+    }
+    final hill = await _hillsPixels().toImage();
+    if (hills == null) {
+      hills = hill;
+    } else {
+      hill.dispose();
+    }
+  }
+}
+
+/// Adliye Kulesi'nin sprite'larını ve uzak katmanlarını önceden hazırlar
+/// (bkz. `warmGameArt`).
+Future<void> warmTowerArt() async {
+  for (final rows in const [
+    kSprCloud,
+    kTwrLawyerFall0,
+    kTwrLawyerFall1,
+    kTwrLawyerSit,
+    kTwrLawyerSitBlink,
+    kTwrLawyerSitWave0,
+    kTwrLawyerSitWave1,
+    kTwrThroneBack,
+    kTwrThroneFront,
+    kTwrThemis,
+    kTwrBalloon,
+    kTwrLamp,
+    kTwrTree,
+  ]) {
+    await SpriteBank.instance.warm(rows);
+  }
+  await _Art.warm();
 }
 
 // ═══════════════════════════ Çizim ═══════════════════════════

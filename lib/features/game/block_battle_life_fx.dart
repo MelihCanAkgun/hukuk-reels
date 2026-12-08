@@ -227,7 +227,14 @@ class _LifeEdgePainter extends CustomPainter {
 class BattleHearts extends StatefulWidget {
   final int lives;
   final bool critical;
-  const BattleHearts({super.key, required this.lives, required this.critical});
+
+  /// Elenen oyuncu için yarı saydam çizim (Opacity katmanı açmadan).
+  final bool dim;
+  const BattleHearts(
+      {super.key,
+      required this.lives,
+      required this.critical,
+      this.dim = false});
   @override
   State<BattleHearts> createState() => _BattleHeartsState();
 }
@@ -286,8 +293,12 @@ class _BattleHeartsState extends State<BattleHearts>
             animation: Listenable.merge([_hit, _pulse]),
             builder: (context, _) => CustomPaint(
                   size: const Size(90, 22),
-                  painter: _HeartsPainter(widget.lives, _previous,
-                      _hit.isAnimating ? _hit.value : 1, _pulse.value),
+                  painter: _HeartsPainter(
+                      widget.lives,
+                      _previous,
+                      _hit.isAnimating ? _hit.value : 1,
+                      _pulse.value,
+                      widget.dim),
                 )),
       ));
 }
@@ -295,9 +306,15 @@ class _BattleHeartsState extends State<BattleHearts>
 class _HeartsPainter extends CustomPainter {
   final int lives, previous;
   final double hit, pulse;
-  _HeartsPainter(this.lives, this.previous, this.hit, this.pulse);
+  final bool dim;
+  _HeartsPainter(this.lives, this.previous, this.hit, this.pulse,
+      [this.dim = false]);
   @override
   void paint(Canvas canvas, Size size) {
+    if (dim) {
+      canvas.saveLayer((Offset.zero & size).inflate(16),
+          Paint()..color = const Color(0x80000000));
+    }
     for (var i = 0; i < 5; i++) {
       final breaking = i >= lives && i < previous && hit < 1;
       canvas.save();
@@ -325,10 +342,12 @@ class _HeartsPainter extends CustomPainter {
       }
       canvas.restore();
     }
+    if (dim) canvas.restore();
   }
 
   @override
   bool shouldRepaint(_HeartsPainter old) =>
+      dim != old.dim ||
       lives != old.lives ||
       previous != old.previous ||
       hit != old.hit ||

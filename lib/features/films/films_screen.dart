@@ -532,6 +532,9 @@ class _FilmsScreenState extends State<_FilmsView> {
       return CustomScrollView(
         primary: true,
         physics: const AlwaysScrollableScrollPhysics(),
+        // Ekranın altındaki ~2 sıra önceden kurulur: afişler görünmeden
+        // iner ve çözülür (kaydırırken ağa ve çözmeye takılmaz).
+        cacheExtent: 1000,
         slivers: [
           if (_store.error != null)
             SliverToBoxAdapter(

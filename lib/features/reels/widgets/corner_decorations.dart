@@ -52,42 +52,45 @@ class CornerDecorations extends StatelessWidget {
     double? right,
     double angle = 0,
   }) {
+    // Saydamlık Image'ın kendi boyasıyla verilir: Opacity sarmalayıcısı web'de
+    // her köşe için her karede ekran boyutunda ara katman açıyordu (kaydırırken
+    // kart başına dört tane).
+    final fade = AlwaysStoppedAnimation<double>(opacity);
     return Positioned(
       top: top,
       bottom: bottom,
       left: left,
       right: right,
-      child: Opacity(
-        opacity: opacity,
-        child: Transform.rotate(
-          angle: angle,
-          child: PackedAsset.isPacked(asset)
-              ? FutureBuilder<Uint8List?>(
-                  future: PackedAsset.load(asset),
-                  builder: (_, snap) {
-                    final bytes = snap.data;
-                    if (bytes == null) return SizedBox(width: size, height: size);
-                    return Image.memory(
-                      bytes,
-                      width: size,
-                      height: size,
-                      fit: BoxFit.contain,
-                      cacheWidth: decodeWidth(360),
-                      gaplessPlayback: true,
-                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                    );
-                  },
-                )
-              : Image.asset(
-                  asset,
-                  width: size,
-                  height: size,
-                  fit: BoxFit.contain,
-                  // Büyük PNG'ler küçük çözünürlükte decode edilsin (bellek + hız).
-                  cacheWidth: decodeWidth(360),
-                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                ),
-        ),
+      child: Transform.rotate(
+        angle: angle,
+        child: PackedAsset.isPacked(asset)
+            ? FutureBuilder<Uint8List?>(
+                future: PackedAsset.load(asset),
+                builder: (_, snap) {
+                  final bytes = snap.data;
+                  if (bytes == null) return SizedBox(width: size, height: size);
+                  return Image.memory(
+                    bytes,
+                    width: size,
+                    height: size,
+                    fit: BoxFit.contain,
+                    opacity: fade,
+                    cacheWidth: decodeWidth(360),
+                    gaplessPlayback: true,
+                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  );
+                },
+              )
+            : Image.asset(
+                asset,
+                width: size,
+                height: size,
+                fit: BoxFit.contain,
+                opacity: fade,
+                // Büyük PNG'ler küçük çözünürlükte decode edilsin (bellek + hız).
+                cacheWidth: decodeWidth(360),
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              ),
       ),
     );
   }

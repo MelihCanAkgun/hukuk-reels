@@ -161,25 +161,30 @@ class JokerSprite extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final logo = switch (kind) {
-      'freeze' => PixelLogo(kJokerFreeze, size: size),
-      'reflect' => PixelLogo(kJokerReflect, size: size),
-      'salt' => PixelLogo(kSaltSprite, size: size, palette: kSaltPalette),
-      _ => PixelLogo(kJokerExpand, size: size),
+    // Kullanılmış joker gri ve soluk; katman yalnız logo kadar (bkz. PixelLogo).
+    final opacity = dim ? .35 : 1.0;
+    final filter = dim ? _grey : null;
+    return switch (kind) {
+      'freeze' => PixelLogo(kJokerFreeze,
+          size: size, opacity: opacity, colorFilter: filter),
+      'reflect' => PixelLogo(kJokerReflect,
+          size: size, opacity: opacity, colorFilter: filter),
+      'salt' => PixelLogo(kSaltSprite,
+          size: size,
+          palette: kSaltPalette,
+          opacity: opacity,
+          colorFilter: filter),
+      _ => PixelLogo(kJokerExpand,
+          size: size, opacity: opacity, colorFilter: filter),
     };
-    return dim
-        ? Opacity(
-            opacity: .35,
-            child: ColorFiltered(
-                colorFilter: const ColorFilter.matrix([
-                  .33, .33, .33, 0, 0, //
-                  .33, .33, .33, 0, 0, //
-                  .33, .33, .33, 0, 0, //
-                  0, 0, 0, 1, 0,
-                ]),
-                child: logo))
-        : logo;
   }
+
+  static const _grey = ColorFilter.matrix([
+    .33, .33, .33, 0, 0, //
+    .33, .33, .33, 0, 0, //
+    .33, .33, .33, 0, 0, //
+    0, 0, 0, 1, 0,
+  ]);
 }
 
 const _gold = Color(0xFFFFD36A);
@@ -585,10 +590,13 @@ class _JokerButtonState extends State<JokerButton>
                     width: 3),
                 boxShadow: [
                   const BoxShadow(color: _ink, offset: Offset(0, 4)),
+                  // Parlama yalnız saydamlıkla nefes alır: bulanıklık
+                  // yarıçapı sabit. Her karede değişen yarıçap, GPU'ya her
+                  // karede yeni bir bulanık maske hesaplatıyordu.
                   if (ready)
                     BoxShadow(
                         color: accent.withValues(alpha: .18 + .3 * t),
-                        blurRadius: 10 + 6 * t),
+                        blurRadius: 13),
                 ],
               ),
               child: Stack(alignment: Alignment.center, children: [

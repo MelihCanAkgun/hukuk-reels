@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/utils/pixel_canvas.dart';
 import '../../core/widgets/pixel_text.dart';
 
 /// Presentation only: ranks never change the scoring or block generator.
@@ -52,6 +53,8 @@ class _BlockCelebrationState extends State<BlockCelebration>
   // Görüntü ~30 kare/sn değişir; ekran 60/120 Hz yenilense de yalnız kare
   // değişince yeniden çizilir.
   final _frame = ValueNotifier<int>(0);
+  // Görüntüler (levha, ısıtılmamış harfler) hazır olunca yeniden çizdirir.
+  final _ready = ValueNotifier<int>(0);
   bool _finished = false;
   _CelebrationPainter? _painter;
   @override
@@ -72,8 +75,9 @@ class _BlockCelebrationState extends State<BlockCelebration>
   @override
   void dispose() {
     _controller.dispose();
-    _frame.dispose();
     _painter?.dispose();
+    _frame.dispose();
+    _ready.dispose();
     super.dispose();
   }
 
@@ -92,7 +96,7 @@ class _BlockCelebrationState extends State<BlockCelebration>
         _painter!.reducedMotion != reduced ||
         _painter!.dpr != dpr) {
       _painter?.dispose();
-      _painter = _CelebrationPainter(_controller, _frame, widget.data,
+      _painter = _CelebrationPainter(_controller, _frame, _ready, widget.data,
           reducedMotion: reduced,
           compact: widget.compact,
           dpr: dpr,
@@ -111,12 +115,65 @@ class _BlockCelebrationState extends State<BlockCelebration>
   }
 }
 
+// Ödül yazısı harflerinin görüntüleri (1 kare = 1 piksel), kutlamalar ve
+// oyunlar arası paylaşılır: başlıklar az ve sabit (COMBO!, SUPER!,
+// PERFECT!, SSS ve gökkuşağı tonları).
+final Map<String, ui.Image> _letterImages = {};
+final Map<String, Future<void>> _letterBaking = {};
+
+const _rainbow = [
+  Color(0xFFFFD568),
+  Color(0xFFFF7EB6),
+  Color(0xFF80F8EE),
+];
+
+PixelTextLayout _titleLayout(BlockCelebrationData data) =>
+    PixelTextLayout(data.title, color: data.color);
+
+String _letterKey(BlockCelebrationData data, int letter, int tint) =>
+    '${data.title}|${data.color.toARGB32()}|$letter|$tint';
+
+Future<void>? _bakeLetter(
+    PixelTextLayout title, String key, int letter, int tint) {
+  if (_letterImages.containsKey(key)) return null;
+  return _letterBaking[key] ??= title
+      .letterPixels(letter, tint: tint < 0 ? null : _rainbow[tint])
+      .toImage()
+      .then((image) {
+    _letterImages[key] = image;
+    _letterBaking.remove(key);
+  });
+}
+
+/// Bütün ödül yazılarının harflerini önceden hazırlar (bkz. `warmGameArt`):
+/// ilk kutlama da takılmadan oynar.
+Future<void> warmCelebrationLetters() async {
+  for (final data in [
+    BlockCelebrationData.forClear(
+        combo: 6, lines: 4, points: 0, allClear: false),
+    BlockCelebrationData.forClear(
+        combo: 1, lines: 1, points: 0, allClear: true),
+    BlockCelebrationData.forClear(
+        combo: 4, lines: 1, points: 0, allClear: false),
+    BlockCelebrationData.forClear(
+        combo: 1, lines: 1, points: 0, allClear: false),
+  ]) {
+    final title = _titleLayout(data);
+    for (var i = 0; i < title.letterCount; i++) {
+      for (final tint in data.legendary ? const [-1, 0, 1, 2] : const [-1]) {
+        await _bakeLetter(title, _letterKey(data, i, tint), i, tint);
+      }
+    }
+  }
+}
+
 /// Piksel-art ödül yazısı. Hareket 30 kare/sn adımlarla ilerler (retro
 /// his): basamaklı büyüme, harf dalgası, kare parçacıklar, kırpışan
 /// yıldızlar ve sonunda yanıp sönerek kaybolma.
 class _CelebrationPainter extends CustomPainter {
   final Animation<double> animation;
   final ValueListenable<int> frames;
+  final ValueNotifier<int> ready;
   final BlockCelebrationData data;
   final bool reducedMotion, compact;
   final double dpr;
@@ -124,19 +181,30 @@ class _CelebrationPainter extends CustomPainter {
   late final PixelTextLayout _title, _combo, _points;
   late final bool _perfect = data.title == 'PERFECT!';
   late final bool _wave = data.legendary || data.title == 'SUPER!';
-  _CelebrationPainter(this.animation, this.frames, this.data,
+  _CelebrationPainter(this.animation, this.frames, this.ready, this.data,
       {required this.reducedMotion,
       required this.compact,
       required this.dpr,
       required this.duration})
-      : super(repaint: reducedMotion ? null : frames) {
-    _title = PixelTextLayout(data.title, color: data.color);
+      : super(
+            repaint:
+                reducedMotion ? ready : Listenable.merge([frames, ready])) {
+    _title = _titleLayout(data);
     _combo = PixelTextLayout('KOMBO ×${data.combo}', color: data.color);
     _points = PixelTextLayout('+${data.points}', color: _gold);
+    // Levha (kombo ve puan her seferinde farklı) işlemcide üretilir; ilk
+    // kare(ler)de görünmez, hazır olunca [ready] yeniden çizdirir.
+    _platePixels().toImage().then((image) {
+      if (_disposed) {
+        image.dispose();
+      } else {
+        _plateImage = image;
+        ready.value++;
+      }
+    });
   }
 
   static const _gold = Color(0xFFFFD568);
-  static const _rainbow = [_gold, Color(0xFFFF7EB6), Color(0xFF80F8EE)];
   static const _plate = Color(0xFF162645);
   // Basamaklı giriş: küçük → taşkın → yerine otur (kare kare).
   static const _pop = [0.6, 1.1, 1.0];
@@ -144,49 +212,38 @@ class _CelebrationPainter extends CustomPainter {
   static int frameAt(double t, Duration duration) =>
       (t * duration.inMilliseconds / 33).floor(); // ~30 kare/sn
 
-  // Yazı ve levha bir kez görüntüye çizilir; her karede yalnız bu
-  // görüntüler kopyalanır (yüzlerce küçük karelik yolu yeniden çizmek
-  // iPhone'da sarsıntıyla birlikte takılmaya yol açıyordu).
-  final Map<int, ui.Image> _letterImages = {};
+  // Yazı ve levha bir kez 1 kare = 1 piksel görüntüye çizilir; her karede
+  // yalnız bu görüntüler en-yakın-komşu büyütülerek kopyalanır (yüzlerce
+  // küçük karelik yolu yeniden çizmek iPhone'da sarsıntıyla birlikte
+  // takılmaya yol açıyordu). Görüntüler işlemcide üretilir: toImageSync
+  // CanvasKit'te her çağrıda GPU'yu bekletiyordu (ilk kutlamada takılma).
   ui.Image? _plateImage;
-  double _cachedTitlePx = 0, _cachedDetailPx = 0;
+  bool _disposed = false;
   final _imagePaint = Paint()..filterQuality = FilterQuality.none;
 
   void dispose() {
-    for (final image in _letterImages.values) {
-      image.dispose();
-    }
-    _letterImages.clear();
+    _disposed = true;
     _plateImage?.dispose();
     _plateImage = null;
   }
 
-  void _prepare(double titlePx, double detailPx) {
-    if (titlePx == _cachedTitlePx && detailPx == _cachedDetailPx) return;
-    dispose();
-    _cachedTitlePx = titlePx;
-    _cachedDetailPx = detailPx;
-    final u = detailPx, plateUnits = _combo.width + 3 + _points.width + 4;
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder)..scale(dpr);
-    _plateAt(canvas, Offset.zero, u);
-    final picture = recorder.endRecording();
-    _plateImage = picture.toImageSync(
-        ((plateUnits + 1) * u * dpr).ceil(), (15 * u * dpr).ceil());
-    picture.dispose();
+  /// [tint] -1: harfin kendi rengi, 0..2: SSS'in gökkuşağı renkleri.
+  /// Isıtılmamışsa null döner ve arkada hazırlanır.
+  ui.Image? _letter(int i, int tint) {
+    final key = _letterKey(data, i, tint);
+    final image = _letterImages[key];
+    if (image != null) return image;
+    _bakeLetter(_title, key, i, tint)?.then((_) {
+      if (!_disposed) ready.value++;
+    });
+    return null;
   }
 
-  /// [tint] -1: harfin kendi rengi, 0..2: SSS'in gökkuşağı renkleri.
-  ui.Image _letter(int i, int tint) => _letterImages.putIfAbsent(
-      i * 4 + tint + 1,
-      () => _title.letterImage(i, _cachedTitlePx, dpr,
-          tint: tint < 0 ? null : _rainbow[tint]));
-
-  void _image(Canvas canvas, ui.Image image, Offset at) {
+  void _image(Canvas canvas, ui.Image image, Offset at, double unit) {
     canvas.drawImageRect(
         image,
         Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
-        at & Size(image.width / dpr, image.height / dpr),
+        at & Size(image.width * unit, image.height * unit),
         _imagePaint);
   }
 
@@ -214,7 +271,6 @@ class _CelebrationPainter extends CustomPainter {
     final cy = (size.height * (compact ? .2 : .42) - rise)
         .clamp(badgeH / 2 + 4, max(badgeH / 2 + 4, size.height - badgeH / 2));
     final center = Offset((size.width / 2).roundToDouble(), cy.roundToDouble());
-    _prepare(titlePx, detailPx);
 
     if (!reducedMotion) {
       _flash(canvas, size, frame);
@@ -232,14 +288,25 @@ class _CelebrationPainter extends CustomPainter {
       final tint = data.legendary && !reducedMotion
           ? (i + frame ~/ 4) % _rainbow.length
           : -1;
-      _image(
-          canvas,
-          _letter(i, tint),
-          Offset(left + _title.letterBox(i).left * titlePx,
-              top - (lift ? titlePx : 0)));
+      final at = Offset(left + _title.letterBox(i).left * titlePx,
+          top - (lift ? titlePx : 0));
+      final image = _letter(i, tint);
+      if (image != null) {
+        _image(canvas, image, at, titlePx);
+      } else {
+        _title.paintLetter(canvas, i, at, titlePx,
+            tint: tint < 0 ? null : _rainbow[tint]);
+      }
     }
-    _image(canvas, _plateImage!,
-        Offset((-plateW / 2).roundToDouble(), top + titleH + 2 * detailPx));
+    final plateAt =
+        Offset((-plateW / 2).roundToDouble(), top + titleH + 2 * detailPx);
+    final plate = _plateImage;
+    if (plate != null) {
+      _image(canvas, plate, plateAt, detailPx);
+    } else {
+      // Görüntü bir-iki kare sonra hazır olur; o arada levha doğrudan çizilir.
+      _paintPlate(canvas, plateAt, detailPx);
+    }
     canvas.restore();
 
     if (!reducedMotion) {
@@ -248,29 +315,44 @@ class _CelebrationPainter extends CustomPainter {
     }
   }
 
-  /// Çentikli köşeli piksel levha: "KOMBO ×N  +puan".
-  void _plateAt(Canvas canvas, Offset o, double u) {
-    final w = (_combo.width + 3 + _points.width + 4) * u, h = 14 * u;
+  /// Çentikli köşeli piksel levha: "KOMBO ×N  +puan" (1 kare = 1 piksel;
+  /// sağ ve altta 1 karelik gölge).
+  PixelCanvas _platePixels() {
+    final c = PixelCanvas(_combo.width + 3 + _points.width + 4 + 1, 15);
+    _plateShapes(c.fillRect);
+    _combo.paintPixels(c, 2, 2);
+    _points.paintPixels(c, 2 + _combo.width + 3, 2);
+    return c;
+  }
+
+  /// [_platePixels] ile aynı levha, doğrudan tuvale ([at] sol üst köşe).
+  void _paintPlate(Canvas canvas, Offset at, double unit) {
     final paint = Paint()..isAntiAlias = false;
+    canvas.save();
+    canvas.translate(at.dx, at.dy);
+    canvas.scale(unit);
+    _plateShapes((r, color) => canvas.drawRect(r, paint..color = color));
+    canvas.restore();
+    _combo.paint(canvas, at + Offset(2 * unit, 2 * unit), unit);
+    _points.paint(
+        canvas, at + Offset((2 + _combo.width + 3) * unit, 2 * unit), unit);
+  }
+
+  /// Levhanın gövdesi (yazısız), 1 kare = 1 birim.
+  void _plateShapes(void Function(Rect rect, Color color) fill) {
+    final w = _combo.width + 3 + _points.width + 4;
     void notched(Rect r, Color color) {
-      paint.color = color;
-      canvas.drawRect(
-          Rect.fromLTRB(r.left + u, r.top, r.right - u, r.bottom), paint);
-      canvas.drawRect(
-          Rect.fromLTRB(r.left, r.top + u, r.right, r.bottom - u), paint);
+      fill(Rect.fromLTRB(r.left + 1, r.top, r.right - 1, r.bottom), color);
+      fill(Rect.fromLTRB(r.left, r.top + 1, r.right, r.bottom - 1), color);
     }
 
-    final outer = o & Size(w, h);
-    notched(outer.shift(Offset(u, u)), const Color(0xFF070B18));
+    final outer = Rect.fromLTWH(0, 0, w.toDouble(), 14);
+    notched(outer.shift(const Offset(1, 1)), const Color(0xFF070B18));
     notched(outer, Color.lerp(data.color, const Color(0xFF000000), .35)!);
-    final inner = outer.deflate(u);
+    final inner = outer.deflate(1);
     notched(inner, _plate);
-    paint.color = Color.lerp(_plate, data.color, .22)!;
-    canvas.drawRect(
-        Rect.fromLTWH(inner.left + u, inner.top, inner.width - 2 * u, u),
-        paint);
-    _combo.paint(canvas, o + Offset(2 * u, 2 * u), u);
-    _points.paint(canvas, o + Offset((2 + _combo.width + 3) * u, 2 * u), u);
+    fill(Rect.fromLTWH(inner.left + 1, inner.top, inner.width - 2, 1),
+        Color.lerp(_plate, data.color, .22)!);
   }
 
   /// Büyük anlarda tahtayı bir an renge boyar (2-3 kare).

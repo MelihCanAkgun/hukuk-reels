@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
+import '../../../core/utils/pixel_canvas.dart';
 import 'arcade_sprites.dart';
 
 export 'arcade_sprites.dart';
@@ -13,6 +14,11 @@ export 'yumak_sprites.dart';
 /// Piksel sprite'ları bir kez 1 piksel = 1 birim [ui.Image]'a çevirir;
 /// oyunlar onları en-yakın-komşu ölçekleme ile çizer (keskin pikseller,
 /// kare başına tek drawImageRect).
+///
+/// Görüntüler işlemcide pişirilir ([PixelCanvas]); web'de açılıştan sonra
+/// bilinen bütün sprite'lar [warm] ile GPU'yu bekletmeden hazırlanır
+/// (bkz. `warmGameArt`). Hazırlanmamış bir sprite istenirse eskisi gibi
+/// hemen üretilir.
 class SpriteBank {
   SpriteBank._();
   static final SpriteBank instance = SpriteBank._();
@@ -21,32 +27,54 @@ class SpriteBank {
   final Map<Map<String, Color>, Map<List<String>, ui.Image>> _paletted =
       Map.identity();
 
+  Map<List<String>, ui.Image> _bank(Map<String, Color>? palette) =>
+      palette == null
+          ? _images
+          : _paletted.putIfAbsent(palette, () => Map.identity());
+
   /// [palette] verilirse sprite o paletle (ör. Adliye Kulesi dönem
   /// renkleriyle) boyanır; her (sprite, palet) çifti bir kez üretilir.
-  ui.Image of(List<String> rows, {Map<String, Color>? palette}) {
-    if (palette == null) {
-      return _images.putIfAbsent(rows, () => _bake(rows, kArcadePalette));
+  ui.Image of(List<String> rows, {Map<String, Color>? palette}) =>
+      _bank(palette).putIfAbsent(rows,
+          () => bakeSprite(rows, palette ?? kArcadePalette).toImageSync());
+
+  /// Sprite hazır mı (testler ve ısıtma için).
+  bool has(List<String> rows, {Map<String, Color>? palette}) =>
+      _bank(palette).containsKey(rows);
+
+  /// Sprite'ı GPU'yu bekletmeden önceden hazırlar.
+  Future<void> warm(List<String> rows, {Map<String, Color>? palette}) async {
+    if (has(rows, palette: palette)) return;
+    final image = await bakeSprite(rows, palette ?? kArcadePalette).toImage();
+    final bank = _bank(palette);
+    if (bank.containsKey(rows)) {
+      image.dispose(); // bu arada hemen üretilmişti
+    } else {
+      bank[rows] = image;
     }
-    return _paletted
-        .putIfAbsent(palette, () => Map.identity())
-        .putIfAbsent(rows, () => _bake(rows, palette));
   }
 
-  static ui.Image _bake(List<String> rows, Map<String, Color> palette) {
-    final rec = ui.PictureRecorder();
-    final c = Canvas(rec);
-    final paint = Paint()..isAntiAlias = false;
+  /// Sprite'ın pikselleri (1 karakter = 1 piksel).
+  static PixelCanvas bakeSprite(List<String> rows, Map<String, Color> palette) {
+    final canvas = PixelCanvas(rows.first.length, rows.length);
     for (var y = 0; y < rows.length; y++) {
       final row = rows[y];
       for (var x = 0; x < row.length; x++) {
         final ch = row[x];
         final col = palette[ch];
         if (ch == '.' || col == null) continue;
-        paint.color = col;
-        c.drawRect(Rect.fromLTWH(x.toDouble(), y.toDouble(), 1, 1), paint);
+        // Aynı renkli komşular tek dikdörtgen.
+        var end = x + 1;
+        while (end < row.length && row[end] == ch) {
+          end++;
+        }
+        canvas.fillRect(
+            Rect.fromLTWH(x.toDouble(), y.toDouble(), (end - x).toDouble(), 1),
+            col);
+        x = end - 1;
       }
     }
-    return rec.endRecording().toImageSync(rows.first.length, rows.length);
+    return canvas;
   }
 }
 

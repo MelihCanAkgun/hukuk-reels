@@ -8,10 +8,12 @@ import 'core/services/audio_service.dart';
 import 'core/services/invite_bridge.dart';
 import 'core/services/progress_service.dart';
 import 'features/game/block_battle_lobby.dart';
+import 'features/game/game_art_warmup.dart';
 import 'features/gate/access_gate.dart';
 import 'features/shell/home_shell.dart';
 import 'core/services/sfx_service.dart';
 import 'core/utils/font_prewarm.dart';
+import 'core/widgets/graphics_warmup.dart';
 import 'core/widgets/web_safe_area.dart';
 
 void main() async {
@@ -42,6 +44,10 @@ void main() async {
   // girmeden yüklensin (yoksa kullanım sırasında takılma yapar).
   WidgetsBinding.instance.addPostFrameCallback(
       (_) => Timer(const Duration(milliseconds: 400), prewarmFallbackFonts));
+  // Oyun sprite'ları, katmanları ve ödül yazıları da arkada, GPU'yu
+  // bekletmeden hazırlanır (GPU programlarının ısıtması: GraphicsWarmup).
+  WidgetsBinding.instance.addPostFrameCallback(
+      (_) => Timer(const Duration(milliseconds: 2500), warmGameArt));
 
   // Erişim kapısı kapalıyken hiçbir şey açılmaz; davet kapı açılınca işlenir.
   WidgetsBinding.instance.addPostFrameCallback(
@@ -72,7 +78,9 @@ class HukukReelsApp extends StatelessWidget {
       supportedLocales: const [Locale('tr')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       // iPhone'un ana ekran çizgisi ve çentiği için güvenli alan (web).
-      builder: (context, child) => WebSafeArea(child: child!),
+      // GraphicsWarmup: efektlerin GPU programları açılışta derlenir.
+      builder: (context, child) =>
+          GraphicsWarmup(child: WebSafeArea(child: child!)),
       // Alt sekmeler: Ana sayfa, Oyunlar, Çalış, Profil. Oyuncu kodu
       // olmayan cihaz yalnız erişim kapısını görür.
       home: const AccessGate(child: HomeShell()),

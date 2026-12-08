@@ -1339,14 +1339,17 @@ class _BlockBlastScreenState extends State<BlockBlastScreen>
                       },
                       child: SizedBox.expand(
                         child: Center(
-                          child: Opacity(
-                            opacity: _dragIdx == i
-                                ? 0.18
-                                : (_game.canPlace(_tray[i]!) ? 1.0 : 0.35),
-                            child: KeyedSubtree(
-                                key: _trayKeys[i],
-                                child: _pieceGrid(_tray[i]!, tc)),
-                          ),
+                          // Soluk parça, Opacity yerine kendi renk
+                          // saydamlığıyla çizilir: web'de Opacity tam ekran
+                          // ara tampon açıyor, sürükleme boyunca her karede.
+                          child: KeyedSubtree(
+                              key: _trayKeys[i],
+                              child: _pieceGrid(_tray[i]!, tc,
+                                  alpha: _dragIdx == i
+                                      ? 0.18
+                                      : (_game.canPlace(_tray[i]!)
+                                          ? 1.0
+                                          : 0.35))),
                         ),
                       ),
                     ),
@@ -1356,10 +1359,10 @@ class _BlockBlastScreenState extends State<BlockBlastScreen>
     );
   }
 
-  Widget _pieceGrid(BlockPiece p, double cell) => SizedBox(
+  Widget _pieceGrid(BlockPiece p, double cell, {double alpha = 1}) => SizedBox(
         width: p.cols * cell,
         height: p.rows * cell,
-        child: CustomPaint(painter: _PiecePainter(p, _palette[p.color])),
+        child: CustomPaint(painter: _PiecePainter(p, _palette[p.color], alpha)),
       );
 
   Widget _circleBtn(IconData icon, VoidCallback onTap) {
@@ -1922,7 +1925,8 @@ class _GridPainter extends CustomPainter {
 class _PiecePainter extends CustomPainter {
   final BlockPiece piece;
   final Color color;
-  _PiecePainter(this.piece, this.color);
+  final double alpha;
+  _PiecePainter(this.piece, this.color, [this.alpha = 1]);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1933,11 +1937,12 @@ class _PiecePainter extends CustomPainter {
           canvas,
           Rect.fromLTWH(c[1] * cell + gap / 2, c[0] * cell + gap / 2,
               cell - gap, cell - gap),
-          color);
+          color,
+          alpha: alpha);
     }
   }
 
   @override
   bool shouldRepaint(_PiecePainter old) =>
-      old.piece != piece || old.color != color;
+      old.piece != piece || old.color != color || old.alpha != alpha;
 }

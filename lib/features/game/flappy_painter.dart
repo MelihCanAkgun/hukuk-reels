@@ -1,5 +1,31 @@
 part of 'flappy_cat_screen.dart';
 
+/// Flappy'nin sprite'larını ve arka plan katmanlarını önceden hazırlar
+/// (bkz. `warmGameArt`).
+Future<void> warmFlappyArt() async {
+  for (final rows in const [
+    kSprFlappyCatUp,
+    kSprFlappyCatUpMid,
+    kSprFlappyCatMid,
+    kSprFlappyCatDownMid,
+    kSprFlappyCatDown,
+    kSprFlappyCatDead,
+    kSprGoldFish0,
+    kSprGoldFish1,
+    kSprMedalBronze,
+    kSprMedalSilver,
+    kSprMedalGold,
+    kSprMedalPlatinum,
+    kSprCloud,
+    kSprPipeCap,
+    kSprPipeBody,
+    kSprGroundTile,
+  ]) {
+    await SpriteBank.instance.warm(rows);
+  }
+  await _FlappyPainter.warm();
+}
+
 class _SpritePainter extends CustomPainter {
   _SpritePainter(this.rows);
   final List<String> rows;
@@ -34,22 +60,46 @@ class _FlappyPainter extends CustomPainter {
     return Offset(r.nextDouble(), r.nextDouble() * 0.62);
   });
 
-  static void _ensureLayers() {
-    if (_farCity != null) return;
-    _farCity = _city(seed: 11, minH: 34, maxH: 92, windows: false);
-    _nearCity =
-        _city(seed: 23, minH: 22, maxH: 64, windows: false, court: true);
-    _nearWindows =
-        _city(seed: 23, minH: 22, maxH: 64, windows: true, court: true);
-    _bushes = _bushLayer();
-    _hills = _hillLayer();
-    _trees = _treeLayer();
+  static List<PixelCanvas> _layerPixels() => [
+        _city(seed: 11, minH: 34, maxH: 92, windows: false),
+        _city(seed: 23, minH: 22, maxH: 64, windows: false, court: true),
+        _city(seed: 23, minH: 22, maxH: 64, windows: true, court: true),
+        _bushLayer(),
+        _hillLayer(),
+        _treeLayer(),
+      ];
+
+  static void _setLayers(List<ui.Image> l) {
+    _farCity = l[0];
+    _nearCity = l[1];
+    _nearWindows = l[2];
+    _bushes = l[3];
+    _hills = l[4];
+    _trees = l[5];
   }
 
-  static ui.Image _hillLayer() {
+  /// Isıtılmadıysa (bkz. [warm]) katmanlar burada hemen üretilir.
+  static void _ensureLayers() {
+    if (_farCity != null) return;
+    _setLayers([for (final c in _layerPixels()) c.toImageSync()]);
+  }
+
+  /// Katmanları GPU'yu bekletmeden önceden hazırlar.
+  static Future<void> warm() async {
+    if (_farCity != null) return;
+    final images = [for (final c in _layerPixels()) await c.toImage()];
+    if (_farCity != null) {
+      for (final i in images) {
+        i.dispose();
+      }
+      return;
+    }
+    _setLayers(images);
+  }
+
+  static PixelCanvas _hillLayer() {
     const h = 60.0;
-    final rec = ui.PictureRecorder();
-    final c = Canvas(rec);
+    final c = PixelCanvas(tileW.toInt(), h.toInt());
     final paint = Paint()
       ..isAntiAlias = false
       ..color = const Color(0xFFFFFFFF);
@@ -63,13 +113,12 @@ class _FlappyPainter extends CustomPainter {
       c.drawRect(
           Rect.fromLTWH(x.toDouble(), y.roundToDouble(), 1, h - y), paint);
     }
-    return rec.endRecording().toImageSync(tileW.toInt(), h.toInt());
+    return c;
   }
 
-  static ui.Image _treeLayer() {
+  static PixelCanvas _treeLayer() {
     const h = 44.0;
-    final rec = ui.PictureRecorder();
-    final c = Canvas(rec);
+    final c = PixelCanvas(tileW.toInt(), h.toInt());
     final r = math.Random(17);
     final paint = Paint()
       ..isAntiAlias = false
@@ -100,7 +149,7 @@ class _FlappyPainter extends CustomPainter {
       }
       x += 18 + r.nextInt(26);
     }
-    return rec.endRecording().toImageSync(tileW.toInt(), h.toInt());
+    return c;
   }
 
   /// Gökyüzü arka planını (önbellekli) çizer.
@@ -230,15 +279,14 @@ class _FlappyPainter extends CustomPainter {
   }
 
   /// Sanal birimde (1 px = 1 birim) şehir silüeti ya da yalnız pencereleri.
-  static ui.Image _city(
+  static PixelCanvas _city(
       {required int seed,
       required double minH,
       required double maxH,
       required bool windows,
       bool court = false}) {
     const h = 110.0;
-    final rec = ui.PictureRecorder();
-    final c = Canvas(rec);
+    final c = PixelCanvas(tileW.toInt(), h.toInt());
     final paint = Paint()
       ..isAntiAlias = false
       ..color = const Color(0xFFFFFFFF);
@@ -304,13 +352,12 @@ class _FlappyPainter extends CustomPainter {
       }
       x += w + 1 + r.nextInt(4);
     }
-    return rec.endRecording().toImageSync(tileW.toInt(), h.toInt());
+    return c;
   }
 
-  static ui.Image _bushLayer() {
+  static PixelCanvas _bushLayer() {
     const h = 20.0;
-    final rec = ui.PictureRecorder();
-    final c = Canvas(rec);
+    final c = PixelCanvas(tileW.toInt(), h.toInt());
     final r = math.Random(5);
     final paint = Paint()
       ..isAntiAlias = false
@@ -325,7 +372,7 @@ class _FlappyPainter extends CustomPainter {
       }
     }
     c.drawRect(const Rect.fromLTWH(0, h - 2, tileW, 2), paint);
-    return rec.endRecording().toImageSync(tileW.toInt(), h.toInt());
+    return c;
   }
 
   void _tiled(Canvas canvas, ui.Image img, double offset, double y, double vw,

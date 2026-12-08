@@ -1,7 +1,8 @@
 import 'dart:math';
-import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
+
+import '../utils/pixel_canvas.dart';
 
 /// 5×7 piksel yazı tipi: oyun içi ödül yazıları (COMBO!, SSS…) ve küçük
 /// piksel rozetleri için. Yalnız gereken büyük harfler, rakamlar ve birkaç
@@ -158,8 +159,9 @@ class PixelTextLayout {
           if (rows[y][cx] != '#') continue;
           final ux = (x + cx).toDouble(), uy = body + 1.0 + top;
           g.outline.addRect(Rect.fromLTWH(ux - 1, uy - 1, 3, 3));
-          (body < 2 ? g.light : (body < 5 ? g.fill : g.dark))
-              .addRect(Rect.fromLTWH(ux, uy, 1, 1));
+          final band = body < 2 ? 0 : (body < 5 ? 1 : 2);
+          [g.light, g.fill, g.dark][band].addRect(Rect.fromLTWH(ux, uy, 1, 1));
+          g.cells.add((x + cx, body + 1 + top, band));
         }
       }
       g.shadow = g.outline.shift(const Offset(1, 1));
@@ -202,6 +204,16 @@ class PixelTextLayout {
     canvas.restore();
   }
 
+  /// Dolgunun üç tonu (açık, ana, koyu); [tint] verilirse ondan türetilir.
+  (Color, Color, Color) _tones(Color? tint) {
+    final base = tint ?? fill;
+    return (
+      tint == null ? light : Color.lerp(base, const Color(0xFFFFFFFF), .55)!,
+      base,
+      tint == null ? dark : Color.lerp(base, const Color(0xFF000000), .28)!,
+    );
+  }
+
   void _pass(Canvas canvas, _Glyph g, int pass, Paint paint, Color? tint) {
     switch (pass) {
       case 0:
@@ -209,16 +221,51 @@ class PixelTextLayout {
       case 1:
         canvas.drawPath(g.outline, paint..color = outline);
       default:
-        final base = tint ?? fill;
-        final up = tint == null
-            ? light
-            : Color.lerp(base, const Color(0xFFFFFFFF), .55)!;
-        final down = tint == null
-            ? dark
-            : Color.lerp(base, const Color(0xFF000000), .28)!;
+        final (up, base, down) = _tones(tint);
         canvas.drawPath(g.light, paint..color = up);
         canvas.drawPath(g.fill, paint..color = base);
         canvas.drawPath(g.dark, paint..color = down);
+    }
+  }
+
+  /// [letter] harfini tek başına (gölge, kontur, dolgu) çizer; [origin]
+  /// harf kutusunun ([letterBox]) sol üst köşesidir.
+  void paintLetter(Canvas canvas, int letter, Offset origin, double px,
+      {Color? tint}) {
+    final paint = Paint()..isAntiAlias = false;
+    canvas.save();
+    canvas.translate(origin.dx, origin.dy);
+    canvas.scale(px);
+    canvas.translate(-letterBox(letter).left, 0);
+    for (var pass = 0; pass < 3; pass++) {
+      _pass(canvas, _letters[letter], pass, paint, tint);
+    }
+    canvas.restore();
+  }
+
+  /// Yazıyı 1 kare = 1 piksel olarak işlemci tuvaline çizer (sol üst köşe
+  /// [dx], [dy] karede). [only] verilirse yalnız o harf.
+  void paintPixels(PixelCanvas canvas, int dx, int dy,
+      {int? only, Color? tint}) {
+    final (up, base, down) = _tones(tint);
+    final bands = [up, base, down];
+    for (var pass = 0; pass < 3; pass++) {
+      for (var i = 0; i < _letters.length; i++) {
+        if (only != null && i != only) continue;
+        for (final (x, y, band) in _letters[i].cells) {
+          final (l, t) = (x + dx, y + dy);
+          switch (pass) {
+            case 0:
+              canvas.fillRect(Rect.fromLTWH(l.toDouble(), t.toDouble(), 3, 3),
+                  shadow); // kontur kutusu 1 kare aşağı-sağda
+            case 1:
+              canvas.fillRect(Rect.fromLTWH(l - 1.0, t - 1.0, 3, 3), outline);
+            default:
+              canvas.fillRect(
+                  Rect.fromLTWH(l.toDouble(), t.toDouble(), 1, 1), bands[band]);
+          }
+        }
+      }
     }
   }
 
@@ -229,24 +276,15 @@ class PixelTextLayout {
     return Rect.fromLTWH(g.x - 1.0, 0, g.w + 3.0, extent.toDouble());
   }
 
-  /// [letter] harfini tek başına, [px] boyunda ve [dpr] çözünürlüğünde bir
-  /// görüntüye çizer. Animasyonda her karede yüzlerce kareden oluşan yolu
-  /// yeniden çizmek yerine bu hazır görüntü çizilir (iPhone'da akıcılık).
-  ui.Image letterImage(int letter, double px, double dpr, {Color? tint}) {
+  /// [letter] harfinin 1 kare = 1 piksel görüntüsü ([letterBox] boyunda).
+  /// Animasyonda her karede yüzlerce kareden oluşan yolu yeniden çizmek
+  /// yerine bu görüntü en-yakın-komşu büyütülerek çizilir (iPhone'da
+  /// akıcılık); işlemcide üretildiği için GPU'yu da bekletmez.
+  PixelCanvas letterPixels(int letter, {Color? tint}) {
     final box = letterBox(letter);
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder)
-      ..scale(px * dpr)
-      ..translate(-box.left, 0);
-    final paint = Paint()..isAntiAlias = false;
-    for (var pass = 0; pass < 3; pass++) {
-      _pass(canvas, _letters[letter], pass, paint, tint);
-    }
-    final picture = recorder.endRecording();
-    final image = picture.toImageSync(
-        (box.width * px * dpr).ceil(), (box.height * px * dpr).ceil());
-    picture.dispose();
-    return image;
+    final canvas = PixelCanvas(box.width.round(), box.height.round());
+    paintPixels(canvas, -box.left.round(), 0, only: letter, tint: tint);
+    return canvas;
   }
 }
 
@@ -255,6 +293,9 @@ class _Glyph {
   final int x, w;
   final outline = Path(), light = Path(), fill = Path(), dark = Path();
   late final Path shadow;
+
+  /// Dolgu kareleri: (x, y, ton) — ton 0 açık, 1 ana, 2 koyu.
+  final cells = <(int, int, int)>[];
 }
 
 /// Arayüzde küçük piksel yazı (rozet, başlık).

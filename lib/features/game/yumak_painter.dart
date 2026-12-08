@@ -1,5 +1,27 @@
 part of 'yumak_screen.dart';
 
+/// Yumağın bütün karelerini (üç paletle) ve alevi önceden hazırlar
+/// (bkz. `warmGameArt`).
+Future<void> warmYumakArt() async {
+  for (final palette in const [
+    kYumakPalette,
+    kYumakWarmPalette,
+    kYumakHotPalette,
+  ]) {
+    for (final rows in [
+      ...kYumakBall,
+      ...kYumakBallBlink,
+      kYumakBallDizzy,
+      kYumakBallHappy,
+    ]) {
+      await SpriteBank.instance.warm(rows, palette: palette);
+    }
+  }
+  for (final rows in kYumakFlame) {
+    await SpriteBank.instance.warm(rows, palette: kYumakFlamePalette);
+  }
+}
+
 // ═══════════════════════════ Çizim ═══════════════════════════
 //
 // Dünya "sanat pikseli" biriminde çizilir: tuval Transform ile en-yakın-

@@ -129,8 +129,12 @@ class _PressableState extends State<Pressable>
         child: widget.child,
         builder: (context, child) {
           final k = _k.value;
-          if (k == 0) return child!;
           final scale = 1 - (1 - widget.pressedScale) * k;
+          // Ağacın biçimi basılıyken de dururken de aynı. Eskiden dururken
+          // çocuk doğrudan dönüyordu: her basışta ve bırakışta (listeyi
+          // kaydırmaya başlarken de) kartın bütün alt ağacı — afiş, yazılar —
+          // sökülüp baştan kuruluyordu. Dururken öteleme ve ölçek birim
+          // dönüşümdür (katman açılmaz), opaklık 1'dir (ara tampon yok).
           return Transform.translate(
             offset: Offset(0, 1.5 * k),
             child: Transform.scale(

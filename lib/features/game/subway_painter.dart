@@ -1,5 +1,37 @@
 part of 'subway_cat_screen.dart';
 
+/// Subway'in sprite'larını ve uzak katmanlarını önceden hazırlar
+/// (bkz. `warmGameArt`).
+Future<void> warmSubwayArt() async {
+  for (final rows in const [
+    kSprRunner0,
+    kSprRunner1,
+    kSprRunner2,
+    kSprRunner3,
+    kSprRunnerJump,
+    kSprRunnerSlide,
+    kSprGuard0,
+    kSprGuard1,
+    kSprTrainPink,
+    kSprTrainBlue,
+    kSprTrainMint,
+    kSprBarrier,
+    kSprHighBar,
+    kSprCoin0,
+    kSprCoin1,
+    kSprCoin2,
+    kSprCoin3,
+    kSprCoin4,
+    kSprCoin5,
+    kSprMagnet,
+    kSprSneaker,
+    kSprDouble,
+  ]) {
+    await SpriteBank.instance.warm(rows);
+  }
+  await _RunnerPainter.warm();
+}
+
 // ═══════════════════════════ Çizim ═══════════════════════════
 
 class _RunnerPainter extends CustomPainter {
@@ -130,9 +162,9 @@ class _RunnerPainter extends CustomPainter {
           _flat);
     }
 
-    _skyline ??= _makeSkyline(42, 200, 50, windows: false);
-    _midline ??= _makeSkyline(7, 160, 34, windows: false);
-    _midWindows ??= _makeSkyline(7, 160, 34, windows: true);
+    _skyline ??= _makeSkyline(42, 200, 50, windows: false).toImageSync();
+    _midline ??= _makeSkyline(7, 160, 34, windows: false).toImageSync();
+    _midWindows ??= _makeSkyline(7, 160, 34, windows: true).toImageSync();
     _layer(canvas, _skyline!, H * 0.0028, g.dist * 0.6 + camX * 30,
         const Color(0xFF8E3F6E));
     // Yakın silüet: koyu binalar + sıcak pencereler
@@ -162,10 +194,27 @@ class _RunnerPainter extends CustomPainter {
 
   /// Beyaz bina silüeti ya da ([windows]) yalnız aynı binaların pencereleri;
   /// aynı tohumla iki katman birebir örtüşür.
-  static ui.Image _makeSkyline(int seed, int w, int h,
+  /// Uzak katmanları GPU'yu bekletmeden önceden hazırlar.
+  static Future<void> warm() async {
+    Future<ui.Image> make(int seed, int w, int h, bool windows) =>
+        _makeSkyline(seed, w, h, windows: windows).toImage();
+    final sky = await make(42, 200, 50, false);
+    final mid = await make(7, 160, 34, false);
+    final windows = await make(7, 160, 34, true);
+    if (_skyline != null) {
+      sky.dispose();
+      mid.dispose();
+      windows.dispose();
+      return;
+    }
+    _skyline = sky;
+    _midline = mid;
+    _midWindows = windows;
+  }
+
+  static PixelCanvas _makeSkyline(int seed, int w, int h,
       {required bool windows}) {
-    final rec = ui.PictureRecorder();
-    final c = Canvas(rec);
+    final c = PixelCanvas(w, h);
     final paint = Paint()
       ..isAntiAlias = false
       ..color = Colors.white;
@@ -192,7 +241,7 @@ class _RunnerPainter extends CustomPainter {
       }
       x += bw + r.nextInt(3);
     }
-    return rec.endRecording().toImageSync(w, h);
+    return c;
   }
 
   // ── Zemin, raylar, traversler ──

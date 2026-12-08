@@ -244,53 +244,54 @@ class BattleHud extends StatelessWidget {
             ]),
           ),
           const SizedBox(width: 6),
+          // Elenen oyuncunun skoru ve canları yarı saydam; Opacity sarmalayıcısı
+          // web'de her karede ekran boyutunda katman açtığı için renkle yapılır.
           Expanded(
-            child: Opacity(
-              opacity: out ? .5 : 1,
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    FittedBox(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text('$score',
+                        style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w900,
+                            height: 1.1,
+                            color:
+                                out ? const Color(0x80FFFFFF) : Colors.white)),
+                  ),
+                  const SizedBox(height: 2),
+                  SizedBox(
+                    height: 12,
+                    child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
-                      child: Text('$score',
-                          style: const TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w900,
-                              height: 1.1,
-                              color: Colors.white)),
+                      child: BattleHearts(
+                          lives: p['lives'] ?? 5,
+                          dim: out,
+                          critical:
+                              p['lives'] == 1 && session.status == 'playing'),
                     ),
-                    const SizedBox(height: 2),
-                    SizedBox(
-                      height: 12,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: BattleHearts(
-                            lives: p['lives'] ?? 5,
-                            critical:
-                                p['lives'] == 1 && session.status == 'playing'),
+                  ),
+                  if (!out && session.status != 'finished') ...[
+                    const SizedBox(height: 5),
+                    // Bir sonraki hasar eşiğine ilerleme.
+                    Container(
+                      key: index == 0
+                          ? const ValueKey('battle-other-attack')
+                          : null,
+                      height: 3,
+                      color: Colors.white12,
+                      alignment: Alignment.centerLeft,
+                      child: FractionallySizedBox(
+                        widthFactor: score % 500 / 500,
+                        child: Container(color: const Color(0xFFFF8B85)),
                       ),
                     ),
-                    if (!out && session.status != 'finished') ...[
-                      const SizedBox(height: 5),
-                      // Bir sonraki hasar eşiğine ilerleme.
-                      Container(
-                        key: index == 0
-                            ? const ValueKey('battle-other-attack')
-                            : null,
-                        height: 3,
-                        color: Colors.white12,
-                        alignment: Alignment.centerLeft,
-                        child: FractionallySizedBox(
-                          widthFactor: score % 500 / 500,
-                          child: Container(color: const Color(0xFFFF8B85)),
-                        ),
-                      ),
-                    ],
-                  ]),
-            ),
+                  ],
+                ]),
           ),
         ]),
       ]),

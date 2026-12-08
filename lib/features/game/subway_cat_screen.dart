@@ -10,6 +10,7 @@ import '../../core/services/progress_service.dart';
 import '../../core/services/sfx_service.dart';
 import '../../core/widgets/fit_panel.dart';
 import '../../core/widgets/pixel_logo.dart';
+import '../../core/utils/pixel_canvas.dart';
 import '../reels/widgets/music_button.dart';
 import 'arcade/arcade_kit.dart';
 import 'arcade/quad_batch.dart';

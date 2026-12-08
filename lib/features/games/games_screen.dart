@@ -13,6 +13,7 @@ import '../../core/widgets/readable_width.dart';
 import '../game/block_battle_lobby.dart';
 import '../game/block_blast_screen.dart';
 import '../game/flappy_cat_screen.dart';
+import '../game/game_art_warmup.dart';
 import '../game/game_leaderboard.dart';
 import '../game/subway_cat_screen.dart';
 import '../game/tower_screen.dart';
@@ -45,6 +46,8 @@ class _GamesScreenState extends State<GamesScreen> {
     super.initState();
     _weekly.changes.addListener(_weeklyChanged);
     _weekly.refresh();
+    // Açılıştaki ısıtma henüz başlamadıysa oyun görselleri şimdi hazırlanır.
+    warmGameArt();
   }
 
   @override

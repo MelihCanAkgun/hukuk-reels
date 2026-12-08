@@ -217,10 +217,9 @@ class TrophyBadge extends StatelessWidget {
               offset: Offset(size >= 56 ? 3 : 2, size >= 56 ? 3 : 2)),
         ],
       ),
-      child: Opacity(
-        opacity: won ? 1 : .28,
-        child: PixelLogo(trophy.sprite, size: size * .72),
-      ),
+      // Opacity sarmalayıcısı yerine: web'de her rozet için ekran boyutunda
+      // katman açılmasın.
+      child: PixelLogo(trophy.sprite, size: size * .72, opacity: won ? 1 : .28),
     );
     if (lost && !won) {
       return Stack(
