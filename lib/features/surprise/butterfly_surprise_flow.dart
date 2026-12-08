@@ -51,7 +51,7 @@ Future<void> showButterflySurprise(BuildContext context) async {
   await Navigator.of(context).push(_fade(const ButterflyPoemScreen()));
 }
 
-/// 🦋 düğmesi: şiiri istediği zaman yeniden aç (yalnız ari). Dokunuşun
+/// Bahçedeki şiir çiçeği: şiiri istediği zaman yeniden aç (ari ve mqcan). Dokunuşun
 /// içinden çağrılmalı (şarkı senkron başlatılır).
 Future<void> openButterflyPoem(BuildContext context) async {
   if (!HomeStore.instance.seesButterfly) return;

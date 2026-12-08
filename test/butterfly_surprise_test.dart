@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hukuk_reels/main.dart';
 import 'package:hukuk_reels/core/services/progress_service.dart';
+import 'package:hukuk_reels/features/garden/garden_gifts.dart';
 import 'package:hukuk_reels/features/home/home_store.dart';
 import 'package:hukuk_reels/features/intro/confidence_gate_screen.dart';
 import 'package:hukuk_reels/features/shell/home_shell.dart';
@@ -21,6 +22,20 @@ Future<void> _play(WidgetTester tester, double seconds) async {
 }
 
 /// Sahte sunucu: oyuncu kimliği [m] (null → gruba bağlı değil).
+/// Ana sayfadan Aşk Bahçesi'ni açıp [label] hediyesine dokunur.
+Future<void> _openGardenGift(WidgetTester tester, String label) async {
+  await tester.tap(find.bySemanticsLabel('Aşk Bahçesi'));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 600));
+  await tester
+      .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+  await tester.pump();
+  final gift = find.bySemanticsLabel('$label hediyesi');
+  await tester.ensureVisible(gift);
+  await tester.pump();
+  await tester.tap(gift);
+}
+
 void _setMe(int? m) {
   HomeStore.instance
     ..me = m
@@ -90,8 +105,7 @@ void main() {
       await progress.setButterflySurpriseSeen(true);
       HomeStore.instance.changes.value++;
       await tester.pump();
-      expect(find.bySemanticsLabel('Kelebeğin şiiri'), findsNothing);
-      expect(find.text('🦋'), findsNothing);
+      expect(find.bySemanticsLabel('Aşk Bahçesi'), findsNothing);
 
       // Doğrudan açma denemesi de bir şey göstermez.
       final ctx = tester.element(find.byType(HomeShell));
@@ -113,8 +127,9 @@ void main() {
     expect(hit, findsOneWidget);
     expect(find.byType(ConfidenceGateScreen), findsNothing);
     expect(progress.butterflySurpriseSeen, isFalse);
+    // Spoiler yok: şiir görülmeden bahçede de çıkmaz.
     expect(
-        find.bySemanticsLabel('Kelebeğin şiiri'), findsNothing); // spoiler yok
+        visibleGardenGifts().any((g) => g.id == 'bir-veda-bin-omur'), isFalse);
 
     for (var i = 0; i < 3; i++) {
       await tester.tap(hit);
@@ -145,7 +160,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('seen butterfly does not return; the button reopens the poem',
+  testWidgets('seen butterfly does not return; the garden reopens the poem',
       (tester) async {
     _setMe(2);
     await progress.setFlowerSurpriseSeen(true);
@@ -155,28 +170,27 @@ void main() {
     expect(hit, findsNothing);
     expect(find.byType(ButterflyPoemScreen), findsNothing);
     expect(find.byType(HomeShell), findsOneWidget);
-    expect(find.text('🦋'), findsOneWidget);
-
-    await tester.tap(find.bySemanticsLabel('Kelebeğin şiiri'));
+    await _openGardenGift(tester, 'BİR VEDA BİN ÖMÜR');
     await _play(tester, 1);
     expect(find.byType(ButterflyPoemScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('long press on the butterfly button resets the surprise',
+  testWidgets('long press on the garden button resets the surprises',
       (tester) async {
     _setMe(2);
     await progress.setFlowerSurpriseSeen(true);
     await progress.setButterflySurpriseSeen(true);
     await _launch(tester);
 
-    await tester.longPress(find.bySemanticsLabel('Kelebeğin şiiri'));
+    await tester.longPress(find.bySemanticsLabel('Aşk Bahçesi'));
     await _play(tester, 0.5);
     expect(progress.butterflySurpriseSeen, isFalse);
+    expect(progress.flowerSurpriseSeen, isFalse);
     expect(
         find.text(
-            'Kelebek sıfırlandı: uygulama yeniden açılınca gösterilecek.'),
+            'Sürprizler sıfırlandı: uygulama yeniden açılınca gösterilecek.'),
         findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });

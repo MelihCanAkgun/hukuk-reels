@@ -211,6 +211,15 @@ class _WarmupPainter extends CustomPainter {
     );
     canvas.drawVertices(vertices, BlendMode.dst, Paint());
     vertices.dispose();
+    // Aşk Bahçesi'nin parçacıkları (kar, ateş böceği, ışıklar): kare noktalar.
+    canvas.drawRawPoints(
+        ui.PointMode.points,
+        Float32List.fromList([-10.5, -10.5, 3.5, 4.5, 12.5, -6.5]),
+        Paint()
+          ..isAntiAlias = false
+          ..strokeWidth = 3
+          ..strokeCap = StrokeCap.square
+          ..color = const Color(0xFFFFF3A0));
   }
 
   void _gradients(Canvas canvas) {

@@ -312,6 +312,27 @@ EFFECTS = {
         noise(0.16, vol=0.18, decay=14, lowpass=0.08, seed=73),
         noise(0.2, vol=0.16, decay=10, lowpass=0.06, seed=74),
         offsets=[0, 0.35, 0.05, 0.55]),
+    # ── Aşk Bahçesi ──
+    # Bahçe kedisi: "mi" (kısa yükselen) + "yaav" (titreyen iniş); üçgen
+    # dalga + ince kare dalga genizliği, yumuşak nefes.
+    'miyav': lambda: mix(
+        tone(0.13, 560, 830, wave_fn=triangle, vol=0.30, attack=0.02,
+             release=0.03, curve=0.7),
+        tone(0.13, 560, 830, duty=0.2, vol=0.05, attack=0.02, release=0.03,
+             curve=0.7),
+        tone(0.34, 830, 470, wave_fn=triangle, vol=0.30, attack=0.01,
+             release=0.18, curve=1.3, vibrato=0.014),
+        tone(0.34, 830, 470, duty=0.2, vol=0.05, attack=0.01, release=0.18,
+             curve=1.3, vibrato=0.014),
+        noise(0.12, vol=0.03, decay=20, lowpass=0.15, seed=91),
+        offsets=[0, 0, 0.12, 0.12, 0.02]),
+    # Kedi kulübesine vurma: iki tahta "tok".
+    'tok': lambda: mix(
+        sine_drop(0.09, 210, 120, vol=0.32, decay=38, attack=0.002),
+        noise(0.03, vol=0.10, decay=90, lowpass=0.3, seed=92),
+        sine_drop(0.09, 200, 115, vol=0.28, decay=38, attack=0.002),
+        noise(0.03, vol=0.08, decay=90, lowpass=0.3, seed=93),
+        offsets=[0, 0, 0.13, 0.13]),
     # ── Silly Yumak ──
     # Top keçe halıya sekti: yumuşak, alçak "puf" + minik yukarı "boing".
     # Dakikalarca ~2 kez/sn çalar; kısa, yuvarlak, düşük seviyeli.

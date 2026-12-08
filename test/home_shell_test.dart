@@ -143,15 +143,15 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('home update button sits left of the flower and reports',
+  testWidgets('home update button sits left of the garden and reports',
       (tester) async {
     _setMe(2);
     addTearDown(() => _setMe(null));
     await _shell(tester, const Size(393, 852));
     final update = find.byKey(const ValueKey('home-update'));
-    final flower = find.bySemanticsLabel('Çiçeğin');
+    final garden = find.bySemanticsLabel('Aşk Bahçesi');
     expect(update, findsOneWidget);
-    expect(tester.getCenter(update).dx, lessThan(tester.getCenter(flower).dx));
+    expect(tester.getCenter(update).dx, lessThan(tester.getCenter(garden).dx));
     await tester.tap(update);
     await _frames(tester, 100);
     expect(find.textContaining('Güncelleme denetimi'), findsOneWidget);
@@ -159,12 +159,15 @@ void main() {
   });
 
   for (final me in const [1, null]) {
-    testWidgets('flower button is hidden from player $me', (tester) async {
+    testWidgets('garden button visibility for player $me', (tester) async {
       _setMe(me);
+      addTearDown(() => _setMe(null));
       await _shell(tester, const Size(393, 852));
       expect(ProgressService.instance.flowerSurpriseSeen, isTrue);
       expect(find.byKey(const ValueKey('home-update')), findsOneWidget);
-      expect(find.bySemanticsLabel('Çiçeğin'), findsNothing);
+      // mqcan bahçeyi görür (hediyeleri o hazırladı); oyuncu seçilmemişse yok.
+      expect(find.bySemanticsLabel('Aşk Bahçesi'),
+          me == 1 ? findsOneWidget : findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
   }

@@ -47,6 +47,8 @@ class SfxService {
     'kelebek': 'assets/sfx/kelebek.wav',
     'kelebek_yakala': 'assets/sfx/kelebek_yakala.wav',
     'kagit': 'assets/sfx/kagit.wav',
+    'miyav': 'assets/sfx/miyav.wav',
+    'tok': 'assets/sfx/tok.wav',
     'bonk': 'assets/sfx/bonk.wav',
     'ko': 'assets/sfx/ko.wav',
     'nope': 'assets/sfx/nope.wav',
@@ -194,6 +196,12 @@ class SfxService {
 
   /// Kelebek yakalandı: yükselen parıltı arpeji.
   void butterflyCaught() => _play('kelebek_yakala');
+
+  /// Bahçe kedisi miyavlar; her seferinde perdesi biraz değişir.
+  void meow() => _play('miyav', rate: 0.9 + _rng.nextDouble() * 0.25);
+
+  /// Kedi kulübesine vurma.
+  void knock() => _play('tok');
 
   /// Buruşuk kâğıt açılırken hışırtı.
   void paperUnfold() => _play('kagit');

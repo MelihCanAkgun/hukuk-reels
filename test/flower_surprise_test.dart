@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hukuk_reels/main.dart';
 import 'package:hukuk_reels/core/config/app_config.dart';
 import 'package:hukuk_reels/core/services/progress_service.dart';
+import 'package:hukuk_reels/features/garden/garden_gifts.dart';
 import 'package:hukuk_reels/features/home/home_store.dart';
 import 'package:hukuk_reels/features/intro/confidence_gate_screen.dart';
 import 'package:hukuk_reels/features/surprise/bouquet_sprite.dart';
@@ -21,6 +22,20 @@ Future<void> _play(WidgetTester tester, double seconds) async {
 }
 
 /// Sahte sunucu: oyuncu kimliği [m] (null → gruba bağlı değil).
+/// Ana sayfadan Aşk Bahçesi'ni açıp [label] hediyesine dokunur.
+Future<void> _openGardenGift(WidgetTester tester, String label) async {
+  await tester.tap(find.bySemanticsLabel('Aşk Bahçesi'));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 600));
+  await tester
+      .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+  await tester.pump();
+  final gift = find.bySemanticsLabel('$label hediyesi');
+  await tester.ensureVisible(gift);
+  await tester.pump();
+  await tester.tap(gift);
+}
+
 void _setMe(int? m) {
   HomeStore.instance
     ..me = m
@@ -93,7 +108,8 @@ void main() {
     expect(find.byType(ConfidenceGateScreen), findsOneWidget);
     expect(find.textContaining('Sana bir sürprizim var'), findsOneWidget);
     expect(ProgressService.instance.flowerSurpriseSeen, isFalse);
-    expect(find.bySemanticsLabel('Çiçeğin'), findsNothing); // spoiler yok
+    // Spoiler yok: buket görülmeden bahçede de çıkmaz.
+    expect(visibleGardenGifts().any((g) => g.id == 'buket'), isFalse);
     expect(find.textContaining('çiçek'), findsNothing);
 
     await tester.tap(find.text('Evet 🥰'));
@@ -110,8 +126,8 @@ void main() {
     // Ana menü kök rotadır: sürpriz kapanınca işe yaramaz geri oku kalmasın.
     expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
 
-    // Çiçek düğmesiyle çiçek yeniden açılır.
-    await tester.tap(find.bySemanticsLabel('Çiçeğin'));
+    // Bahçedeki lale buketine dokununca çiçek yeniden açılır.
+    await _openGardenGift(tester, 'BUKET');
     await _play(tester, 1);
     expect(find.byType(FlowerSurpriseScreen), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -119,8 +135,7 @@ void main() {
   });
 
   for (final me in const [1, null]) {
-    testWidgets('player $me never sees the surprise or the flower button',
-        (tester) async {
+    testWidgets('player $me never sees the surprise gate', (tester) async {
       _setMe(me);
       await ProgressService.instance.setFlowerSurpriseSeen(false);
       await tester.pumpWidget(const HukukReelsApp());
@@ -131,15 +146,16 @@ void main() {
       expect(find.byType(HomeShell), findsOneWidget);
       expect(ProgressService.instance.flowerSurpriseSeen, isFalse);
 
-      // Bu cihazda sürpriz daha önce görülmüş olsa da 🌷 gizli kalır.
+      // Bahçe yalnız mqcan'a (hediyeleri hazırlayan) görünür.
       await ProgressService.instance.setFlowerSurpriseSeen(true);
       HomeStore.instance.changes.value++;
       await tester.pump();
-      expect(find.bySemanticsLabel('Çiçeğin'), findsNothing);
+      expect(find.bySemanticsLabel('Aşk Bahçesi'),
+          me == 1 ? findsOneWidget : findsNothing);
 
-      // Doğrudan açma denemesi de bir şey göstermez.
+      // Sürpriz kapısı kimseye açılmaz; buketi yalnız mqcan açabilir.
       final ctx = tester.element(find.byType(HomeShell));
-      unawaited(openFlower(ctx));
+      if (me == null) unawaited(openFlower(ctx));
       unawaited(showFlowerSurpriseGate(ctx));
       await _play(tester, 1);
       expect(find.byType(FlowerSurpriseScreen), findsNothing);

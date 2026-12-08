@@ -18,8 +18,9 @@ import '../game/block_blast_screen.dart';
 import '../game/game_leaderboard.dart';
 import '../reels/widgets/music_button.dart';
 import '../summaries/summaries_screen.dart';
-import '../surprise/butterfly_surprise_flow.dart';
-import '../surprise/flower_surprise_flow.dart';
+import '../garden/garden_gifts.dart';
+import '../garden/garden_screen.dart';
+import '../garden/garden_world.dart';
 import 'cork_board.dart';
 import 'home_store.dart';
 
@@ -176,15 +177,10 @@ class _HomeTabState extends State<HomeTab> {
         actions: [
           _updateButton(),
           const SizedBox(width: 6),
-          // Çiçek yalnız ari'ye; sürpriz görülmeden 🌷 görünmesin (spoiler
-          // olmasın).
-          if (_store.isAri && _progress.flowerSurpriseSeen) ...[
-            _flowerButton(),
-            const SizedBox(width: 6),
-          ],
-          // Kelebek de yalnız ari'ye ve sürpriz görüldükten sonra.
-          if (_store.seesButterfly && _progress.butterflySurpriseSeen) ...[
-            _butterflyButton(),
+          // Aşk Bahçesi: ari'ye ve mqcan'a; içinde görülmüş bir hediye yoksa
+          // (sürpriz henüz açılmadıysa) görünmez, spoiler olmasın.
+          if (_store.seesButterfly && visibleGardenGifts().isNotEmpty) ...[
+            _gardenButton(),
             const SizedBox(width: 6),
           ],
           const MusicButton(),
@@ -478,53 +474,22 @@ class _HomeTabState extends State<HomeTab> {
       ..showSnackBar(SnackBar(content: Text(updateResultText(result))));
   }
 
-  /// Sürprizden sonra kalan çiçek. Dokununca çiçek yeniden açılır; uzun
-  /// basınca sürpriz bir sonraki açılış için sıfırlanır (test amaçlı).
-  Widget _flowerButton() {
+  /// Aşk Bahçesi'ne giden düğme. Uzun basınca sürprizler bir sonraki
+  /// açılış için sıfırlanır (test amaçlı).
+  Widget _gardenButton() {
     return Semantics(
       button: true,
-      label: 'Çiçeğin',
+      label: 'Aşk Bahçesi',
       child: Pressable(
-        onTap: () => openFlower(context),
-        onLongPress: () async {
-          if (!_store.isAri) return;
-          await _progress.setFlowerSurpriseSeen(false);
-          if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text(
-                'Sürpriz sıfırlandı: uygulama yeniden açılınca gösterilecek.'),
-          ));
-        },
-        child: Container(
-          width: 40,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: AppTheme.accent.withValues(alpha: 0.12),
-            border: Border.all(color: AppTheme.accent.withValues(alpha: 0.45)),
-          ),
-          child: const PixelLogo(kLogoTulip, size: 24),
-        ),
-      ),
-    );
-  }
-
-  /// Sürprizden sonra kalan kelebek. Dokununca şiir yeniden açılır; uzun
-  /// basınca sürpriz bir sonraki açılış için sıfırlanır (test amaçlı).
-  Widget _butterflyButton() {
-    return Semantics(
-      button: true,
-      label: 'Kelebeğin şiiri',
-      child: Pressable(
-        onTap: () => openButterflyPoem(context),
+        onTap: () => openGarden(context),
         onLongPress: () async {
           if (!_store.seesButterfly) return;
           await _progress.setButterflySurpriseSeen(false);
+          if (_store.isAri) await _progress.setFlowerSurpriseSeen(false);
           if (!mounted) return;
           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text(
-                'Kelebek sıfırlandı: uygulama yeniden açılınca gösterilecek.'),
+                'Sürprizler sıfırlandı: uygulama yeniden açılınca gösterilecek.'),
           ));
         },
         child: Container(
@@ -536,7 +501,8 @@ class _HomeTabState extends State<HomeTab> {
             color: AppTheme.accent.withValues(alpha: 0.12),
             border: Border.all(color: AppTheme.accent.withValues(alpha: 0.45)),
           ),
-          child: const Text('🦋', style: TextStyle(fontSize: 22)),
+          child: const PixelLogo(kGardenIcon,
+              size: 24, palette: kGardenIconPalette),
         ),
       ),
     );

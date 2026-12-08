@@ -43,9 +43,9 @@ Future<void> showFlowerSurpriseGate(BuildContext context) async {
   )));
 }
 
-/// 🌷 düğmesi: çiçeği istediği zaman yeniden aç (yalnız ari).
+/// Bahçedeki lale buketi: çiçeği istediği zaman yeniden aç (ari ve mqcan).
 Future<void> openFlower(BuildContext context) async {
-  if (!HomeStore.instance.isAri) return;
+  if (!HomeStore.instance.seesButterfly) return;
   AudioService.instance.playSpecial(kFlowerSong);
   await Navigator.of(context).push(_fade(const FlowerSurpriseScreen()));
 }
