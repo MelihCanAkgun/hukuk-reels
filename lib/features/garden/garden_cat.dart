@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'garden_cat_art.dart';
 import 'garden_world.dart';
 
 enum CatState { walk, sit, sleep, inside, stretch, meow }
@@ -27,6 +28,13 @@ class GardenCat {
   void Function()? _arrive;
   double _clock = 0;
 
+  /// Yürünen toplam yol: yürüyüş karesi buna göre seçilir, pati kaymaz.
+  double _walked = 0;
+
+  /// Oturunca ne yapar: 0 sakin (göz kırpar, kuyruk sallar), 1 yalanır,
+  /// 2 izleyiciye bakar.
+  int _sitKind = 0;
+
   bool get visible => state != CatState.inside;
   bool get sleeping => state == CatState.sleep;
 
@@ -49,7 +57,8 @@ class GardenCat {
         final tg = _target!;
         final dx = tg.x - x, dy = tg.y - y;
         final dist = sqrt(dx * dx + dy * dy);
-        const speed = 13.0;
+        const speed = 11.0;
+        _walked += min(dist, speed * dt);
         if (dist <= speed * dt) {
           x = tg.x.toDouble();
           y = tg.y.toDouble();
@@ -74,7 +83,15 @@ class GardenCat {
     _dur = dur;
   }
 
-  void _sit(double dur) => _set(CatState.sit, dur);
+  void _sit(double dur) {
+    _set(CatState.sit, dur);
+    final r = _rng.nextDouble();
+    _sitKind = r < .5
+        ? 0
+        : r < .75
+            ? 1
+            : 2;
+  }
 
   void _walk(Point<int> to, [void Function()? then]) {
     _target = to;
@@ -113,9 +130,9 @@ class GardenCat {
   /// Kediye dokunuldu mu? ([px], [py] birim.)
   bool hits(double px, double py) =>
       visible &&
-      px >= x - kCatW / 2 - 3 &&
-      px <= x + kCatW / 2 + 3 &&
-      py >= y - kCatH - 3 &&
+      px >= x - 12 &&
+      px <= x + 12 &&
+      py >= y - (sleeping ? 12 : 20) &&
       py <= y + 3;
 
   /// Dokunuş: uyuyorsa gerinir, değilse miyavlar (ses her durumda çalar).
@@ -140,17 +157,27 @@ class GardenCat {
   CatPose get pose {
     switch (state) {
       case CatState.walk:
-        return CatPose.values[CatPose.walk0.index + (_clock * 8).floor() % 4];
+        return CatPose.values[CatPose.walk0.index +
+            (_walked / kCatStride).floor() % kCatWalkFrames];
       case CatState.sleep:
-        return (_clock / 1.3).floor().isEven ? CatPose.sleep0 : CatPose.sleep1;
+        return (_clock / 1.4).floor().isEven ? CatPose.sleep0 : CatPose.sleep1;
       case CatState.stretch:
-        return _t > .5 && _t < 1.4 ? CatPose.stretch1 : CatPose.stretch0;
+        return _t > .35 && _t < 1.45 ? CatPose.stretch1 : CatPose.stretch0;
       case CatState.meow:
-        return _t < .7 ? CatPose.meow : CatPose.sit;
+        return _t < .75 ? CatPose.meow : CatPose.sit;
       case CatState.sit || CatState.inside:
         final k = _clock % 4.2;
-        if (k < .15) return CatPose.sitBlink;
-        if (k > 2.2 && k < 2.6) return CatPose.sitTail;
+        final blink = k < .15;
+        if (_sitKind == 1 && _t > .6 && _t < _dur - .6) {
+          return (_clock * 3.2).floor().isEven
+              ? CatPose.groom0
+              : CatPose.groom1;
+        }
+        if (_sitKind == 2) {
+          return blink ? CatPose.sitLookBlink : CatPose.sitLook;
+        }
+        if (blink) return CatPose.sitBlink;
+        if (k > 2.2 && k < 2.7) return CatPose.sitTail;
         return CatPose.sit;
     }
   }

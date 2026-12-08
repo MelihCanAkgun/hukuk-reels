@@ -4,35 +4,28 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart';
 
 import '../../core/utils/pixel_canvas.dart';
+import 'garden_cat_art.dart';
+import 'garden_props.dart';
+import 'garden_px.dart';
 
-/// Aşk Bahçesi'nin saati, mevsimi, yerleşimi ve piksel çizimleri.
+export 'garden_cat_art.dart' show CatPose, kCatW, kCatH, kCatFootX;
+export 'garden_props.dart' show kPlantSize;
+
+/// Aşk Bahçesi'nin saati, mevsimi, yerleşimi ve durağan sahnesi.
 ///
 /// Her şey "birim" cinsindendir: 1 birim = ekranda tam sayı fiziksel piksel
-/// kadar bir kare. Durağan sahne (gökyüzü, toprak, çit, kulübe) tek bir
-/// görüntüye; bitki ve kedi kareleri küçük görüntülere işlemcide çizilir
-/// ([PixelCanvas]): iPhone'da GPU beklemesi ve her karede yüzlerce kare
-/// çizme maliyeti olmaz.
+/// kadar bir kare. Durağan sahne (gökyüzü, toprak, çit, ev, ağaç, yataklar,
+/// gölet, lamba ışıkları) tek bir görüntüye; bitki, tabela, lamba, kardan
+/// adam, kedi kulübesi ve kedi kareleri küçük görüntülere işlemcide çizilir
+/// ([PixelCanvas]): iPhone'da GPU beklemesi olmaz. Küçük görüntüler ayak
+/// hizasına göre sıralanır; kedi bir tabelanın önünden de arkasından da
+/// doğru geçer.
 
 enum GardenSeason { winter, spring, summer, autumn }
 
 enum GardenPhase { night, dawn, day, dusk }
 
 enum GardenPlant { tulipBush, poemFlower }
-
-enum CatPose {
-  walk0,
-  walk1,
-  walk2,
-  walk3,
-  sit,
-  sitBlink,
-  sitTail,
-  meow,
-  sleep0,
-  sleep1,
-  stretch0,
-  stretch1,
-}
 
 /// Cihaz saatine göre mevsim ve gün evresi (Türkiye: cihaz saati yereldir).
 class GardenTime {
@@ -68,22 +61,30 @@ class GardenTime {
   final GardenSeason season;
   final GardenPhase phase;
 
-  /// Aralık ve 6 Ocak'a kadar: süslü çam, çelenk, ışıklar.
+  /// Aralık ve 6 Ocak'a kadar: süslü çam, çelenkler, ampul dizileri.
   final bool christmas;
 
   /// Güneşin (gece ayın) yay üzerindeki yeri, 0..1.
   final double sky;
 
   bool get night => phase == GardenPhase.night;
+
+  /// Akşam ve gece: lambalar ve pencereler yanar.
   bool get dark => night || phase == GardenPhase.dusk;
   bool get winter => season == GardenSeason.winter;
 
-  /// Gün evresine göre renk (gece lacivert, akşam mor-turuncu).
-  Color shade(Color c) => switch (phase) {
+  /// Gün evresine göre renk (gece ay ışığı mavisi, akşam mor).
+  Color shade(Color c) => _mix(c, 1);
+
+  /// Yarım gölge: ön plandaki hediyeler, tabelalar ve kedi lamba ışığında
+  /// gibi okunur kalır.
+  Color soft(Color c) => _mix(c, .5);
+
+  Color _mix(Color c, double k) => switch (phase) {
         GardenPhase.day => c,
-        GardenPhase.dawn => Color.lerp(c, const Color(0xFF6E5A8E), .18)!,
-        GardenPhase.dusk => Color.lerp(c, const Color(0xFF5A3A6E), .32)!,
-        GardenPhase.night => Color.lerp(c, const Color(0xFF16143C), .56)!,
+        GardenPhase.dawn => Color.lerp(c, const Color(0xFF7A6A9E), .14 * k)!,
+        GardenPhase.dusk => Color.lerp(c, const Color(0xFF5A4078), .26 * k)!,
+        GardenPhase.night => Color.lerp(c, const Color(0xFF1E2452), .42 * k)!,
       };
 
   @override
@@ -129,25 +130,42 @@ class GardenLayout {
     return Point(b.x + bedW ~/ 2, b.y + 8);
   }
 
+  /// Tabelanın levhası (yazı alanı); ayakları 2 birim aşağı iner.
   Rect plaque(int i) {
     final b = bed(i);
     return Rect.fromLTWH(b.x - 1.0, b.y + 16.0, bedW + 2.0, 9);
   }
 
   Rect get title => Rect.fromLTWH(ox + 30.0, top + 3.0, 60, 12);
-  Rect get house => Rect.fromLTWH(houseX + 0.0, houseBase - 20.0, 22, 20);
-  Point<int> get door => Point(houseX + 11, houseBase + 1);
-  Point<int> get chimney => Point(ox + 23, ground - 26);
 
-  /// Kedinin dolaşabildiği noktalar: yatak sıralarının arası (etiketsiz
-  /// sıralar) ve çimenlik.
+  /// Kedi kulübesi (dokunma alanı).
+  Rect get house => Rect.fromLTWH(houseX - 1.0, houseBase - 24.0, 25, 25);
+  Point<int> get door => Point(houseX + 11, houseBase + 1);
+  Point<int> get chimney => Point(ox + 26, ground - 32);
+
+  /// Sokak lambalarının dibi.
+  List<Point<int>> get lamps => [
+        Point(ox + 37, ground + 10),
+        Point(ox + 10, y0 + rowGap - 3),
+        Point(ox + 113, y0 + tilled * rowGap - 3),
+        Point(ox + 81, houseBase + 1),
+        if (hasPond) Point(ox + 71, houseBase + 33),
+      ];
+
+  /// Kardan adamın dibi (kışın).
+  Point<int> get snowman => Point(ox + 28, houseBase + 8);
+
+  bool get hasPond => h >= houseBase + 40;
+  Point<int> get pond => Point(ox + 50, houseBase + 25);
+
+  /// Kedinin dolaşabildiği noktalar: yatak sıralarının arası ve çimenlik.
   List<Point<int>> get wander => [
         for (var r = 1; r <= tilled; r++)
-          for (final x in [ox + 20, ox + 60, ox + 100])
-            Point(x, y0 + r * rowGap + 20),
-        Point(ox + 30, houseBase + 6),
-        Point(ox + 60, houseBase + 4),
-        Point(ox + 72, houseBase + 12),
+          for (final x in [ox + 22, ox + 60, ox + 98])
+            Point(x, y0 + r * rowGap - 5),
+        Point(ox + 44, houseBase + 6),
+        Point(ox + 62, houseBase + 2),
+        Point(ox + 16, houseBase + 14),
       ];
 
   /// Kedinin hediye bitkisinin dibinde kıvrılıp uyuduğu yer (yatağın
@@ -158,42 +176,99 @@ class GardenLayout {
   }
 }
 
-typedef _Fill = void Function(int x, int y, int w, int h, Color c);
-
 int _seedOf(GardenLayout l) => l.w * 31 + l.h;
 
 /// Yıldızlar (arka plan ve göz kırpan yıldızlar aynı tohumla).
 List<Point<int>> gardenStars(GardenLayout l) {
   final rng = Random(_seedOf(l));
   return [
-    for (var i = 0; i < 46; i++)
+    for (var i = 0; i < 60; i++)
       Point(
-          rng.nextInt(l.w), l.top + rng.nextInt(max(1, l.horizon - l.top - 8)))
+          rng.nextInt(l.w), l.top + rng.nextInt(max(1, l.horizon - l.top - 12)))
   ];
 }
 
-/// Çatı saçağındaki ve çamdaki Noel ışıkları.
+// ── Noel ampul dizileri ──
+
+/// Bir tel: sarkarak uzar, her [every] birimde bir ampul taşır.
+typedef _Str = ({List<Point<int>> wire, List<Point<int>> bulbs});
+
+_Str _string(int x0, int x1, int y, int span, double sag, int every) {
+  final wire = <Point<int>>[], bulbs = <Point<int>>[];
+  for (var x = x0; x <= x1; x++) {
+    final f = ((x - x0) % span) / span;
+    final yy = y + (sag * sin(pi * f)).round();
+    wire.add(Point(x, yy));
+    if ((x - x0) % every == every ~/ 2) bulbs.add(Point(x, yy + 1));
+  }
+  return (wire: wire, bulbs: bulbs);
+}
+
+_Str _eaveString(GardenLayout l) =>
+    _string(l.ox + 1, l.ox + 31, l.ground - 16, 10, 1.6, 3);
+_Str _fenceString(GardenLayout l) =>
+    _string(l.ox + 43, l.ox + 92, l.horizon + 5, 7, 1.8, 3);
+_Str _titleString(GardenLayout l) {
+  final t = l.title;
+  return _string(
+      t.left.toInt() - 1, t.right.toInt(), t.bottom.toInt() + 1, 12, 1.6, 4);
+}
+
+/// Çamın üzerine sarılmış dizi (sahne birimi).
+_Str _pineString(GardenLayout l) {
+  final wire = <Point<int>>[], bulbs = <Point<int>>[];
+  final (dx, dy) = pineOrigin(l);
+  for (final (top, bottom, half) in kPineTiers) {
+    final y0 = top + (bottom - top) * .4, y1 = bottom - 1.0;
+    final x0 = 16 - half * .55, x1 = 16 + half * .85;
+    final n = (x1 - x0).round();
+    for (var k = 0; k <= n; k++) {
+      final f = k / n;
+      final p = Point(
+          dx + (x0 + (x1 - x0) * f).round(), dy + (y0 + (y1 - y0) * f).round());
+      wire.add(p);
+      if (k % 3 == 1) bulbs.add(p);
+    }
+  }
+  return (wire: wire, bulbs: bulbs);
+}
+
+/// Çam görüntüsünün sahnedeki sol üst köşesi.
+(int, int) pineOrigin(GardenLayout l) => (l.ox + 92, l.ground + 2 - 45);
+
+/// Noel ampulleri (sahne birimi); renkleri sırayla [kBulbColors].
 List<Point<int>> gardenLights(GardenLayout l) => [
-      for (var x = l.ox + 4; x <= l.ox + 32; x += 3) Point(x, l.ground - 16),
-      for (var i = 0; i < 9; i++)
-        Point(l.ox + 101 + (i * 7) % 13, l.ground - 24 + i * 2 + (i % 2)),
+      ..._eaveString(l).bulbs,
+      ..._fenceString(l).bulbs,
+      ..._titleString(l).bulbs,
+      ..._pineString(l).bulbs,
     ];
+
+const kBulbColors = [
+  Color(0xFFFF4A5A),
+  Color(0xFFFFD24A),
+  Color(0xFF5ADB7A),
+  Color(0xFF5AB8FF),
+  Color(0xFFFF8AD8),
+];
 
 // ── Renkler ──
 
 const _k = Color(0xFF3B2416);
 const _wood = Color(0xFFB07A4C), _woodDark = Color(0xFF7A4A2E);
-const _woodLight = Color(0xFFD19A68);
-const _snow = Color(0xFFEFF5FC), _snowShadow = Color(0xFFC3D3EA);
+const _woodLight = Color(0xFFD19A68), _woodDeep = Color(0xFF5A3420);
+const _snow = Color(0xFFF2F7FD), _snowShadow = Color(0xFFC3D3EA);
+const _white = Color(0xFFFFFFFF);
+const _warm = Color(0xFFFFD98A);
 
 List<Color> _skyBands(GardenPhase p) => switch (p) {
       GardenPhase.night => const [
-          Color(0xFF0F0B2E),
-          Color(0xFF17123A),
-          Color(0xFF211A4F),
-          Color(0xFF2E2463),
-          Color(0xFF45337A),
-          Color(0xFF5C4285),
+          Color(0xFF111A42),
+          Color(0xFF172251),
+          Color(0xFF1E2B60),
+          Color(0xFF28366F),
+          Color(0xFF35407E),
+          Color(0xFF474C8C),
         ],
       GardenPhase.dawn => const [
           Color(0xFF3A3A7A),
@@ -223,15 +298,15 @@ List<Color> _skyBands(GardenPhase p) => switch (p) {
 
 /// Zemin: ana, açık, koyu.
 (Color, Color, Color) _groundColors(GardenSeason s) => switch (s) {
-      GardenSeason.winter => (_snow, const Color(0xFFFFFFFF), _snowShadow),
+      GardenSeason.winter => (_snow, _white, _snowShadow),
       GardenSeason.spring => (
           const Color(0xFF6CBF4A),
-          const Color(0xFF86D465),
+          const Color(0xFF8AD668),
           const Color(0xFF4F9A36)
         ),
       GardenSeason.summer => (
           const Color(0xFF5AAE3B),
-          const Color(0xFF73C450),
+          const Color(0xFF76C653),
           const Color(0xFF438A2C)
         ),
       GardenSeason.autumn => (
@@ -248,591 +323,572 @@ Color gardenSkyColor(GardenTime t) => _skyBands(t.phase).first;
 // ── Durağan sahne ──
 
 PixelCanvas paintGardenBackground(GardenLayout l, GardenTime t) {
-  final c = PixelCanvas(l.w, l.h);
-  void r(int x, int y, int w, int h, Color col) => c.fillRect(
-      Rect.fromLTWH(x.toDouble(), y.toDouble(), w.toDouble(), h.toDouble()),
-      t.shade(col));
-  void lit(int x, int y, int w, int h, Color col) => c.fillRect(
-      Rect.fromLTWH(x.toDouble(), y.toDouble(), w.toDouble(), h.toDouble()),
-      col);
+  final px = GPx(PixelCanvas(l.w, l.h), t.shade);
   final rng = Random(_seedOf(l) + 1);
-  final ox = l.ox, g = l.ground;
-  final (base, light, dark) = _groundColors(t.season);
-
-  // Gökyüzü bantları.
-  final bands = _skyBands(t.phase);
-  final bandH = (l.horizon / bands.length).ceil();
-  for (var i = 0; i < bands.length; i++) {
-    lit(0, i * bandH, l.w, bandH, bands[i]);
-  }
-  if (t.night) {
-    for (final s in gardenStars(l)) {
-      lit(
-          s.x,
-          s.y,
-          1,
-          1,
-          rng.nextInt(3) == 0
-              ? const Color(0xFFB9B2FF)
-              : const Color(0xFFFFF4D6));
-    }
-  }
-  // Güneş / ay: yay üzerinde.
-  final arcTop = l.top + 18, arcLow = l.horizon - 6;
-  final cx = ox + 8 + (t.sky * 104).round();
-  final cy = arcLow - (sin(pi * t.sky) * (arcLow - arcTop)).round();
-  void disc(Color col, [Color? spot]) {
-    const rows = [3, 5, 7, 7, 7, 5, 3];
-    for (var i = 0; i < rows.length; i++) {
-      lit(cx - rows[i] ~/ 2, cy - 3 + i, rows[i], 1, col);
-    }
-    if (spot != null) {
-      lit(cx - 2, cy - 1, 2, 2, spot);
-      lit(cx + 1, cy + 1, 1, 1, spot);
-    }
-  }
-
-  if (t.night) {
-    disc(const Color(0xFFFFF2CC), const Color(0xFFE6D8AE));
-  } else {
-    disc(t.phase == GardenPhase.day
-        ? const Color(0xFFFFE27A)
-        : const Color(0xFFFF9A5A));
-    for (var i = 0; i < 3; i++) {
-      final x = rng.nextInt(l.w - 16), y = l.top + 16 + rng.nextInt(18);
-      final cloud =
-          t.winter ? const Color(0xFFE4E8F2) : const Color(0xFFFFFFFF);
-      r(x, y, 14, 3, cloud);
-      r(x + 3, y - 2, 7, 2, cloud);
-      r(x + 2, y + 3, 10, 1, Color.lerp(cloud, bands[4], .5)!);
-    }
-  }
-
-  // Tepeler.
-  final (far, near) = switch (t.season) {
-    GardenSeason.winter => (const Color(0xFFD5E1F2), const Color(0xFFE6EEF8)),
-    GardenSeason.spring => (const Color(0xFF8CC9A0), const Color(0xFF6FB37A)),
-    GardenSeason.summer => (const Color(0xFF7FB98A), const Color(0xFF5FA86C)),
-    GardenSeason.autumn => (const Color(0xFFC99A5A), const Color(0xFFB07A3E)),
-  };
-  for (var x = 0; x < l.w; x++) {
-    final h1 = 7 + (4 * sin(x / 9) + 2 * sin(x / 4 + 1)).round();
-    r(x, l.horizon - h1, 1, h1, far);
-    final h2 = 4 + (3 * sin(x / 7 + 2)).round();
-    r(x, l.horizon - h2 + 2, 1, h2, near);
-  }
-
-  // Zemin ve doku.
-  r(0, l.horizon + 2, l.w, l.h - l.horizon - 2, base);
-  for (var i = 0; i < l.w * l.h ~/ 90; i++) {
-    final x = rng.nextInt(l.w),
-        y = l.horizon + 3 + rng.nextInt(l.h - l.horizon);
-    if (t.winter) {
-      r(x, y, 2, 1, rng.nextBool() ? light : dark);
-    } else {
-      r(x, y, 1, 2, rng.nextInt(4) == 0 ? dark : light);
-    }
-  }
-
-  // Arka çit.
-  final fenceTop = l.horizon + 3;
-  for (var x = ox + 34; x < l.w; x += 6) {
-    r(x, fenceTop, 2, 9, _wood);
-    r(x, fenceTop, 2, 1, _woodLight);
-    if (t.winter) r(x, fenceTop - 1, 2, 1, _snow);
-  }
-  r(ox + 34, fenceTop + 2, l.w - ox - 34, 1, _woodLight);
-  r(ox + 34, fenceTop + 5, l.w - ox - 34, 1, _wood);
-  if (t.winter) r(ox + 34, fenceTop + 1, l.w - ox - 34, 1, _snow);
-
-  _cottage(l, t, r, lit);
-  _tree(l, t, r, lit);
-
-  // Taş yol: kulübe kapısından tarlanın soluna kıvrılıp kedi kulübesine.
-  final stone = t.winter ? const Color(0xFFB9C4D6) : const Color(0xFFA59C8C);
-  for (var y = g + 1, k = 0; y < l.houseBase + 8; y += 4, k++) {
-    final bend = ((y - g) / max(1, l.y0 - g) * 9).clamp(0, 9).round();
-    final x = ox + 13 - bend + (k % 3 == 1 ? 1 : 0);
-    r(x, y, 4, 2, stone);
-    r(x + 1, y + 2, 2, 1, Color.lerp(stone, const Color(0xFF000000), .22)!);
-  }
-
-  // Tarla: çapalanmış yataklar ve genişleme sırası.
+  _sky(px, l, t, rng);
+  _hills(px, l, t);
+  _ground(px, l, t, rng);
+  _fence(px, l, t);
+  px.blit(paintCottage(t), l.ox - 1, l.ground - 33);
+  final (tx, ty) = pineOrigin(l);
+  px.blit(paintBigTree(t), tx, ty);
+  _path(px, l, t);
   for (var i = 0; i < l.tilled * 3; i++) {
-    _bed(l.bed(i), t, r, dark);
+    _bed(px, l, t, i, rng);
   }
-  for (var k = 0; k < 3; k++) {
-    final b = l.bed(l.tilled * 3 + k);
-    for (var x = 0; x < GardenLayout.bedW; x += 2) {
-      r(b.x + x, b.y, 1, 1, light);
-      r(b.x + x, b.y + 14, 1, 1, light);
-    }
-    for (var y = 0; y < 15; y += 2) {
-      r(b.x, b.y + y, 1, 1, light);
-      r(b.x + GardenLayout.bedW - 1, b.y + y, 1, 1, light);
-    }
-  }
-  for (var i = 0; i < l.gifts; i++) {
-    final p = l.plaque(i);
-    final x = p.left.toInt(), y = p.top.toInt(), w = p.width.toInt();
-    r(x + 4, y + 9, 1, 2, _woodDark);
-    r(x + w - 5, y + 9, 1, 2, _woodDark);
-    r(x, y, w, 9, _woodDark);
-    r(x + 1, y + 1, w - 2, 7, _wood);
-    r(x + 1, y + 1, w - 2, 1, _woodLight);
-    if (t.winter) r(x + 1, y - 1, w - 2, 1, _snow);
-  }
-
-  // Başlık tabelası (yazısı ekranda Flutter ile).
-  final tt = l.title;
-  final tx = tt.left.toInt(), ty = tt.top.toInt();
-  lit(tx + 8, ty - 3, 1, 3, _woodDark);
-  lit(tx + 51, ty - 3, 1, 3, _woodDark);
-  r(tx, ty, 60, 12, _woodDark);
-  r(tx + 1, ty + 1, 58, 10, _wood);
-  r(tx + 1, ty + 1, 58, 1, _woodLight);
-  if (t.winter) {
-    r(tx + 1, ty - 1, 58, 1, _snow);
-    r(tx + 3, ty - 2, 9, 1, _snow);
-    r(tx + 40, ty - 2, 12, 1, _snow);
-  }
-
-  _catHouse(l, t, r);
-  _decor(l, t, r, lit, rng);
-  return c;
+  _plot(px, l, t);
+  _titleBoard(px, l, t);
+  if (l.hasPond) _pond(px, l, t);
+  _bushes(px, l, t, rng);
+  if (t.christmas) _wires(px, l, t);
+  if (t.dark) _nightLights(px, l, t);
+  return px.c;
 }
 
-void _bed(Point<int> b, GardenTime t, _Fill r, Color groundDark) {
-  const w = GardenLayout.bedW;
-  r(b.x + 1, b.y + 15, w, 2, groundDark);
-  r(b.x, b.y, w, 12, const Color(0xFF8B5A3C));
-  for (var k = 2; k < 12; k += 3) {
-    r(b.x + 1, b.y + k, w - 2, 1, const Color(0xFF6E4630));
-  }
-  r(b.x, b.y, w, 1, const Color(0xFFB07E56));
-  r(b.x, b.y + 12, w, 3, const Color(0xFF5A3826));
-  if (t.winter) {
-    r(b.x, b.y - 1, w, 2, _snow);
-    r(b.x, b.y + 1, 3, 2, _snow);
-    r(b.x + w - 4, b.y + 1, 4, 3, _snow);
-    for (var x = 4; x < w - 4; x += 5) {
-      r(b.x + x, b.y + 5 + (x % 2) * 3, 2, 1, _snowShadow);
-    }
-  }
-}
-
-void _cottage(GardenLayout l, GardenTime t, _Fill r, _Fill lit) {
-  final x0 = l.ox + 2, g = l.ground;
-  // Duvar.
-  r(x0 + 2, g - 14, 26, 14, const Color(0xFFF2E3C4));
-  r(x0 + 2, g - 1, 26, 1, const Color(0xFFC9B48E));
-  for (var y = g - 12; y < g - 1; y += 3) {
-    r(x0 + 3, y, 24, 1, const Color(0xFFE6D3AE));
-  }
-  // Baca.
-  r(x0 + 20, g - 26, 4, 8, const Color(0xFF9A4A3A));
-  r(x0 + 20, g - 26, 4, 1, const Color(0xFFB8604C));
-  if (t.winter) r(x0 + 19, g - 27, 6, 2, _snow);
-  // Çatı.
-  for (var i = 0; i < 9; i++) {
-    final col = t.winter
-        ? (i == 0
-            ? const Color(0xFFB5434F)
-            : i.isEven
-                ? _snow
-                : _snowShadow)
-        : (i.isEven ? const Color(0xFFC9505C) : const Color(0xFFB5434F));
-    r(x0 + i, g - 15 - i, 30 - i * 2, 1, col);
-  }
-  // Kapı.
-  r(x0 + 12, g - 9, 6, 9, _woodDark);
-  r(x0 + 13, g - 8, 4, 8, const Color(0xFF8E5A36));
-  r(x0 + 16, g - 4, 1, 1, const Color(0xFFFFD76A));
-  if (t.christmas) {
-    r(x0 + 13, g - 8, 4, 1, const Color(0xFF2F7D4A));
-    r(x0 + 13, g - 5, 4, 1, const Color(0xFF2F7D4A));
-    r(x0 + 13, g - 7, 1, 2, const Color(0xFF2F7D4A));
-    r(x0 + 16, g - 7, 1, 2, const Color(0xFF2F7D4A));
-    r(x0 + 14, g - 5, 2, 1, const Color(0xFFE23A4A));
-  }
-  // Pencereler: akşam ve gece içerisi yanar.
-  for (final wx in [x0 + 5, x0 + 21]) {
-    r(wx - 1, g - 12, 6, 6, _woodDark);
-    final glass = t.dark ? const Color(0xFFFFD76A) : const Color(0xFF9FD3E6);
-    (t.dark ? lit : r)(wx, g - 11, 4, 4, glass);
-    r(wx + 2, g - 11, 1, 4, _woodDark);
-    r(wx, g - 9, 4, 1, _woodDark);
-    if (t.winter) r(wx - 1, g - 13, 6, 1, _snow);
-  }
-}
-
-void _canopy(
-    _Fill r, int cx, int top, List<int> rows, List<Color> cols, Random rng) {
-  for (var i = 0; i < rows.length; i++) {
-    r(cx - rows[i] ~/ 2, top + i, rows[i], 1, cols[0]);
-  }
-  for (var i = 0; i < 26; i++) {
-    final y = rng.nextInt(rows.length), w = rows[y];
-    r(cx - w ~/ 2 + rng.nextInt(max(1, w - 1)), top + y, 2, 1,
-        cols[1 + rng.nextInt(cols.length - 1)]);
-  }
-}
-
-void _tree(GardenLayout l, GardenTime t, _Fill r, _Fill lit) {
-  final cx = l.ox + 108, g = l.ground + 1;
-  final rng = Random(5);
-  r(cx - 1, g - (t.winter ? 7 : 18), 3, t.winter ? 7 : 18,
-      const Color(0xFF6B4226));
-  if (t.winter) {
-    // Çam: üç kat, karlı; Noel'de yıldız ve süsler.
-    const tiers = [
-      [5, 9, 13, 17, 19],
-      [5, 9, 13, 15],
-      [3, 7, 11],
-    ];
-    var y = g - 7;
-    for (final tier in tiers) {
-      for (var i = tier.length - 1; i >= 0; i--) {
-        r(
-            cx - tier[i] ~/ 2,
-            y,
-            tier[i],
-            1,
-            i == tier.length - 1
-                ? const Color(0xFF23603A)
-                : const Color(0xFF2F7D4A));
-        y--;
+void _sky(GPx px, GardenLayout l, GardenTime t, Random rng) {
+  final bands = _skyBands(t.phase), n = bands.length, h = l.horizon;
+  for (var y = 0; y < h; y++) {
+    final pos = y * n / h;
+    final b = pos.floor().clamp(0, n - 1), f = pos - b;
+    px.lit(0, y, l.w, 1, bands[b]);
+    if (f > .66 && b + 1 < n) {
+      for (var x = y % 2; x < l.w; x += 2) {
+        px.lit(x, y, 1, 1, bands[b + 1]);
       }
-      r(cx - tier.last ~/ 2, y + tier.length, tier.last, 1, _snow);
-      y += 1;
     }
-    if (t.christmas) {
-      lit(cx - 1, y - 2, 3, 1, const Color(0xFFFFE27A));
-      lit(cx, y - 3, 1, 3, const Color(0xFFFFE27A));
-      for (var i = 0; i < 6; i++) {
-        r(
-            cx - 6 + rng.nextInt(12),
-            g - 18 + rng.nextInt(10),
-            1,
-            1,
-            [
-              const Color(0xFFE23A4A),
-              const Color(0xFF4AA8FF),
-              const Color(0xFFFFD24A)
-            ][i % 3]);
+  }
+  final arcTop = l.top + 23, arcLow = l.horizon - 17;
+  final cx = l.ox + 12 + (t.sky * 96).round();
+  final cy = arcLow - (sin(pi * t.sky) * (arcLow - arcTop)).round();
+  if (t.night) {
+    final stars = gardenStars(l);
+    for (var i = 0; i < stars.length; i++) {
+      final s = stars[i];
+      final col =
+          i % 3 == 0 ? const Color(0xFFB9C8FF) : const Color(0xFFFFF4D6);
+      if (i % 11 == 0) {
+        px.lit(s.x - 1, s.y, 3, 1, col.withAlpha(0x80));
+        px.lit(s.x, s.y - 1, 1, 3, col.withAlpha(0x80));
+        px.lit(s.x, s.y, 1, 1, _white);
+      } else {
+        px.lit(s.x, s.y, 1, 1, col);
       }
+    }
+    // Ay: hale, kraterler, solda parlak kenar.
+    px.c.glow(cx + .5, cy + .5, 20, 20, const Color(0xFFC9D6FF), .2, steps: 4);
+    px.ellipse(cx + .5, cy + .5, 6.3, 6.3, const Color(0xFFFFF7DC), glow: true);
+    px.ellipse(cx + 1.6, cy + 1.4, 4.4, 4.4, const Color(0xFFF1E6C2),
+        glow: true);
+    const crater = Color(0xFFDCCDA6);
+    px.lit(cx - 2, cy - 2, 2, 2, crater);
+    px.lit(cx + 2, cy + 1, 2, 2, crater);
+    px.lit(cx - 1, cy + 3, 1, 1, crater);
+    px.lit(cx + 3, cy - 3, 1, 1, crater);
+    px.lit(cx - 5, cy - 1, 1, 3, _white);
+    px.lit(cx - 4, cy - 3, 1, 1, _white);
+    return;
+  }
+  final day = t.phase == GardenPhase.day;
+  final sun = day ? const Color(0xFFFFE27A) : const Color(0xFFFF9A5A);
+  px.c.glow(cx + .5, cy + .5, 16, 16,
+      day ? const Color(0xFFFFF8D0) : const Color(0xFFFFC890), .35);
+  px.ellipse(cx + .5, cy + .5, 5.2, 5.2, sun, glow: true);
+  px.ellipse(cx - .3, cy - .3, 3.2, 3.2,
+      day ? const Color(0xFFFFF3B8) : const Color(0xFFFFC08A),
+      glow: true);
+  if (day) {
+    for (var k = 0; k < 8; k++) {
+      final a = k * pi / 4;
+      px.lit((cx + .5 + cos(a) * 8).floor(), (cy + .5 + sin(a) * 8).floor(), 1,
+          1, sun);
+    }
+  }
+  // Bulutlar.
+  final (cb, cs, ch) = switch (t.phase) {
+    GardenPhase.day => t.winter
+        ? (const Color(0xFFE6ECF6), const Color(0xFFC3D0E4), _white)
+        : (const Color(0xFFF2F8FF), const Color(0xFFC9DCF0), _white),
+    _ => (
+        const Color(0xFFFFD0D6),
+        const Color(0xFFD996B4),
+        const Color(0xFFFFE9E0)
+      ),
+  };
+  for (var i = 0; i < 3; i++) {
+    final x = rng.nextInt(l.w - 22) + 2.0, y = l.top + 18.0 + rng.nextInt(16);
+    final w = 16 + rng.nextInt(8);
+    for (final (col, dy, k) in [
+      (cs, 1.0, 1.0),
+      (cb, 0.0, 1.0),
+      (ch, -.8, .5)
+    ]) {
+      px.ellipse(x + w * .28, y + 1 + dy, w * .26 * k, 2.8 * k, col,
+          glow: true);
+      px.ellipse(x + w * .55, y - .5 + dy, w * .3 * k, 3.6 * k, col,
+          glow: true);
+      px.ellipse(x + w * .8, y + 1.2 + dy, w * .2 * k, 2.4 * k, col,
+          glow: true);
+    }
+    px.lit(x + 2, y + 3, w - 3, 1, cs);
+  }
+}
+
+void _hills(GPx px, GardenLayout l, GardenTime t) {
+  final hz = l.horizon;
+  final (far, farDark, cap, near, nearHi, tree) = switch (t.season) {
+    GardenSeason.winter => (
+        const Color(0xFFCAD8EC),
+        const Color(0xFFAEC0DA),
+        _white,
+        const Color(0xFFE3ECF7),
+        _white,
+        const Color(0xFF3E6E5A)
+      ),
+    GardenSeason.spring => (
+        const Color(0xFF9CC7D8),
+        const Color(0xFF84B0C6),
+        const Color(0xFFB6D9E6),
+        const Color(0xFF7FC48A),
+        const Color(0xFF98D6A0),
+        const Color(0xFF3F8F5A)
+      ),
+    GardenSeason.summer => (
+        const Color(0xFF8FBFD0),
+        const Color(0xFF78A8BE),
+        const Color(0xFFA9D2E0),
+        const Color(0xFF6DB872),
+        const Color(0xFF86CA88),
+        const Color(0xFF2F7D4A)
+      ),
+    GardenSeason.autumn => (
+        const Color(0xFFC4B0A0),
+        const Color(0xFFAA9688),
+        const Color(0xFFD8C8B8),
+        const Color(0xFFC9A25A),
+        const Color(0xFFDAB66E),
+        const Color(0xFF8A5A2A)
+      ),
+  };
+  double mount(num x) =>
+      14 + 5 * sin(x / 11 + .5) + 3 * sin(x / 4.3) + 2 * sin(x / 23 + 2);
+  double hill(num x) => 6 + 2.5 * sin(x / 8 + 2) + 1.2 * sin(x / 3.1);
+  for (var x = 0; x < l.w; x++) {
+    final m = mount(x).round();
+    final lit = mount(x + 1) > mount(x);
+    px.r(x, hz - m, 1, m, lit ? far : farDark);
+    if (m > 17) px.r(x, hz - m, 1, m - 16, lit ? cap : farDark);
+    final n = hill(x).round();
+    px.r(x, hz - n + 2, 1, n, near);
+    px.p(x, hz - n + 2, nearHi);
+  }
+  // Uzak tepelerde küçük çamlar.
+  for (var x = 3; x < l.w - 3; x += 7 + (x * 5) % 4) {
+    final base = hz - hill(x).round() + 3;
+    const rows = [1, 1, 3, 3, 5, 5];
+    for (var i = 0; i < rows.length; i++) {
+      px.r(x - rows[i] ~/ 2, base - rows.length + i, rows[i], 1, tree);
+      if (t.winter && i.isEven) {
+        px.p(x - rows[i] ~/ 2, base - rows.length + i, _white);
+      }
+    }
+  }
+}
+
+void _ground(GPx px, GardenLayout l, GardenTime t, Random rng) {
+  final (base, light, dark) = _groundColors(t.season);
+  px.r(0, l.horizon + 2, l.w, l.h - l.horizon - 2, base);
+  final area = l.w * (l.h - l.horizon);
+  int rx() => rng.nextInt(l.w);
+  int ry() => l.horizon + 4 + rng.nextInt(l.h - l.horizon - 4);
+  if (t.winter) {
+    for (var i = 0; i < area ~/ 60; i++) {
+      final x = rx(), y = ry(), len = 3 + rng.nextInt(6);
+      px.r(x, y, len, 1, _snowShadow);
+      px.r(x + 1, y - 1, max(1, len - 2), 1, _white);
+    }
+    for (var i = 0; i < area ~/ 150; i++) {
+      px.lit(rx(), ry(), 1, 1,
+          t.dark ? const Color(0xFFDDE8FF) : const Color(0xFFFFFFFF));
     }
     return;
   }
-  final cols = switch (t.season) {
+  for (var i = 0; i < area ~/ 40; i++) {
+    final x = rx(), y = ry();
+    px.p(x, y, dark);
+    px.r(x + 1, y - 1, 1, 2, light);
+    px.p(x + 2, y, dark);
+  }
+  final petals = switch (t.season) {
     GardenSeason.spring => const [
-        Color(0xFFF59AC0),
-        Color(0xFFFFC2DA),
+        Color(0xFFFFB3D1),
         Color(0xFFFFFFFF),
-        Color(0xFFE47AA6),
+        Color(0xFFFFE27A)
       ],
     GardenSeason.summer => const [
-        Color(0xFF4F9A3A),
-        Color(0xFF6CBF4A),
-        Color(0xFF3D7F2E),
+        Color(0xFFFFE27A),
+        Color(0xFFFFFFFF),
+        Color(0xFF9AA8FF)
       ],
-    _ => const [
-        Color(0xFFE08A2E),
-        Color(0xFFF2B33A),
-        Color(0xFFC9652A),
-      ],
+    _ => const [Color(0xFFE08A2E), Color(0xFFC9452A), Color(0xFFF2B33A)],
   };
-  _canopy(r, cx, g - 31, const [9, 15, 19, 21, 23, 23, 23, 21, 19, 15, 9], cols,
-      rng);
-}
-
-void _catHouse(GardenLayout l, GardenTime t, _Fill r) {
-  final x = l.houseX, b = l.houseBase;
-  r(x + 1, b, 21, 2, _groundColors(t.season).$3);
-  r(x + 2, b - 12, 18, 12, const Color(0xFFC98A52));
-  for (var y = b - 10; y < b; y += 3) {
-    r(x + 2, y, 18, 1, const Color(0xFFA8744C));
-  }
-  // Çatı.
-  for (var i = 0; i < 8; i++) {
-    final col = t.winter
-        ? (i == 0 ? const Color(0xFFB5434F) : _snow)
-        : (i.isEven ? const Color(0xFFC9505C) : const Color(0xFFB5434F));
-    r(x + i, b - 13 - i, 22 - i * 2, 1, col);
-  }
-  // Yuvarlak kapı ve üstünde kalp.
-  const door = [4, 6, 8, 8, 8, 8, 8, 8];
-  for (var i = 0; i < door.length; i++) {
-    r(x + 11 - door[i] ~/ 2, b - 8 + i, door[i], 1, const Color(0xFF2A1A10));
-  }
-  r(x + 9, b - 11, 1, 1, const Color(0xFFFF6B8F));
-  r(x + 12, b - 11, 1, 1, const Color(0xFFFF6B8F));
-  r(x + 9, b - 10, 4, 1, const Color(0xFFFF6B8F));
-  r(x + 10, b - 9, 2, 1, const Color(0xFFFF6B8F));
-}
-
-void _decor(GardenLayout l, GardenTime t, _Fill r, _Fill lit, Random rng) {
-  final ox = l.ox, b = l.houseBase;
-  // Fener: kedi kulübesinin yanında, karanlıkta yanar.
-  r(ox + 112, b - 16, 1, 16, const Color(0xFF3B2F2A));
-  r(ox + 110, b - 20, 5, 4, const Color(0xFF3B2F2A));
-  (t.dark ? lit : r)(ox + 111, b - 19, 3, 2,
-      t.dark ? const Color(0xFFFFD76A) : const Color(0xFFCFC3A8));
-  if (t.winter) {
-    // Kardan adam.
-    final sx = ox + 30, sb = b + 6;
-    r(sx - 6, sb - 9, 13, 9, _snowShadow);
-    r(sx - 5, sb - 10, 11, 1, _snowShadow);
-    r(sx - 4, sb - 16, 9, 7, _snowShadow);
-    r(sx - 5, sb - 8, 11, 8, _snow);
-    r(sx - 4, sb - 9, 9, 1, _snow);
-    r(sx - 3, sb - 15, 7, 6, _snow);
-    r(sx - 4, sb - 1, 11, 1, _snowShadow);
-    r(sx - 2, sb - 13, 1, 1, _k);
-    r(sx + 1, sb - 13, 1, 1, _k);
-    r(sx, sb - 12, 3, 1, const Color(0xFFFF8A2A));
-    r(sx - 3, sb - 10, 7, 1, const Color(0xFFE23A4A));
-    r(sx + 2, sb - 9, 2, 3, const Color(0xFFE23A4A));
-    r(sx - 9, sb - 8, 4, 1, const Color(0xFF6B4226));
-    r(sx + 6, sb - 8, 4, 1, const Color(0xFF6B4226));
-    r(sx, sb - 6, 1, 1, _k);
-    r(sx, sb - 3, 1, 1, _k);
-  }
-  _pond(l, t, r);
-  // Çalılar ve mevsim çiçekleri: alt çimenlik.
-  final flower = switch (t.season) {
-    GardenSeason.spring => const Color(0xFFFFB3D1),
-    GardenSeason.summer => const Color(0xFFFFE27A),
-    GardenSeason.autumn => const Color(0xFFE08A2E),
-    GardenSeason.winter => const Color(0xFFE23A4A),
-  };
-  for (var i = 0; i < 4; i++) {
-    final x =
-        rng.nextBool() ? ox + 4 + rng.nextInt(24) : ox + 72 + rng.nextInt(38);
-    final y = b + 14 + rng.nextInt(max(1, l.h - b - 18));
-    final leaf = t.winter ? const Color(0xFF2F7D4A) : const Color(0xFF3F8F3A);
-    r(x, y - 3, 7, 3, leaf);
-    r(x + 1, y - 4, 5, 1, leaf);
-    r(x + 2, y - 3, 1, 1, flower);
-    r(x + 5, y - 2, 1, 1, flower);
-    if (t.winter) r(x + 1, y - 5, 5, 1, _snow);
+  for (var i = 0; i < area ~/ 220; i++) {
+    final x = rx(), y = ry();
+    final col = petals[rng.nextInt(petals.length)];
+    if (t.season == GardenSeason.autumn) {
+      px.r(x, y, 2, 1, col);
+    } else {
+      px.p(x, y, col);
+      px.p(x, y + 1, dark);
+    }
   }
 }
 
-/// Alt çimenlikte küçük gölet; kışın donar.
-void _pond(GardenLayout l, GardenTime t, _Fill r) {
-  final cx = l.ox + 50, cy = l.houseBase + 24;
-  if (l.h < cy + 14) return;
-  const rows = [14, 22, 26, 28, 28, 26, 22, 14];
-  final (water, glint, rim) = t.winter
+void _fence(GPx px, GardenLayout l, GardenTime t) {
+  final top = l.horizon + 2;
+  for (final ry in [top + 3, top + 7]) {
+    px.r(0, ry - 1, l.w, 4, _woodDeep);
+    px.r(0, ry, l.w, 2, _wood);
+    px.r(0, ry, l.w, 1, _woodLight);
+    if (t.winter) px.r(0, ry - 1, l.w, 1, _snow);
+  }
+  for (var x = 1; x < l.w + 2; x += 7) {
+    px.r(x - 2, top + 1, 5, 11, _woodDeep);
+    px.p(x - 1, top, _woodDeep);
+    px.p(x + 1, top, _woodDeep);
+    px.p(x, top - 1, _woodDeep);
+    px.p(x, top, _wood);
+    px.r(x - 1, top + 1, 1, 10, _woodLight);
+    px.r(x, top + 1, 1, 10, _wood);
+    px.r(x + 1, top + 1, 1, 10, _woodDark);
+    px.p(x, top + 4, _woodDeep);
+    if (t.winter) {
+      px.r(x - 1, top, 3, 1, _snow);
+      px.p(x, top - 1, _snow);
+      px.p(x, top - 2, _snowShadow);
+    }
+  }
+  if (t.christmas) {
+    // Çam dallı çelenk; ampuller ekranda yanıp söner.
+    for (final p in _fenceString(l).wire) {
+      px.r(p.x, p.y - 1, 1, 2, const Color(0xFF2F7D4A));
+      if (p.x.isEven) px.p(p.x, p.y - 1, const Color(0xFF4CA864));
+      if (p.x % 7 == 3) px.p(p.x, p.y + 1, const Color(0xFF23603A));
+    }
+  }
+}
+
+void _path(GPx px, GardenLayout l, GardenTime t) {
+  final door = l.ox + 18;
+  final (stone, hi, lo) = t.winter
       ? (
-          const Color(0xFFCFE6F5),
+          const Color(0xFFAEB9CC),
           const Color(0xFFFFFFFF),
-          const Color(0xFF9DB4CC)
+          const Color(0xFF8592A8)
         )
       : (
-          const Color(0xFF4FA3D9),
-          const Color(0xFF8FD0F6),
-          const Color(0xFF8A8070)
+          const Color(0xFFB0A898),
+          const Color(0xFFD2CABA),
+          const Color(0xFF7E7668)
         );
-  r(cx - rows[0] ~/ 2, cy - 1, rows[0], 1, rim);
-  r(cx - rows[0] ~/ 2, cy + rows.length, rows[0], 1, rim);
-  for (var i = 0; i < rows.length; i++) {
-    r(cx - rows[i] ~/ 2 - 1, cy + i, rows[i] + 2, 1, rim);
-    r(cx - rows[i] ~/ 2, cy + i, rows[i], 1, water);
-  }
-  r(cx - 7, cy + 2, 4, 1, glint);
-  r(cx + 3, cy + 4, 6, 1, glint);
-  r(cx - 10, cy + 5, 3, 1, glint);
-  if (!t.winter) {
-    r(cx + 6, cy + 1, 3, 2, const Color(0xFF58B14C));
-    r(cx + 7, cy + 1, 1, 1, const Color(0xFFFFB3D1));
-    r(cx - 4, cy + 6, 3, 1, const Color(0xFF58B14C));
+  for (var y = l.ground + 3, k = 0; y < l.houseBase + 12; y += 4, k++) {
+    final f = ((y - l.ground) / (l.y0 - l.ground)).clamp(0.0, 1.0);
+    final x = door - f * 12 + (k.isOdd ? 1.5 : -1);
+    px.ellipse(x, y + 1.6, 2.6, 1.3, lo);
+    px.ellipse(x, y + 1, 2.6, 1.3, stone);
+    px.r((x - 1).round(), y, 2, 1, hi);
   }
 }
 
-// ── Bitkiler (3 salınım karesi: -1, 0, +1) ──
-
-/// Bitki kareleri 24×24; toprağa girdiği nokta (12, 23).
-const int kPlantSize = 24;
-
-PixelCanvas paintPlant(GardenPlant plant, int sway, GardenTime t) {
-  final c = PixelCanvas(kPlantSize, kPlantSize);
-  void r(int x, int y, int w, int h, Color col) => c.fillRect(
-      Rect.fromLTWH(x.toDouble(), y.toDouble(), w.toDouble(), h.toDouble()),
-      t.shade(col));
-  const stem = Color(0xFF3F8F3A), leaf = Color(0xFF58B14C);
-  switch (plant) {
-    case GardenPlant.tulipBush:
-      // Kraft kâğıda sarılı lale buketi, kurdeleli.
-      const heads = [
-        (-6, 11, Color(0xFFFF8FB3)),
-        (-3, 15, Color(0xFFE8355F)),
-        (0, 17, Color(0xFFFF5D8F)),
-        (3, 14, Color(0xFFFFB3CC)),
-        (6, 11, Color(0xFFD9304F)),
-      ];
-      for (var i = 0; i < heads.length; i++) {
-        final (dx, h, col) = heads[i];
-        final s = i.isOdd ? sway : (i == 2 ? -sway : 0);
-        final x = 12 + dx, top = 23 - h;
-        r(x, top + 3, 1, h - 3, stem);
-        r(x + s, top + 2, 1, 1, stem);
-        r(x - 1 + s, top, 3, 2, col);
-        r(x - 1 + s, top - 1, 1, 1, col);
-        r(x + 1 + s, top - 1, 1, 1, col);
-        r(x + s, top, 1, 1, Color.lerp(col, const Color(0xFFFFFFFF), .45)!);
-      }
-      r(5, 13, 3, 2, leaf);
-      r(16, 12, 3, 2, leaf);
-      r(8, 11, 2, 2, leaf);
-      // Kâğıt: yukarıda geniş, aşağıda dar.
-      for (var y = 0; y < 7; y++) {
-        final w = 12 - y;
-        r(12 - w ~/ 2, 16 + y, w, 1,
-            y.isEven ? const Color(0xFFF0D9A8) : const Color(0xFFE3C68E));
-      }
-      r(9, 18, 6, 1, const Color(0xFFFF5D8F));
-      r(11, 19, 2, 2, const Color(0xFFFF5D8F));
-      r(14, 19, 1, 2, const Color(0xFFE8355F));
-    case GardenPlant.poemFlower:
-      // Uzun saplı mor çiçek; sapına kurdeleyle bağlı küçük şiir rulosu.
-      r(12, 6, 1, 17, stem);
-      r(12 + sway, 5, 1, 1, stem);
-      r(9, 15, 3, 2, leaf);
-      r(13, 11, 3, 2, leaf);
-      r(8, 14, 1, 1, leaf);
-      r(16, 10, 1, 1, leaf);
-      final fx = 12 + sway;
-      const petal = Color(0xFF8B7CF6), petalLight = Color(0xFFB4A9FF);
-      r(fx - 1, -0 + 0, 3, 1, petal);
-      r(fx - 3, 1, 7, 3, petal);
-      r(fx - 1, 4, 3, 1, petal);
-      r(fx - 2, 0, 1, 1, petalLight);
-      r(fx + 2, 1, 1, 1, petalLight);
-      r(fx - 1, 1, 3, 3, const Color(0xFFFFE27A));
-      r(fx, 2, 1, 1, const Color(0xFFF2A83A));
-      r(14, 16, 5, 4, const Color(0xFFFFF6D8));
-      r(14, 16, 5, 1, const Color(0xFFE8D9A8));
-      r(14, 19, 5, 1, const Color(0xFFE8D9A8));
-      r(13, 17, 2, 1, const Color(0xFFE8355F));
+void _bed(GPx px, GardenLayout l, GardenTime t, int i, Random rng) {
+  final b = l.bed(i);
+  final x = b.x, y = b.y;
+  const w = GardenLayout.bedW;
+  final gift = i < l.gifts;
+  const soil = Color(0xFF6B4430), soilDark = Color(0xFF4E2F20);
+  const soilLight = Color(0xFF8A5A3C);
+  px.r(x + 1, y + 16, w, 1, _groundColors(t.season).$3);
+  px.r(x - 1, y - 1, w + 2, 17, _k);
+  // Üstten görünen tahta çerçeve.
+  px.r(x, y, w, 12, _wood);
+  px.r(x, y, w, 1, _woodLight);
+  px.r(x, y, 1, 11, _woodLight);
+  px.r(x + w - 1, y + 1, 1, 11, _woodDark);
+  px.r(x + 1, y + 11, w - 2, 1, _woodDark);
+  for (var k = 4; k < w - 2; k += 7) {
+    px.p(x + k, y, _wood);
+    px.p(x + k + 2, y + 11, _wood);
   }
-  return c;
+  for (final (cx, cy) in [
+    (x, y),
+    (x + w - 2, y),
+    (x, y + 10),
+    (x + w - 2, y + 10)
+  ]) {
+    px.r(cx, cy, 2, 2, _woodDark);
+    px.p(cx, cy, _woodLight);
+  }
+  // Toprak ve sıra sırta.
+  px.r(x + 2, y + 2, w - 4, 8, soil);
+  px.r(x + 2, y + 2, w - 4, 1, soilDark);
+  px.r(x + 2, y + 2, 1, 8, soilDark);
+  for (final fy in [y + 4, y + 7]) {
+    px.r(x + 3, fy, w - 6, 1, soilLight);
+    px.r(x + 3, fy + 1, w - 6, 1, soilDark);
+  }
+  for (var k = 0; k < 6; k++) {
+    px.p(x + 3 + rng.nextInt(w - 6), y + 3 + rng.nextInt(6),
+        rng.nextBool() ? soilLight : soilDark);
+  }
+  // Ön yüz: tahtalar, çiviler.
+  px.r(x, y + 12, w, 3, _wood);
+  px.r(x, y + 12, w, 1, _woodDark);
+  px.r(x, y + 14, w, 1, _woodDark);
+  for (final sx in [x + 9, x + 18]) {
+    px.r(sx, y + 12, 1, 3, _woodDeep);
+  }
+  for (final nx in [x + 1, x + 7, x + 11, x + 16, x + 20, x + w - 2]) {
+    px.p(nx, y + 13, const Color(0xFFD8CFC0));
+  }
+  if (t.winter) {
+    px.r(x, y - 1, w, 2, _snow);
+    px.r(x + 3, y - 2, 6, 1, _snow);
+    px.r(x + 17, y - 2, 8, 1, _snow);
+    px.r(x + 2, y + 2, w - 4, 8, _snow);
+    px.r(x + 2, y + 2, w - 4, 1, _snowShadow);
+    px.r(x + 2, y + 2, 1, 8, _snowShadow);
+    for (var k = 0; k < 4; k++) {
+      px.r(x + 4 + rng.nextInt(w - 12), y + 4 + rng.nextInt(5), 4, 1,
+          _snowShadow);
+    }
+    px.r(x, y + 11, w, 1, _snow);
+    if (gift) {
+      final p = l.plantBase(i);
+      px.ellipse(p.x + .5, p.y + .5, 4, 1.6, soil);
+      px.r(p.x - 3, p.y, 7, 1, soilDark);
+    }
+  } else if (!gift) {
+    for (final fy in [y + 3, y + 6]) {
+      for (var sx = x + 5; sx < x + w - 4; sx += 6) {
+        px.p(sx, fy, const Color(0xFF7CCB5A));
+        px.p(sx + 1, fy - 1, const Color(0xFF9ADB6E));
+      }
+    }
+  } else {
+    final p = l.plantBase(i);
+    px.r(p.x - 4, p.y, 9, 1, soilDark);
+  }
 }
 
-// ── Kedi (sağa bakar; sola giderken aynalanır) ──
-
-/// Kedi kareleri 16×12; ayakların ortası (8, 11).
-const int kCatW = 16, kCatH = 12;
-
-PixelCanvas paintCat(CatPose pose, GardenTime t) {
-  final c = PixelCanvas(kCatW, kCatH);
-  void r(int x, int y, int w, int h, Color col) => c.fillRect(
-      Rect.fromLTWH(x.toDouble(), y.toDouble(), w.toDouble(), h.toDouble()),
-      t.shade(col));
-  const o = Color(0xFFF2A24E), d = Color(0xFFCF7B33), w = Color(0xFFFFF4E2);
-  const p = Color(0xFFFF9FB2), e = Color(0xFF2A1A10);
-
-  void head(int x, int y, {bool blink = false, bool mouth = false}) {
-    r(x, y + 1, 7, 5, _k);
-    r(x + 1, y + 2, 5, 3, o);
-    r(x, y, 2, 2, _k);
-    r(x + 5, y, 2, 2, _k);
-    r(x + 1, y + 1, 1, 1, p);
-    r(x + 5, y + 1, 1, 1, p);
-    r(x + 3, y + 2, 1, 1, d);
-    r(x + 2, y + 3, 1, 1, blink ? d : e);
-    r(x + 4, y + 3, 1, 1, blink ? d : e);
-    r(x + 1, y + 4, 5, 1, w);
-    r(x + 3, y + 4, 1, 1, p);
-    if (mouth) r(x + 2, y + 5, 3, 1, const Color(0xFF8A2D3B));
+/// Genişleme sırası: köşelerde kazık, aralarında ip.
+void _plot(GPx px, GardenLayout l, GardenTime t) {
+  const string = Color(0xFFFFF0D0);
+  for (var k = 0; k < 3; k++) {
+    final b = l.bed(l.tilled * 3 + k);
+    const w = GardenLayout.bedW;
+    for (var x = 2; x < w - 2; x += 2) {
+      px.p(b.x + x, b.y + 1, string);
+      px.p(b.x + x, b.y + 13, string);
+    }
+    for (var y = 3; y < 13; y += 2) {
+      px.p(b.x, b.y + y, string);
+      px.p(b.x + w - 1, b.y + y, string);
+    }
+    for (final (sx, sy) in [
+      (b.x, b.y),
+      (b.x + w - 1, b.y),
+      (b.x, b.y + 12),
+      (b.x + w - 1, b.y + 12)
+    ]) {
+      px.r(sx - 1, sy - 2, 3, 5, _k);
+      px.r(sx, sy - 1, 1, 3, _wood);
+      px.p(sx, sy - 1, t.winter ? _snow : _woodLight);
+    }
   }
+}
 
-  switch (pose) {
-    case CatPose.walk0 || CatPose.walk1 || CatPose.walk2 || CatPose.walk3:
-      final f = pose.index - CatPose.walk0.index;
-      final legs = const [
-        [2, 8, 4, 10],
-        [3, 9, 3, 9],
-        [4, 10, 2, 8],
-        [3, 9, 3, 9],
-      ][f];
-      final bob = f.isOdd ? -1 : 0;
-      // Arkadaki bacaklar koyu, öndekiler açık.
-      for (var i = 0; i < 4; i++) {
-        r(legs[i], 9 + bob, 2, 2 - bob, i < 2 ? d : o);
-        r(legs[i], 11, 2, 1, w);
-      }
-      r(0, 2 + bob + (f == 2 ? 1 : 0), 2, 4, _k);
-      r(1, 3 + bob + (f == 2 ? 1 : 0), 1, 3, o);
-      r(1, 4 + bob, 10, 5, _k);
-      r(2, 5 + bob, 8, 3, o);
-      r(4, 5 + bob, 1, 2, d);
-      r(6, 5 + bob, 1, 2, d);
-      r(8, 5 + bob, 1, 1, d);
-      r(3, 7 + bob, 6, 1, w);
-      head(9, 1 + bob);
-    case CatPose.sit || CatPose.sitBlink || CatPose.sitTail || CatPose.meow:
-      if (pose == CatPose.sitTail) {
-        r(0, 7, 2, 4, _k);
-        r(1, 8, 1, 2, o);
-      }
-      r(0, 9, 6, 3, _k);
-      r(1, 10, 4, 1, o);
-      r(1, 10, 1, 1, d);
-      r(4, 5, 8, 7, _k);
-      r(5, 6, 6, 5, o);
-      r(5, 7, 1, 2, d);
-      r(6, 6, 1, 1, d);
-      r(8, 7, 2, 4, w);
-      r(8, 11, 2, 1, w);
-      r(10, 11, 1, 1, w);
-      head(6, pose == CatPose.meow ? -0 : 0,
-          blink: pose == CatPose.sitBlink, mouth: pose == CatPose.meow);
-    case CatPose.sleep0 || CatPose.sleep1:
-      final up = pose == CatPose.sleep1 ? 1 : 0;
-      // Yuvarlak köşeli somun.
-      r(3, 6 - up, 9, 1, _k);
-      r(1, 7 - up, 13, 4 + up, _k);
-      r(2, 11, 11, 1, _k);
-      r(2, 7 - up, 11, 4 + up, o);
-      r(4, 7 - up, 7, 1, o);
-      r(4, 7 - up, 1, 2, d);
-      r(7, 7 - up, 1, 2, d);
-      r(10, 7 - up, 1, 1, d);
-      // Başı sağda, kıvrık; gözler kapalı.
-      r(10, 5, 5, 5, _k);
-      r(11, 6, 3, 3, o);
-      r(10, 4, 1, 1, _k);
-      r(14, 4, 1, 1, _k);
-      r(11, 7, 2, 1, d);
-      r(13, 8, 1, 1, p);
-      // Kuyruk önden sarılır.
-      r(1, 10, 10, 2, _k);
-      r(2, 10, 8, 1, o);
-      r(2, 10, 1, 1, d);
-    case CatPose.stretch0 || CatPose.stretch1:
-      // Gerinme: popo yukarıda, ön patiler ileri uzanmış, baş aşağıda.
-      final more = pose == CatPose.stretch1 ? 1 : 0;
-      r(1 - more, 0, 2, 4 + more, _k);
-      r(1 - more, 1, 1, 2, o);
-      r(1, 3, 6, 6, _k);
-      r(2, 4, 4, 4, o);
-      r(3, 4, 1, 2, d);
-      r(5, 6, 6, 4, _k);
-      r(6, 7, 4, 2, o);
-      r(7, 7, 1, 1, d);
-      r(2, 9, 2, 2, o);
-      r(2, 11, 2, 1, w);
-      r(5, 9, 1, 2, d);
-      r(5, 11, 1, 1, w);
-      r(9, 10, 5 + more, 1, d);
-      r(9, 11, 5 + more, 1, o);
-      r(13 + more, 11, 2, 1, w);
-      r(13 + more, 10, 2, 1, w);
-      head(9, 4, mouth: more == 1, blink: more == 1);
+void _titleBoard(GPx px, GardenLayout l, GardenTime t) {
+  final r = l.title;
+  final x = r.left.toInt(), y = r.top.toInt();
+  const w = 60, h = 12;
+  const rope = Color(0xFFC9A26A);
+  for (final rx in [x + 8, x + 51]) {
+    px.r(rx - 1, y - 3, 3, 3, _k);
+    px.r(rx, y - 3, 1, 3, rope);
   }
-  return c;
+  px.r(x - 1, y - 1, w + 2, h + 2, _k);
+  px.r(x, y, w, h, _wood);
+  px.r(x, y, w, 1, _woodLight);
+  px.r(x, y + 5, w, 1, _woodDark);
+  px.r(x, y + 6, w, 1, _woodLight);
+  px.r(x, y + h - 1, w, 1, _woodDark);
+  px.r(x, y, 1, h, _woodLight);
+  px.r(x + w - 1, y, 1, h, _woodDark);
+  for (final (nx, ny) in [
+    (x + 2, y + 2),
+    (x + w - 3, y + 2),
+    (x + 2, y + 8),
+    (x + w - 3, y + 8)
+  ]) {
+    px.p(nx, ny, const Color(0xFFE6DCCB));
+    px.p(nx + 1, ny + 1, _woodDeep);
+  }
+  if (t.winter) {
+    px.r(x - 1, y - 2, w + 2, 2, _snow);
+    px.r(x + 4, y - 3, 10, 1, _snow);
+    px.r(x + 36, y - 3, 14, 1, _snow);
+    px.r(x - 1, y - 1, w + 2, 1, _snowShadow);
+    for (final dx in [6, 21, 44, 55]) {
+      px.p(x + dx, y, _snow);
+    }
+  }
+  if (t.christmas) {
+    // Köşelerde çobanpüskülü.
+    for (final hx in [x - 1, x + w - 4]) {
+      px.r(hx, y - 2, 5, 2, const Color(0xFF2F7D4A));
+      px.r(hx + 1, y - 3, 3, 1, const Color(0xFF4CA864));
+      px.p(hx + 2, y - 2, const Color(0xFFE23A4A));
+      px.p(hx + 3, y - 1, const Color(0xFFE23A4A));
+    }
+  }
+}
+
+void _pond(GPx px, GardenLayout l, GardenTime t) {
+  final c = l.pond;
+  final cx = c.x + .5, cy = c.y + .5;
+  final (stone, stoneDark) = t.winter
+      ? (const Color(0xFFB9C4D6), const Color(0xFF8E9BB2))
+      : (const Color(0xFFA59C8C), const Color(0xFF7E7668));
+  px.ellipse(cx, cy + 1, 17.5, 7.2, _k);
+  px.ellipse(cx, cy + .6, 16.6, 6.5, stone);
+  for (var a = 0; a < 40; a++) {
+    final ang = a / 40 * 2 * pi;
+    if (a.isEven) {
+      px.p((cx + cos(ang) * 15.6).floor(), (cy + .6 + sin(ang) * 5.8).floor(),
+          stoneDark);
+    }
+  }
+  if (t.winter) {
+    px.ellipse(cx, cy, 14.2, 4.8, const Color(0xFFCFE6F5));
+    px.ellipse(cx - 1, cy - .6, 12, 3.6, const Color(0xFFE2F1FA));
+    px.line(c.x - 8, c.y - 1, c.x - 3, c.y + 2, const Color(0xFF9DB4CC));
+    px.line(c.x - 3, c.y + 2, c.x + 2, c.y, const Color(0xFF9DB4CC));
+    px.line(c.x + 5, c.y - 2, c.x + 9, c.y + 1, const Color(0xFF9DB4CC));
+    px.r(c.x - 9, c.y - 3, 5, 1, _white);
+    px.r(c.x + 2, c.y + 2, 6, 1, _white);
+    px.r(c.x - 14, c.y - 3, 9, 1, _snow);
+    px.r(c.x + 6, c.y - 4, 10, 1, _snow);
+    px.r(c.x - 16, c.y - 1, 3, 2, _snow);
+    return;
+  }
+  px.ellipse(cx, cy, 14.2, 4.8, const Color(0xFF3A86C4));
+  px.ellipse(cx, cy + .6, 13.4, 3.8, const Color(0xFF4FA3D9));
+  px.r(c.x - 8, c.y - 2, 4, 1, const Color(0xFF8FD0F6));
+  px.r(c.x + 2, c.y + 1, 6, 1, const Color(0xFF8FD0F6));
+  px.r(c.x - 11, c.y + 2, 3, 1, const Color(0xFF8FD0F6));
+  // Nilüferler ve kamışlar.
+  for (final (lx, ly) in [(c.x + 6, c.y - 2), (c.x - 5, c.y + 2)]) {
+    px.ellipse(lx + .5, ly + .5, 2.2, 1.1, const Color(0xFF58B14C));
+    px.p(lx + 1, ly, const Color(0xFF3F8F3A));
+  }
+  px.p(c.x + 6, c.y - 3, const Color(0xFFFFB3D1));
+  px.p(c.x + 7, c.y - 3, const Color(0xFFFF8FB3));
+  for (final (kx, kh) in [(c.x - 15, 7), (c.x - 13, 9), (c.x + 15, 8)]) {
+    px.r(kx, c.y - kh + 2, 1, kh, const Color(0xFF3F8F3A));
+    px.r(kx, c.y - kh, 1, 3, const Color(0xFF7A4A2E));
+  }
+}
+
+void _bushes(GPx px, GardenLayout l, GardenTime t, Random rng) {
+  final b = l.houseBase, ox = l.ox;
+  final spots = [
+    Point(ox + 6, b + 22),
+    Point(ox + 104, b + 28),
+    Point(ox + 18, b + 50),
+    Point(ox + 92, b + 56),
+    Point(ox + 54, b + 64),
+  ].where((p) => p.y < l.h - 2);
+  final (dk, md, lt, deco) = switch (t.season) {
+    GardenSeason.winter => (
+        const Color(0xFF23603A),
+        const Color(0xFF2F7D4A),
+        const Color(0xFF3F9A5A),
+        const Color(0xFFE23A4A)
+      ),
+    GardenSeason.spring => (
+        const Color(0xFF3F8F3A),
+        const Color(0xFF58B14C),
+        const Color(0xFF7CCB5A),
+        const Color(0xFFFF9FC6)
+      ),
+    GardenSeason.summer => (
+        const Color(0xFF3D7F2E),
+        const Color(0xFF4F9A3A),
+        const Color(0xFF6CBF4A),
+        const Color(0xFFFFE27A)
+      ),
+    GardenSeason.autumn => (
+        const Color(0xFFA8521E),
+        const Color(0xFFC9762A),
+        const Color(0xFFE6A03A),
+        const Color(0xFFE23A4A)
+      ),
+  };
+  for (final p in spots) {
+    final cx = p.x + .5, cy = p.y - 3.0;
+    px.ellipse(cx, cy + .5, 7.2, 4.8, _k);
+    px.ellipse(cx, cy, 6.2, 3.9, dk);
+    px.ellipse(cx - .8, cy - .7, 5, 3, md);
+    px.ellipse(cx - 2, cy - 1.6, 2.6, 1.5, lt);
+    for (var k = 0; k < 4; k++) {
+      final dx = rng.nextInt(9) - 4, dy = rng.nextInt(4) - 2;
+      px.p(p.x + dx, p.y - 3 + dy, deco);
+      if (t.winter) px.p(p.x + dx + 1, p.y - 3 + dy, deco);
+    }
+    if (t.winter) {
+      px.ellipse(cx - .5, cy - 2.6, 5, 1.6, _snow);
+      px.r(p.x - 3, p.y - 7, 5, 1, _white);
+    }
+  }
+}
+
+/// Ev saçağı, başlık tabelası ve çamdaki ampul telleri.
+void _wires(GPx px, GardenLayout l, GardenTime t) {
+  const wire = Color(0xFF243626);
+  for (final s in [_eaveString(l), _titleString(l), _pineString(l)]) {
+    for (final p in s.wire) {
+      px.p(p.x, p.y, wire);
+    }
+  }
+}
+
+/// Akşam ve gece: lamba ışık havuzları, pencerelerden düşen ışık, hediye
+/// yataklarının pembe parıltısı, ampullerin renkli halesi.
+void _nightLights(GPx px, GardenLayout l, GardenTime t) {
+  final c = px.c;
+  final k = t.night ? 1.0 : .7;
+  for (final p in l.lamps) {
+    c.glow(p.x + .5, p.y - .5, 16, 7, _warm, .45 * k);
+    c.glow(p.x + .5, p.y - 21.5, 8, 8, const Color(0xFFFFE6A8), .4 * k);
+  }
+  final g = l.ground, x0 = l.ox;
+  for (final wx in [x0 + 8.5, x0 + 27.5]) {
+    c.glow(wx, g + 2.5, 7, 3.5, _warm, .35 * k);
+  }
+  c.glow(x0 + 18, g + 3, 6, 3.5, _warm, .3 * k);
+  for (var i = 0; i < l.gifts; i++) {
+    final b = l.plantBase(i);
+    c.glow(b.x + .5, b.y - 4.0, 14, 12, const Color(0xFFFFB8DC), .18 * k);
+  }
+  if (t.christmas) {
+    final lights = gardenLights(l);
+    for (var i = 0; i < lights.length; i++) {
+      c.glow(lights[i].x + .5, lights[i].y + .5, 3.5, 3.5,
+          kBulbColors[i % kBulbColors.length], .3 * k,
+          steps: 2);
+    }
+    final (tx, ty) = pineOrigin(l);
+    c.glow(tx + 16.5, ty + 2.5, 7, 7, const Color(0xFFFFF0A0), .5 * k);
+  }
 }
 
 // ── Ana sayfa düğmesi ──
@@ -863,11 +919,13 @@ const Map<String, Color> kGardenIconPalette = {
 
 /// Bahçenin bütün görüntüleri; [GardenArt.load] ile işlemcide üretilir.
 class GardenArt {
-  GardenArt._(this.time, this.layout, this.background, this.plants, this.cat);
+  GardenArt._(this.time, this.layout, this.background, this.plants, this.cat,
+      this.lamp, this.house, this.plaque, this.snowman);
 
   final GardenTime time;
   final GardenLayout layout;
-  final ui.Image background;
+  final ui.Image background, lamp, house, plaque;
+  final ui.Image? snowman;
   final Map<GardenPlant, List<ui.Image>> plants;
   final Map<CatPose, ui.Image> cat;
 
@@ -880,19 +938,30 @@ class GardenArt {
         ]),
     };
     final cat = {
-      for (final pose in CatPose.values) pose: paintCat(pose, t).toImage(),
+      for (final pose in CatPose.values) pose: paintCat(pose, t.soft).toImage(),
     };
+    final lamp = paintLamp(t).toImage(), house = paintCatHouse(t).toImage();
+    final plaque = paintPlaque(t).toImage();
+    final snowman = t.winter ? paintSnowman(t).toImage() : null;
     return GardenArt._(
       t,
       l,
       await bg,
       {for (final e in plants.entries) e.key: await e.value},
       {for (final e in cat.entries) e.key: await e.value},
+      await lamp,
+      await house,
+      await plaque,
+      await snowman,
     );
   }
 
   void dispose() {
     background.dispose();
+    lamp.dispose();
+    house.dispose();
+    plaque.dispose();
+    snowman?.dispose();
     for (final list in plants.values) {
       for (final i in list) {
         i.dispose();
