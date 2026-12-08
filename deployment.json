@@ -1,8 +1,8 @@
 {
-  "source_commit": "2f2b35b4b1c6f8b1da13734dd607071b125a7839",
-  "built_at": "2026-12-07T10:12:11Z",
+  "source_commit": "d81d04853681396a5def5101e68eaca395df6c1e",
+  "built_at": "2026-12-08T21:27:43Z",
   "checks": "flutter analyze (no errors); flutter test; release build with base-href /hukuk-reels/",
-  "change": "Oyun kartları: Subway sahnesi (raylar trenin arkasında, 3B tren, ikinci tren, direkler), Yumak kulesi daraltıldı ve direk halkaların arkasında",
+  "change": "iPhone akıcılığı: oyun görselleri ve kutlama yazıları GPU'yu bekletmeden işlemcide üretilip önceden hazırlanıyor, açılışta çizim ısıtması, kaydırma ve oyunlarda tam ekran saydamlık katmanları kaldırıldı",
   "pubspec_lock_sha256": "b6af5c71d9f0c982b4aef7ec780d562b3e4eb39fc4f5ce3ae80938c482319f8f",
-  "app_build": "b5dc8b7575dcd93c"
+  "app_build": "8eeea293111f190a"
 }
