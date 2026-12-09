@@ -796,7 +796,11 @@ class CompiledApp {
       _13060: (x0,x1) => globalThis.sfxLoad(x0,x1),
       _13061: (x0,x1) => globalThis.sfxPlay(x0,x1),
       _13062: x0 => globalThis.sfxSetVolume(x0),
-      _13063: x0 => globalThis.musicSetVolume(x0),
+      _13063: (x0,x1,x2,x3) => globalThis.sfxPlayEx(x0,x1,x2,x3),
+      _13064: (x0,x1,x2) => globalThis.ambSet(x0,x1,x2),
+      _13065: x0 => globalThis.ambStopAll(x0),
+      _13066: (x0,x1) => globalThis.ambDuck(x0,x1),
+      _13067: x0 => globalThis.musicSetVolume(x0),
 
     };
 

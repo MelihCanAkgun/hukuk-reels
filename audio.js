@@ -74,7 +74,14 @@
       fetch(url)
         .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
         .then(function (b) { return ctx.decodeAudioData(b); })
-        .then(function (buf) { _sfxBuffers[name] = buf; })
+        .then(function (buf) {
+          _sfxBuffers[name] = buf;
+          if (_ambPending[name] > 0) {
+            var g = _ambPending[name];
+            delete _ambPending[name];
+            ambSet(name, g, 2);
+          }
+        })
         .catch(function (e) { console.warn('[SFX] yüklenemedi:', name, e); });
     }
     function sfxPlay(name, rate) {
@@ -94,6 +101,126 @@
     function sfxSetVolume(v) {
       if (_audioCtx()) _sfxGain.gain.value = Math.max(0, Math.min(1, v));
     }
+
+    // ── Aşk Bahçesi: konumlu efektler ve ortam sesi katmanları ──
+    // Efektler kendi seviyesi ve sağ-sol konumuyla çalar; ortam sesleri
+    // (rüzgâr, kuşlar, su…) döngüdür, seviyeleri yumuşak rampayla değişir.
+    // Hepsi efekt seviyesine (_sfxGain) bağlıdır: ses kaydırıcısı ortamı da
+    // kısar. Bir efekt çalarken ortam kısa süre hafifçe kısılır (ducking).
+    // Safari AudioParam.value'yu rampada güncellemez: anlık değeri biz
+    // hesaplarız (_rampAt).
+    var _ambDuck = null, _ambVis = null, _ambLayers = {}, _ambPending = {};
+    var _duckRamp = null;
+    function _ambBus() {
+      var ctx = _audioCtx();
+      if (!ctx) return null;
+      if (!_ambDuck) {
+        _ambVis = ctx.createGain();
+        _ambVis.gain.value = document.hidden ? 0 : 1;
+        _ambVis.connect(_sfxGain);
+        _ambDuck = ctx.createGain();
+        _ambDuck.connect(_ambVis);
+      }
+      return _ambDuck;
+    }
+    function _rampAt(r, t) {
+      if (!r) return 1;
+      for (var i = r.length - 1; i > 0; i--) {
+        if (t >= r[i - 1][0]) {
+          var a = r[i - 1], b = r[i];
+          if (t >= b[0]) return b[1];
+          return a[1] + (b[1] - a[1]) * (t - a[0]) / (b[0] - a[0]);
+        }
+      }
+      return r[0][1];
+    }
+    function _ramp(param, pts) {
+      param.cancelScheduledValues(pts[0][0]);
+      param.setValueAtTime(pts[0][1], pts[0][0]);
+      for (var i = 1; i < pts.length; i++) {
+        param.linearRampToValueAtTime(pts[i][1], pts[i][0]);
+      }
+      return pts;
+    }
+    function sfxPlayEx(name, rate, gain, pan) {
+      if (document.hidden) return;
+      var ctx = _audioCtx(), buf = _sfxBuffers[name];
+      if (!ctx || !buf) return;
+      _resumeCtx();
+      try {
+        var s = ctx.createBufferSource();
+        s.buffer = buf;
+        s.playbackRate.value = Math.max(0.5, Math.min(2, rate || 1));
+        var g = ctx.createGain();
+        g.gain.value = Math.max(0, Math.min(2, gain));
+        s.connect(g);
+        var out = g;
+        if (ctx.createStereoPanner) {
+          out = ctx.createStereoPanner();
+          out.pan.value = Math.max(-1, Math.min(1, pan || 0));
+          g.connect(out);
+        }
+        out.connect(_sfxGain);
+        s.onended = function () {
+          s.disconnect(); g.disconnect();
+          if (out !== g) out.disconnect();
+        };
+        s.start(0);
+      } catch (e) {}
+    }
+    function ambSet(name, gain, seconds) {
+      var ctx = _audioCtx();
+      if (!ctx) return;
+      gain = Math.max(0, Math.min(1.5, gain));
+      var L = _ambLayers[name];
+      if (!L) {
+        var buf = _sfxBuffers[name];
+        if (!buf) { _ambPending[name] = gain; return; }
+        if (gain <= 0.001) return;
+        try {
+          var src = ctx.createBufferSource();
+          src.buffer = buf;
+          src.loop = true;
+          var g = ctx.createGain();
+          g.gain.value = 0;
+          src.connect(g);
+          g.connect(_ambBus());
+          src.start(0, Math.random() * buf.duration);
+          L = _ambLayers[name] = { src: src, g: g, r: [[ctx.currentTime, 0]] };
+        } catch (e) { return; }
+      }
+      var t = ctx.currentTime;
+      L.r = _ramp(L.g.gain, [[t, _rampAt(L.r, t)], [t + Math.max(0.05, seconds || 0.5), gain]]);
+    }
+    function ambStopAll(seconds) {
+      _ambPending = {};
+      var ctx = _ac;
+      if (!ctx) return;
+      var t = ctx.currentTime, d = Math.max(0.05, seconds || 0.6);
+      Object.keys(_ambLayers).forEach(function (k) {
+        var L = _ambLayers[k];
+        try {
+          _ramp(L.g.gain, [[t, _rampAt(L.r, t)], [t + d, 0]]);
+          L.src.stop(t + d + 0.05);
+        } catch (e) {}
+      });
+      _ambLayers = {};
+    }
+    function ambDuck(amount, seconds) {
+      var bus = _ambBus();
+      if (!bus || document.hidden) return;
+      var t = _ac.currentTime, a = Math.max(0, Math.min(1, amount));
+      var now = _rampAt(_duckRamp, t);
+      _duckRamp = _ramp(bus.gain, [[t, now], [t + 0.08, Math.min(now, a)],
+        [t + 0.08 + Math.max(0.1, seconds || 0.6), 1]]);
+    }
+    document.addEventListener('visibilitychange', function () {
+      if (!_ambVis || !_ac) return;
+      var t = _ac.currentTime, p = _ambVis.gain;
+      p.cancelScheduledValues(t);
+      p.setValueAtTime(document.hidden ? 1 : 0, t);
+      p.linearRampToValueAtTime(document.hidden ? 0 : 1, t + 0.3);
+    });
 
     function musicSetVolume(v) {
       _musicVolume = Math.max(0, Math.min(1, v));
