@@ -1,0 +1,270 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hukuk_reels/features/shop/shop_catalog.dart';
+import 'package:hukuk_reels/features/shop/shop_contract.dart';
+import 'package:hukuk_reels/features/shop/wallet_store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Sunucuyu taklit eden sahte taşıyıcı: ortak bakiye, idempotent kazanç.
+class _FakeWallet implements WalletTransport {
+  int gold = 0, today = 0, nextId = 1;
+  bool online = true;
+  int? errorStatus;
+  final seen = <String, int>{};
+  final inv = <Map<String, Object?>>[];
+  final earnCalls = <String>[];
+
+  Map<String, dynamic> get _down => const {'error': 'Bağlantı kurulamadı.'};
+
+  @override
+  Future<Map<String, dynamic>> get() async => !online
+      ? _down
+      : {'gold': gold, 'earned_today': today, 'inventory': inv, 'history': []};
+
+  @override
+  Future<Map<String, dynamic>> earn(
+      String source, int amount, String id) async {
+    earnCalls.add(id);
+    if (!online) return _down;
+    if (errorStatus != null) return {'error': 'x', 'status': errorStatus};
+    var got = seen[id];
+    if (got == null) {
+      final cap = source == 'daily' ? 15 : 400 - today;
+      final max = kEarnMaxPerEvent.entries
+          .firstWhere((e) => e.key.name == source)
+          .value;
+      got = amount.clamp(0, cap.clamp(0, max));
+      seen[id] = got;
+      gold += got;
+      if (source != 'daily') today += got;
+    }
+    return {'granted': got, 'gold': gold, 'earned_today': today};
+  }
+
+  @override
+  Future<Map<String, dynamic>> buy(String kind, int variant,
+      {int count = 1}) async {
+    if (!online) return _down;
+    final price = kShopItems.firstWhere((i) => i.kind == kind).price;
+    if (gold < price * count) {
+      return {'error': 'Yeterli altın yok.', 'status': 409};
+    }
+    gold -= price * count;
+    final items = [
+      for (var k = 0; k < count; k++)
+        {
+          'id': nextId++,
+          'kind': kind,
+          'variant': variant,
+          'price': price,
+          'bought_by': 1,
+          'at': 5,
+          'placed_uid': null,
+        }
+    ];
+    inv.addAll(items);
+    return {'gold': gold, 'item': items.first, 'items': items};
+  }
+
+  @override
+  Future<Map<String, dynamic>> sell(int id) async {
+    if (!online) return _down;
+    final it = inv.firstWhere((i) => i['id'] == id);
+    inv.remove(it);
+    final back = ((it['price'] as int) * .5).round();
+    gold += back;
+    return {'gold': gold, 'refund': back};
+  }
+
+  @override
+  Future<Map<String, dynamic>> place(int id, int x, int y) async {
+    if (!online) return _down;
+    inv.firstWhere((i) => i['id'] == id)['placed_uid'] = 'shop-$id';
+    return {'uid': 'shop-$id'};
+  }
+
+  @override
+  Future<Map<String, dynamic>> stash(String uid) async {
+    if (!online) return _down;
+    inv.firstWhere((i) => i['placed_uid'] == uid)['placed_uid'] = null;
+    return {'ok': true};
+  }
+}
+
+Future<(WalletStore, _FakeWallet, SharedPreferences)> _make(
+    {Map<String, Object>? initial, int now = 1000}) async {
+  SharedPreferences.setMockInitialValues(initial ?? {});
+  final prefs = await SharedPreferences.getInstance();
+  final t = _FakeWallet();
+  var n = 0;
+  final s = WalletStore.forTesting(
+      transport: t,
+      prefs: prefs,
+      now: () => now,
+      newId: () => 'id-${++n}-xxxxxx');
+  addTearDown(s.dispose);
+  return (s, t, prefs);
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final gnome = kShopItems.firstWhere((i) => i.kind == 'gnome');
+  final rock = kShopItems.firstWhere((i) => i.kind == 'rock');
+
+  test('WalletApi sözleşmesini sağlar', () {
+    expect(WalletStore.instance, isA<WalletApi>());
+  });
+
+  test('earn iyimser ekler, kuyruğu gönderir ve sunucu bakiyesine oturur',
+      () async {
+    final (s, t, _) = await _make();
+    expect(await s.earn(EarnSource.flappy, 40), 40);
+    expect(s.gold.value, 40); // anında
+    await s.refresh();
+    expect(t.gold, 40);
+    expect(s.gold.value, 40);
+    expect(s.earnedToday.value, 40);
+    expect(s.queuedCount, 0);
+    // Öteki oyuncu da kazandı: yenilemede ortak bakiye görünür.
+    t.gold += 60;
+    await s.refresh();
+    expect(s.gold.value, 100);
+  });
+
+  test('günlük sınır ve olay sınırı istemcide de uygulanır', () async {
+    final (s, _, _) = await _make();
+    expect(await s.earn(EarnSource.block, 9999), 150);
+    expect(await s.earn(EarnSource.subway, 9999), 250); // günlükten kalan
+    expect(await s.earn(EarnSource.subway, 5), 0);
+    expect(s.earnedToday.value, 400);
+    expect(await s.earn(EarnSource.daily, 15), 15); // sınır dışı
+    expect(await s.earn(EarnSource.daily, 15), 0); // günde bir
+    expect(await s.earn(EarnSource.flappy, 0), 0);
+    expect(s.gold.value, 415);
+  });
+
+  test('çevrimdışı kazanç kalıcı kuyruğa girer, aynı kimlikle bir kez işlenir',
+      () async {
+    final (s, t, prefs) = await _make();
+    t.online = false;
+    await s.earn(EarnSource.tower, 70);
+    await s.earn(EarnSource.yumak, 30);
+    expect(s.gold.value, 100);
+    expect(s.queuedCount, 2);
+    await s.refresh(); // hâlâ çevrimdışı: kuyruk korunur
+    expect(s.queuedCount, 2);
+    // Uygulama yeniden açıldı: kuyruk ve bakiye önbellekten gelir.
+    final reopened = WalletStore.forTesting(transport: t, prefs: prefs);
+    addTearDown(reopened.dispose);
+    expect(reopened.gold.value, 100);
+    expect(reopened.queuedCount, 2);
+    t.online = true;
+    await reopened.refresh();
+    expect(t.gold, 100);
+    expect(reopened.queuedCount, 0);
+    expect(reopened.gold.value, 100);
+    // Aynı kimlikler tekrar gönderilse bakiye artmaz (sunucu idempotent).
+    await t.earn('tower', 70, t.earnCalls.first);
+    expect(t.gold, 100);
+  });
+
+  test('kalıcı hata (400) kuyruğu tıkamaz', () async {
+    final (s, t, _) = await _make();
+    t.errorStatus = 400;
+    await s.earn(EarnSource.flappy, 10);
+    await s.refresh();
+    expect(s.queuedCount, 0);
+    expect(s.gold.value, 0);
+  });
+
+  test('buy: yetersiz altın ve çevrimdışıyken false; başarıda çanta ve bakiye',
+      () async {
+    final (s, t, _) = await _make();
+    expect(await s.buy(gnome, variant: 1), isFalse);
+    await s.earn(EarnSource.tower, 100);
+    t.online = false;
+    expect(await s.buy(gnome, variant: 1), isFalse); // çevrimdışı
+    t.online = true;
+    expect(await s.buy(gnome, variant: 1), isTrue); // önce kuyruk gönderilir
+    expect(s.gold.value, 100 - gnome.price);
+    expect(s.inventory.value.single.kind, 'gnome');
+    expect(s.inventory.value.single.variant, 1);
+    expect(s.history.value.first.reason, 'buy:gnome');
+  });
+
+  test('adetli alış: hepsi çantaya, tek tek satılır', () async {
+    final (s, t, _) = await _make();
+    t.gold = 100;
+    await s.refresh();
+    expect(await s.buy(rock, count: 11), isFalse); // 110 > 100
+    expect(s.inventory.value, isEmpty);
+    expect(await s.buy(rock, count: 4), isTrue);
+    expect(s.gold.value, 100 - rock.price * 4);
+    expect(s.inventory.value.length, 4);
+    expect(s.inventory.value.map((i) => i.id).toSet().length, 4);
+    expect(s.history.value.first.delta, -rock.price * 4);
+    expect(await s.buy(rock, count: 0), isFalse);
+  });
+
+  test('place / stash / sell kuralları', () async {
+    final (s, t, _) = await _make();
+    t.gold = 100;
+    await s.refresh();
+    await s.buy(rock);
+    final id = s.inventory.value.single.id;
+    expect(await s.place(id, 10, 20), isTrue);
+    expect(s.inventory.value.single.placedUid, 'shop-$id');
+    expect(await s.place(id, 11, 20), isFalse); // zaten bahçede
+    expect(await s.sell(id), isFalse); // yerleştirilmişken satılmaz
+    expect(await s.stash('shop-$id'), isTrue);
+    expect(s.inventory.value.single.placed, isFalse);
+    final before = s.gold.value;
+    expect(await s.sell(id), isTrue);
+    expect(s.gold.value, before + (rock.price * kSellBack).round());
+    expect(s.inventory.value, isEmpty);
+    t.online = false;
+    expect(await s.place(99, 1, 1), isFalse);
+    expect(await s.stash('shop-1'), isFalse);
+  });
+
+  test('refresh çantayı ve geçmişi önbelleğe yazar', () async {
+    final (s, t, prefs) = await _make();
+    t.gold = 5;
+    t.inv.add({
+      'id': 7,
+      'kind': 'bench',
+      'variant': 0,
+      'price': 80,
+      'bought_by': 2,
+      'at': 1,
+      'placed_uid': 'shop-7',
+    });
+    await s.refresh();
+    expect(s.inventory.value.single.placedUid, 'shop-7');
+    final again = WalletStore.forTesting(transport: t, prefs: prefs);
+    addTearDown(again.dispose);
+    expect(again.gold.value, 5);
+    expect(again.inventory.value.single.boughtBy, 2);
+  });
+
+  test('gün değişince günlük sayaç sıfırlanır', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final t = _FakeWallet();
+    var now = DateTime.utc(2026, 12, 9, 10).millisecondsSinceEpoch;
+    final s = WalletStore.forTesting(
+        transport: t,
+        prefs: prefs,
+        now: () => now,
+        newId: () => 'x-${now++}-yyyy');
+    addTearDown(s.dispose);
+    await s.earn(EarnSource.subway, 400);
+    expect(s.earnedToday.value, 400);
+    // Türkiye saatiyle ertesi gün (21:00 UTC = 00:00).
+    now = DateTime.utc(2026, 12, 9, 21).millisecondsSinceEpoch;
+    t.today = 0;
+    await s.refresh();
+    expect(s.earnedToday.value, 0);
+    expect(await s.earn(EarnSource.subway, 100), 100);
+    expect(await s.earn(EarnSource.daily, 15), 15);
+  });
+}

@@ -20,6 +20,8 @@ import 'revive_overlay.dart';
 import '../../core/widgets/pressable.dart';
 import 'game_pop_scope.dart';
 import '../../core/services/activity_area.dart';
+import '../shop/earn.dart';
+import '../shop/shop_contract.dart';
 
 part 'subway_painter.dart';
 
@@ -674,6 +676,9 @@ class _SubwayCatScreenState extends State<SubwayCatScreen>
   void _finishGame() {
     _phase = _Phase.over;
     _reviving = false;
+    GoldRewards.instance
+        .reward(context, EarnSource.subway, EarnRules.subway(coins))
+        .ignore();
     LeaderboardGame.subway.report(finalScore).ignore();
     ProgressService.instance.submitSubwayScore(finalScore).then((rec) {
       if (!mounted) return;

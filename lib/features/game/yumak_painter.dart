@@ -436,6 +436,28 @@ class _FxPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final px = g.px;
+    // Halka boşluklarında süzülen altınlar (geçince toplanır).
+    if (g._phase != _Phase.ready) {
+      final cp = (px * .9).clamp(1.5, 3.0);
+      final tt = g.t;
+      final k0 = math.max(1, (g.camY / _YumakScreenState.spacing).floor());
+      final k1 =
+          ((g.camY + size.height / px) / _YumakScreenState.spacing).ceil();
+      for (var k = k0; k <= k1; k++) {
+        if (!_YumakScreenState.coinRing(k)) continue;
+        final r = g.level.ring(k);
+        if (r.passed || r.broken) continue;
+        final y = (g.ringY(k) - 9 - g.camY) * px + math.sin(tt * 4 + k) * 2;
+        paintGoldCoin(canvas, g.artW / 2 * px - 4.5 * cp, y - 4.5 * cp, cp,
+            squash: .4 + .6 * math.cos(tt * 3 + k).abs());
+      }
+      // Altın sayacı (sağ üst, puanın altında).
+      final hy = MediaQuery.paddingOf(g.context).top + 96;
+      paintGoldCoin(canvas, size.width - 64, hy, 2);
+      drawOutlinedText(
+          canvas, '${g.coins}', Offset(size.width - 30, hy + 9), 15,
+          fill: const Color(0xFFFFE08A));
+    }
     for (final p in g.popups) {
       final age = 0.9 - p.life;
       final y = (p.y - g.camY - age * 26) * px;

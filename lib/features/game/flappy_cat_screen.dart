@@ -19,6 +19,8 @@ import 'revive_overlay.dart';
 import '../../core/widgets/pressable.dart';
 import 'game_pop_scope.dart';
 import '../../core/services/activity_area.dart';
+import '../shop/earn.dart';
+import '../shop/shop_contract.dart';
 
 part 'flappy_painter.dart';
 
@@ -440,6 +442,9 @@ class _FlappyCatScreenState extends State<FlappyCatScreen>
     _phase = _Phase.over;
     _reviving = false;
     _overAt = DateTime.now();
+    GoldRewards.instance
+        .reward(context, EarnSource.flappy, EarnRules.flappy(fishCount))
+        .ignore();
     LeaderboardGame.flappy.report(score).ignore();
     ProgressService.instance.submitFlappyScore(score).then((rec) {
       if (!mounted) return;
@@ -840,7 +845,7 @@ class _FlappyCatScreenState extends State<FlappyCatScreen>
                         _stat('EN İYİ', '$best'),
                         if (fishCount > 0) ...[
                           const SizedBox(height: 6),
-                          _stat('BALIK', '$fishCount'),
+                          _stat('ALTIN', '${EarnRules.flappy(fishCount)}'),
                         ],
                       ],
                     ),

@@ -1,0 +1,402 @@
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hukuk_reels/features/garden/garden_edit.dart';
+import 'package:hukuk_reels/features/garden/garden_gifts.dart';
+import 'package:hukuk_reels/features/garden/garden_items.dart';
+import 'package:hukuk_reels/features/garden/garden_screen.dart';
+import 'package:hukuk_reels/features/garden/garden_world.dart';
+
+class _FakeGardenSync implements GardenSyncApi {
+  final _moves = <String, GardenMove>{};
+  final _changes = ChangeNotifier();
+  final saved = <GardenMove>[];
+  int refreshCalls = 0;
+  int startPollingCalls = 0;
+  int stopPollingCalls = 0;
+  int resetCalls = 0;
+
+  @override
+  Map<String, GardenMove> get moves => Map.unmodifiable(_moves);
+
+  @override
+  Listenable get changes => _changes;
+
+  @override
+  Future<bool> refresh() async {
+    refreshCalls++;
+    return false;
+  }
+
+  @override
+  Future<void> save(GardenMove move) async {
+    saved.add(move);
+    _moves[move.uid] = move;
+    // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+    _changes.notifyListeners();
+  }
+
+  void pushRemote(GardenMove move) {
+    _moves[move.uid] = move;
+    // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+    _changes.notifyListeners();
+  }
+
+  @override
+  void startPolling() => startPollingCalls++;
+
+  @override
+  void stopPolling() => stopPollingCalls++;
+
+  @override
+  Future<void> resetAll() async {
+    resetCalls++;
+    _moves.clear();
+    // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+    _changes.notifyListeners();
+  }
+}
+
+GardenVillage _testVillage() => const GardenVillage(
+      w: 200,
+      h: 200,
+      cottageX: 20,
+      titleX: 70,
+      pond: Point(150, 150),
+      pondRx: 18,
+      pondRy: 10,
+      paths: [
+        GardenPath(
+            [Point(100, 0), Point(100, 200)], 12, GardenPathStyle.cobble),
+        GardenPath(
+            [Point(20, 100), Point(80, 160)], 10, GardenPathStyle.gravel),
+      ],
+      zones: [],
+      items: [
+        GardenItem('bench-1', 'bench', 60, 60),
+        GardenItem('lamp-1', 'lamp', 100, 60),
+        GardenItem('rock-1', 'rock', 140, 60),
+        GardenItem('snowman-1', 'snowman', 40, 180),
+      ],
+    );
+
+Offset _worldToScreen(WidgetTester tester, Offset world) {
+  final t = tester.widget<Transform>(find.ancestor(
+    of: find.byType(OverflowBox),
+    matching: find.byType(Transform),
+  ));
+  final m = t.transform.storage;
+  final u = m[0];
+  return Offset(world.dx * u + m[12], world.dy * u + m[13]);
+}
+
+void main() {
+  setUpAll(() async {
+    for (final (family, asset) in [
+      ('PixelifySans', 'assets/fonts/PixelifySans.ttf'),
+      ('Inter', 'assets/fonts/Inter.ttf'),
+    ]) {
+      await (FontLoader(family)..addFont(rootBundle.load(asset))).load();
+    }
+  });
+
+  group('GardenEditController ve geçerlilik kuralları', () {
+    test('2 birimlik ızgaraya yuvarlar', () {
+      expect(snapToGardenGrid(10.0), 10);
+      expect(snapToGardenGrid(10.8), 10);
+      expect(snapToGardenGrid(11.1), 12);
+      expect(snapToGardenGrid(13.0), 14);
+    });
+
+    test('sınır, ev, gölet, diğer eşyalar ve yol kurallarını uygular', () {
+      final v = _testVillage();
+      final items = v.items;
+      final bench = items[0]; // fw: 24, fh: 5, onPath: false
+      final lamp = items[1]; // fw: 5, fh: 3, onPath: true
+      final rock = items[2]; // fw: 12, fh: 5, onPath: false
+
+      // Boş çimen alanı geçerlidir.
+      expect(canPlaceGardenItem(bench, 50, 40, v, items), isTrue);
+
+      // Kendi eski konumunun üstüne ufak kayma serbesttir (kendisiyle çakışmaz).
+      expect(canPlaceGardenItem(bench, 62, 60, v, items), isTrue);
+
+      // Kenar marjı (2 birim) dışına taşarsa geçersizdir.
+      expect(canPlaceGardenItem(bench, 10, 40, v, items), isFalse);
+      expect(canPlaceGardenItem(bench, 194, 40, v, items), isFalse);
+      expect(canPlaceGardenItem(bench, 50, 4, v, items), isFalse);
+      expect(canPlaceGardenItem(bench, 50, 199, v, items), isFalse);
+
+      // Ev ayak izi (20..58, 0..4) ile çakışırsa geçersizdir.
+      expect(canPlaceGardenItem(rock, 36, 6, v, items), isFalse);
+
+      // Gölet (pondRect) ile çakışırsa geçersizdir.
+      expect(canPlaceGardenItem(rock, 150, 150, v, items), isFalse);
+
+      // Başka eşya ile çakışırsa geçersiz, kenardan değerse geçerlidir.
+      // rock-1: x=140, fw=12 → [134, 146), y=60, fh=5 → [56, 61).
+      // bench: fw=24 → x=122 → [110, 134) (rock ile değiyor ama çakışmıyor).
+      expect(canPlaceGardenItem(bench, 122, 60, v, items), isTrue);
+      // x=124 → [112, 136) (rock ile çakışır).
+      expect(canPlaceGardenItem(bench, 124, 60, v, items), isFalse);
+
+      // Kış değilken kardan adam görünmez ve engellemez.
+      expect(
+          canPlaceGardenItem(rock, 40, 180, v, items, winter: true), isFalse);
+      expect(
+          canPlaceGardenItem(rock, 40, 180, v, items, winter: false), isTrue);
+
+      // Yol kuralı: dikey yol x=100, width=12 (x ∈ (94, 106)).
+      // onPath == false olan bank yola konamaz.
+      expect(canPlaceGardenItem(bench, 100, 40, v, items), isFalse);
+      // Eğik yol (20,100)-(80,160), width=10: orta nokta (50,130) yasak.
+      expect(canPlaceGardenItem(rock, 50, 130, v, items), isFalse);
+      // onPath == true olan lamba yolun üstüne konabilir.
+      expect(canPlaceGardenItem(lamp, 100, 120, v, items), isTrue);
+    });
+
+    test('sürükleme, geçerli bırakma ve geçersiz bırakmada geri kayma', () {
+      final v = _testVillage();
+      final items = v.items;
+      final rock = items[2]; // (140, 60)
+      final ctrl = GardenEditController();
+
+      // Tutma farkı korunur: parmak (137, 56) → grabDx=+3, grabDy=+4.
+      expect(
+        ctrl.startDrag(rock, const Offset(137, 56), v, items),
+        isTrue,
+      );
+      expect(ctrl.isDragging, isTrue);
+
+      // Parmak (147.6, 76.2) → ham (150.6, 80.2) → 2'lik ızgarada (150, 80).
+      ctrl.updateDrag(const Offset(147.6, 76.2), v, items);
+      expect(ctrl.ghostX, 150);
+      expect(ctrl.ghostY, 80);
+      expect(ctrl.ghostValid, isTrue);
+
+      final okRes = ctrl.endDrag()!;
+      expect(okRes.valid, isTrue);
+      expect(okRes.moved, isTrue);
+      expect(okRes.x, 150);
+      expect(okRes.y, 80);
+      expect(ctrl.isDragging, isFalse);
+
+      // Geçersiz bırakma: göletin üstü → 0.25 sn geri kayma.
+      ctrl.startDrag(rock, const Offset(140, 60), v, items);
+      ctrl.updateDrag(const Offset(150, 150), v, items);
+      expect(ctrl.ghostValid, isFalse);
+      final badRes = ctrl.endDrag()!;
+      expect(badRes.valid, isFalse);
+      expect(badRes.moved, isFalse);
+
+      // Geri kayma ortasında eski ile yeni arasında olmalı.
+      ctrl.update(0.12);
+      final mid = ctrl.visualVillageFoot(rock);
+      expect(mid.dx, inExclusiveRange(140.0, 150.0));
+      expect(mid.dy, inExclusiveRange(60.0, 150.0));
+      // 0.25 sn dolunca tam eski konuma döner.
+      ctrl.update(0.20);
+      expect(ctrl.visualVillageFoot(rock), const Offset(140, 60));
+    });
+
+    test('ekran kenarı otomatik kaydırma hızı 40 px içinde devreye girer', () {
+      const size = Size(400, 800);
+      expect(computeEdgeAutoScroll(const Offset(200, 400), size), Offset.zero);
+      expect(computeEdgeAutoScroll(const Offset(10, 400), size).dx,
+          greaterThan(0));
+      expect(
+          computeEdgeAutoScroll(const Offset(390, 400), size).dx, lessThan(0));
+      expect(computeEdgeAutoScroll(const Offset(200, 10), size).dy,
+          greaterThan(0));
+      expect(
+          computeEdgeAutoScroll(const Offset(200, 790), size).dy, lessThan(0));
+    });
+  });
+
+  group('GardenScreen düzenleme modu widget testleri', () {
+    Future<(GardenLayout, _FakeGardenSync)> pumpFullVillage(
+        WidgetTester tester) async {
+      final gifts = [
+        for (final g in kGardenGifts)
+          GardenGift(
+            id: g.id,
+            title: g.title,
+            date: g.date,
+            plant: g.plant,
+            open: (_) async {},
+          ),
+      ];
+      final layout = GardenLayout(gifts.length);
+      tester.view.physicalSize = Size(layout.w * 2.0, layout.h * 2.0);
+      tester.view.devicePixelRatio = 1;
+      tester.view.padding = FakeViewPadding.zero;
+      addTearDown(tester.view.reset);
+
+      final sync = _FakeGardenSync();
+      await tester.pumpWidget(MaterialApp(
+        home: GardenScreen(
+          clock: () => DateTime(2027, 7, 3, 11),
+          gifts: gifts,
+          random: Random(5),
+          sync: sync,
+        ),
+      ));
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 400)));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // Tüm köyü ekrana sığdır (uzaklaştır).
+      final c = tester.getCenter(find.byType(GardenScreen));
+      final a = await tester.startGesture(c - const Offset(200, 0), pointer: 1);
+      final b = await tester.startGesture(c + const Offset(200, 0), pointer: 2);
+      await tester.pump();
+      for (var k = 1; k <= 12; k++) {
+        await a.moveTo(c - Offset(200 - k * 15.0, 0));
+        await b.moveTo(c + Offset(200 - k * 15.0, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await a.up();
+      await b.up();
+      for (var k = 0; k < 20; k++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      return (layout, sync);
+    }
+
+    (GardenItem, Point<int>) findMovableAndValidTarget(GardenLayout layout) {
+      // Kış değil (Temmuz); üstüne başka sprite binmeyen taşınabilir bir eşya seç.
+      for (final it in layout.items.reversed) {
+        if (!it.spec.movable || it.kind == 'snowman') continue;
+        // Bu eşyanın merkezini örten daha önde bir eşya olmasın.
+        final center = layout.itemRect(it).center;
+        var covered = false;
+        for (final other in layout.items) {
+          if (other.uid == it.uid || other.kind == 'snowman') continue;
+          if (other.y >= it.y && layout.itemRect(other).contains(center)) {
+            covered = true;
+            break;
+          }
+        }
+        if (covered) continue;
+        // Yakında geçerli, 2 birimlik ızgaraya oturan farklı bir nokta bul.
+        for (var dy = -40; dy <= 40; dy += 4) {
+          for (var dx = -40; dx <= 40; dx += 4) {
+            if (dx == 0 && dy == 0) continue;
+            final nx = snapToGardenGrid((it.x + dx).toDouble());
+            final ny = snapToGardenGrid((it.y + dy).toDouble());
+            if (nx == it.x && ny == it.y) continue;
+            if (canPlaceGardenItem(it, nx, ny, layout.village, layout.items,
+                winter: false)) {
+              return (it, Point(nx, ny));
+            }
+          }
+        }
+      }
+      throw StateError('Test için uygun taşınabilir eşya bulunamadı');
+    }
+
+    testWidgets(
+      'uzun basıp geçerli noktaya sürükleyip bırakınca save ızgara koordinatıyla çağrılır',
+      (tester) async {
+        final (layout, sync) = await pumpFullVillage(tester);
+        expect(sync.startPollingCalls, 1);
+        expect(sync.refreshCalls, 1);
+
+        final (item, target) = findMovableAndValidTarget(layout);
+        final grabWorld = layout.itemRect(item).center;
+        final dxWorld = target.x - item.x;
+        final dyWorld = target.y - item.y;
+        final startScreen = _worldToScreen(tester, grabWorld);
+        final endScreen = _worldToScreen(
+          tester,
+          grabWorld + Offset(dxWorld + 0.4, dyWorld - 0.3),
+        );
+
+        final g = await tester.startGesture(startScreen, pointer: 10);
+        // 380 ms eşiğinin üstüne çık: eşya havalanır.
+        await tester.pump(const Duration(milliseconds: 420));
+        await g.moveTo(endScreen);
+        await tester.pump(const Duration(milliseconds: 50));
+        await g.up();
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(sync.saved, hasLength(1));
+        final saved = sync.saved.single;
+        expect(saved.uid, item.uid);
+        expect(saved.x, target.x);
+        expect(saved.y, target.y);
+        expect(saved.x % 2, 0);
+        expect(saved.y % 2, 0);
+
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+        expect(sync.stopPollingCalls, 1);
+      },
+    );
+
+    testWidgets('geçersiz noktaya (gölet) bırakınca save çağrılmaz',
+        (tester) async {
+      final (layout, sync) = await pumpFullVillage(tester);
+      final (item, _) = findMovableAndValidTarget(layout);
+
+      final grabWorld = layout.itemRect(item).center;
+      final pondWorld =
+          Offset(layout.pond.x.toDouble(), layout.pond.y.toDouble());
+      final delta = pondWorld -
+          Offset(item.x.toDouble(), layout.worldY(item.y).toDouble());
+      final startScreen = _worldToScreen(tester, grabWorld);
+      final badScreen = _worldToScreen(tester, grabWorld + delta);
+
+      final g = await tester.startGesture(startScreen, pointer: 11);
+      await tester.pump(const Duration(milliseconds: 420));
+      await g.moveTo(badScreen);
+      await tester.pump(const Duration(milliseconds: 50));
+      await g.up();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(sync.saved, isEmpty);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
+
+    testWidgets('başlık tabelasına uzun basınca sıfırlama onayı açılır',
+        (tester) async {
+      final (layout, sync) = await pumpFullVillage(tester);
+      final titleScreen = _worldToScreen(tester, layout.title.center);
+
+      final g = await tester.startGesture(titleScreen, pointer: 12);
+      await tester.pump(const Duration(milliseconds: 420));
+      await g.up();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(
+        find.text('Bahçe düzeni varsayılana dönsün mü? (İkiniz için de)'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Sıfırla'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(sync.resetCalls, 1);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
+
+    testWidgets('uzak oyuncudan gelen taşıma kayarak uygulanır',
+        (tester) async {
+      final (layout, sync) = await pumpFullVillage(tester);
+      final (item, target) = findMovableAndValidTarget(layout);
+
+      sync.pushRemote(GardenMove(item.uid, target.x, target.y, 99999));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
+  });
+}

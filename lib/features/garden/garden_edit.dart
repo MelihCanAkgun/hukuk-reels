@@ -1,0 +1,401 @@
+import 'dart:math';
+import 'dart:ui';
+
+import 'garden_items.dart';
+
+/// Uzun basma süresi, sürükleme eşiği, kenar kaydırma marjı ve ızgara adımı.
+const Duration kEditLongPress = Duration(milliseconds: 380);
+const double kEditMoveSlop = 6.0;
+const double kEditEdgeMargin = 40.0;
+const int kEditGridSnap = 2;
+const int kEditBorderMargin = 2;
+const double kEditReturnDuration = 0.25;
+const double kEditSyncGlideDuration = 0.60;
+
+/// Köy koordinatını 2 birimlik ızgaraya yuvarlar.
+int snapToGardenGrid(double v) => (v / kEditGridSnap).round() * kEditGridSnap;
+
+/// İki tam sayı dikdörtgenin içleri çakışıyor mu? (Kenardan değme serbest.)
+bool rectsOverlap(Rectangle<int> a, Rectangle<int> b) =>
+    a.left < b.left + b.width &&
+    b.left < a.left + a.width &&
+    a.top < b.top + b.height &&
+    b.top < a.top + a.height;
+
+bool _segmentIntersectsRect(
+  double ax,
+  double ay,
+  double bx,
+  double by,
+  double x0,
+  double y0,
+  double x1,
+  double y1,
+) {
+  var t0 = 0.0, t1 = 1.0;
+  final dx = bx - ax, dy = by - ay;
+  bool clip(double p, double q) {
+    if (p == 0) return q >= 0;
+    final r = q / p;
+    if (p < 0) {
+      if (r > t1) return false;
+      if (r > t0) t0 = r;
+    } else {
+      if (r < t0) return false;
+      if (r < t1) t1 = r;
+    }
+    return true;
+  }
+
+  return clip(-dx, ax - x0) &&
+      clip(dx, x1 - ax) &&
+      clip(-dy, ay - y0) &&
+      clip(dy, y1 - ay) &&
+      t0 <= t1;
+}
+
+double _pointToRectDistSq(
+    double px, double py, double x0, double y0, double x1, double y1) {
+  final dx = px < x0 ? x0 - px : (px > x1 ? px - x1 : 0.0);
+  final dy = py < y0 ? y0 - py : (py > y1 ? py - y1 : 0.0);
+  return dx * dx + dy * dy;
+}
+
+double _pointToSegDistSq(
+    double px, double py, double ax, double ay, double bx, double by) {
+  final dx = bx - ax, dy = by - ay;
+  final len2 = dx * dx + dy * dy;
+  if (len2 <= 1e-12) {
+    final ex = px - ax, ey = py - ay;
+    return ex * ex + ey * ey;
+  }
+  final t = (((px - ax) * dx + (py - ay) * dy) / len2).clamp(0.0, 1.0);
+  final cx = ax + t * dx, cy = ay + t * dy;
+  final ex = px - cx, ey = py - cy;
+  return ex * ex + ey * ey;
+}
+
+/// [rect] ayak izi, [path] yolunun `width / 2` tamponlu alanına giriyor mu?
+bool rectHitsPath(Rectangle<int> rect, GardenPath path) {
+  final pts = path.points;
+  if (pts.isEmpty || path.width <= 0) return false;
+  final r = path.width / 2.0;
+  final r2 = r * r;
+  final x0 = rect.left.toDouble();
+  final y0 = rect.top.toDouble();
+  final x1 = (rect.left + rect.width).toDouble();
+  final y1 = (rect.top + rect.height).toDouble();
+
+  if (pts.length == 1) {
+    final p = pts.first;
+    return _pointToRectDistSq(p.x.toDouble(), p.y.toDouble(), x0, y0, x1, y1) <
+        r2;
+  }
+
+  for (var i = 0; i + 1 < pts.length; i++) {
+    final a = pts[i], b = pts[i + 1];
+    final ax = a.x.toDouble(), ay = a.y.toDouble();
+    final bx = b.x.toDouble(), by = b.y.toDouble();
+    if (_segmentIntersectsRect(ax, ay, bx, by, x0, y0, x1, y1)) return true;
+    var best = _pointToRectDistSq(ax, ay, x0, y0, x1, y1);
+    final dB = _pointToRectDistSq(bx, by, x0, y0, x1, y1);
+    if (dB < best) best = dB;
+    for (final (cx, cy) in [
+      (x0, y0),
+      (x1, y0),
+      (x0, y1),
+      (x1, y1),
+    ]) {
+      final d = _pointToSegDistSq(cx, cy, ax, ay, bx, by);
+      if (d < best) best = d;
+    }
+    if (best < r2) return true;
+  }
+  return false;
+}
+
+/// [item] eşyası ([nx], [ny]) köy ayak noktasına yerleştirilebilir mi?
+///
+/// Kurallar:
+/// - eşya taşınabilir olmalı;
+/// - ayak izi köy sınırları içinde (her kenardan 2 birim içeride);
+/// - ev, gölet ve diğer eşyaların ayak iziyle çakışmaz;
+/// - `onPath == false` ise hiçbir yol alanına girmez.
+bool canPlaceGardenItem(
+  GardenItem item,
+  int nx,
+  int ny,
+  GardenVillage village,
+  List<GardenItem> items, {
+  bool winter = true,
+}) {
+  final spec = item.spec;
+  if (!spec.movable) return false;
+  final fp = item.moved(nx, ny).footprint;
+  if (fp.left < kEditBorderMargin ||
+      fp.top < kEditBorderMargin ||
+      fp.left + fp.width > village.w - kEditBorderMargin ||
+      fp.top + fp.height > village.h - kEditBorderMargin) {
+    return false;
+  }
+  if (rectsOverlap(fp, village.cottageRect)) return false;
+  if (rectsOverlap(fp, village.pondRect)) return false;
+  for (final other in items) {
+    if (other.uid == item.uid) continue;
+    if (!winter && other.kind == 'snowman') continue;
+    if (rectsOverlap(fp, other.footprint)) return false;
+  }
+  if (!spec.onPath) {
+    for (final path in village.paths) {
+      if (rectHitsPath(fp, path)) return false;
+    }
+  }
+  return true;
+}
+
+/// Parmak ekran kenarına [edgeMargin] (40 px) yaklaşınca kamerayı kaydıracak
+/// ekran-piksel/sn hızını döndürür.
+Offset computeEdgeAutoScroll(
+  Offset screenPos,
+  Size viewSize, {
+  double edgeMargin = kEditEdgeMargin,
+  double maxSpeed = 220,
+}) {
+  if (viewSize.isEmpty || edgeMargin <= 0) return Offset.zero;
+  double axis(double pos, double span) {
+    if (pos < edgeMargin) {
+      return ((edgeMargin - pos) / edgeMargin).clamp(0.0, 1.0) * maxSpeed;
+    }
+    if (pos > span - edgeMargin) {
+      return -((pos - (span - edgeMargin)) / edgeMargin).clamp(0.0, 1.0) *
+          maxSpeed;
+    }
+    return 0;
+  }
+
+  return Offset(
+    axis(screenPos.dx, viewSize.width),
+    axis(screenPos.dy, viewSize.height),
+  );
+}
+
+/// Sürükleme bırakılınca dönen sonuç.
+class GardenDropResult {
+  const GardenDropResult({
+    required this.item,
+    required this.x,
+    required this.y,
+    required this.valid,
+    required this.moved,
+  });
+
+  final GardenItem item;
+  final int x, y;
+  final bool valid;
+  final bool moved;
+}
+
+class _ItemGlide {
+  _ItemGlide(this.fromX, this.fromY, this.toX, this.toY, this.duration);
+
+  final double fromX, fromY, toX, toY, duration;
+  double elapsed = 0;
+
+  double get progress =>
+      duration <= 0 ? 1.0 : (elapsed / duration).clamp(0.0, 1.0);
+
+  Offset get position {
+    final p = progress;
+    final e = 1 - pow(1 - p, 3).toDouble();
+    return Offset(fromX + (toX - fromX) * e, fromY + (toY - fromY) * e);
+  }
+}
+
+/// Saf Dart bahçe düzenleme denetleyicisi: sürükle-bırak durumu, ızgaraya
+/// tutunma, geçerlilik, geri kayma (0.25 sn), uzak oyuncu kayması (0.6 sn)
+/// ve bırakma sıçraması.
+class GardenEditController {
+  GardenItem? _dragging;
+  double _grabDx = 0, _grabDy = 0;
+  int _ghostX = 0, _ghostY = 0;
+  bool _ghostValid = false;
+  double _dragElapsed = 0;
+
+  final Map<String, _ItemGlide> _glides = {};
+  final Map<String, double> _bounces = {};
+
+  static const _bounceDuration = 0.26;
+
+  bool get isDragging => _dragging != null;
+  GardenItem? get dragging => _dragging;
+  int get ghostX => _ghostX;
+  int get ghostY => _ghostY;
+  bool get ghostValid => _ghostValid;
+
+  /// Kaldırılan eşyanın yukarı yükselmesi (1..2 birim yumuşak salınım).
+  double get dragLift =>
+      isDragging ? 1.0 + 0.5 * (1 + sin(_dragElapsed * 7.0)) : 0.0;
+
+  /// Sürüklenen eşyanın hayalet ayak izi (köy koordinatı).
+  Rectangle<int>? get ghostFootprint =>
+      _dragging?.moved(_ghostX, _ghostY).footprint;
+
+  bool get hasActiveAnimations =>
+      isDragging || _glides.isNotEmpty || _bounces.isNotEmpty;
+
+  /// [item] eşyasını sürüklemeye başlar; tutma farkını korur.
+  bool startDrag(
+    GardenItem item,
+    Offset fingerVillage,
+    GardenVillage village,
+    List<GardenItem> items, {
+    bool winter = true,
+  }) {
+    if (!item.spec.movable) return false;
+    _dragging = item;
+    _grabDx = item.x - fingerVillage.dx;
+    _grabDy = item.y - fingerVillage.dy;
+    _ghostX = item.x;
+    _ghostY = item.y;
+    _ghostValid = canPlaceGardenItem(item, _ghostX, _ghostY, village, items,
+        winter: winter);
+    _dragElapsed = 0;
+    _glides.remove(item.uid);
+    _bounces.remove(item.uid);
+    return true;
+  }
+
+  /// Parmağın yeni köy konumuna göre eşyayı 2 birimlik ızgarada günceller.
+  void updateDrag(
+    Offset fingerVillage,
+    GardenVillage village,
+    List<GardenItem> items, {
+    bool winter = true,
+  }) {
+    final item = _dragging;
+    if (item == null) return;
+    _ghostX = snapToGardenGrid(fingerVillage.dx + _grabDx);
+    _ghostY = snapToGardenGrid(fingerVillage.dy + _grabDy);
+    _ghostValid = canPlaceGardenItem(
+      item,
+      _ghostX,
+      _ghostY,
+      village,
+      items,
+      winter: winter,
+    );
+  }
+
+  /// Sürüklemeyi bitirir: geçerliyse sıçrama başlatır, değilse 0.25 sn'de
+  /// eski yerine kayar.
+  GardenDropResult? endDrag() {
+    final item = _dragging;
+    if (item == null) return null;
+    final nx = _ghostX, ny = _ghostY, valid = _ghostValid;
+    final moved = valid && (nx != item.x || ny != item.y);
+    _dragging = null;
+    _dragElapsed = 0;
+    if (!valid) {
+      if (nx != item.x || ny != item.y) {
+        startGlide(
+          item.uid,
+          nx.toDouble(),
+          ny.toDouble(),
+          item.x.toDouble(),
+          item.y.toDouble(),
+          duration: kEditReturnDuration,
+        );
+      }
+    } else {
+      triggerBounce(item.uid);
+    }
+    return GardenDropResult(
+      item: item,
+      x: nx,
+      y: ny,
+      valid: valid,
+      moved: moved,
+    );
+  }
+
+  /// Sürüklemeyi kaydetmeden iptal eder (ör. işletim sistemi kesintisi).
+  void cancelDrag() {
+    final item = _dragging;
+    if (item == null) return;
+    final nx = _ghostX, ny = _ghostY;
+    _dragging = null;
+    _dragElapsed = 0;
+    if (nx != item.x || ny != item.y) {
+      startGlide(
+        item.uid,
+        nx.toDouble(),
+        ny.toDouble(),
+        item.x.toDouble(),
+        item.y.toDouble(),
+        duration: kEditReturnDuration,
+      );
+    }
+  }
+
+  /// Bir eşyayı eski yerinden yeni yerine kaydırır (uzak eşitleme: 0.6 sn).
+  void startGlide(
+    String uid,
+    double fromX,
+    double fromY,
+    double toX,
+    double toY, {
+    double duration = kEditSyncGlideDuration,
+  }) {
+    if ((fromX - toX).abs() < 0.01 && (fromY - toY).abs() < 0.01) return;
+    _glides[uid] = _ItemGlide(fromX, fromY, toX, toY, duration);
+  }
+
+  /// Geçerli bırakmada kısa bir zıplama başlatır.
+  void triggerBounce(String uid) {
+    _bounces[uid] = 0;
+  }
+
+  /// Sürükleme, kayma ve bırakma sıçramalarını [dt] saniye ilerletir.
+  void update(double dt) {
+    if (isDragging) _dragElapsed += dt;
+    if (_glides.isNotEmpty) {
+      final done = <String>[];
+      _glides.forEach((uid, g) {
+        g.elapsed += dt;
+        if (g.elapsed >= g.duration) done.add(uid);
+      });
+      for (final uid in done) {
+        _glides.remove(uid);
+      }
+    }
+    if (_bounces.isNotEmpty) {
+      final done = <String>[];
+      _bounces.forEach((uid, age) {
+        final next = age + dt;
+        if (next >= _bounceDuration) {
+          done.add(uid);
+        } else {
+          _bounces[uid] = next;
+        }
+      });
+      for (final uid in done) {
+        _bounces.remove(uid);
+      }
+    }
+  }
+
+  /// Eşyanın ekrandaki güncel köy ayak noktası (kayma varsa ara konum).
+  Offset visualVillageFoot(GardenItem item) {
+    final g = _glides[item.uid];
+    if (g != null) return g.position;
+    return Offset(item.x.toDouble(), item.y.toDouble());
+  }
+
+  /// Bırakma sıçraması için yukarı dikey kayma (0..2 birim).
+  double bounceOffset(String uid) {
+    final age = _bounces[uid];
+    if (age == null) return 0;
+    final p = (age / _bounceDuration).clamp(0.0, 1.0);
+    return (sin(p * pi * 1.5).abs() * (1 - p) * 2.2);
+  }
+}

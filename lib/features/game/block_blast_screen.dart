@@ -26,6 +26,9 @@ import '../reels/widgets/music_button.dart';
 import '../../core/widgets/pressable.dart';
 import '../../core/widgets/fit_panel.dart';
 import '../../core/services/activity_area.dart';
+import '../shop/earn.dart';
+import '../shop/gold_coin.dart';
+import '../shop/shop_contract.dart';
 
 /// Block Blast benzeri bulmaca: 8×8 ızgaraya 3 parçayı sürükleyip yerleştir;
 /// dolan satır/sütunlar patlar. Hiçbir parça sığmazsa oyun biter.
@@ -106,6 +109,39 @@ class _BlockBlastScreenState extends State<BlockBlastScreen>
 
   /// Izgara boyutu: 8, genişletme jokeriyle 9.
   int get _n => _game.size;
+
+  // ── Altınlar (yalnız bu cihazda; tahta/ağ durumunu etkilemez) ──
+  /// Altın taşıyan hücreler (satır * n + sütun).
+  final Set<int> _goldCells = {};
+  int _coins = 0;
+  bool _battlePaid = false;
+  final _goldRng = Random(11);
+
+  /// Konan parçanın hücrelerinden sonra: silinen çizgilerdeki altınlar
+  /// toplanır (kombo 3+ iki katı), sonra ~6 parçada bir yeni altın konur.
+  void _goldAfterMove(Set<int> placed, BlockMove move) {
+    final hit = _goldCells.where(move.clearedCells.containsKey).toList();
+    if (hit.isNotEmpty) {
+      final got = hit.length * (_game.combo >= 3 ? 2 : 1);
+      _coins += got;
+      _goldCells.removeAll(hit);
+      SfxService.instance.coin(_coins);
+      _feedback = '${_feedback.isEmpty ? '' : '$_feedback · '}+$got ALTIN';
+    }
+    final free = [
+      for (final c in placed)
+        if (!move.clearedCells.containsKey(c)) c
+    ];
+    if (free.isNotEmpty && _goldRng.nextInt(6) == 0) {
+      _goldCells.add(free[_goldRng.nextInt(free.length)]);
+    }
+  }
+
+  void _resetGold() {
+    _goldCells.clear();
+    _coins = 0;
+  }
+
   double _cell = 40; // build'de hesaplanır
   bool _sideTray = false; // yatay ekran: tepsi tahtanın sağında
   static const double _lift = 64; // parmağın belirgin şekilde üstünde göster
@@ -260,6 +296,7 @@ class _BlockBlastScreenState extends State<BlockBlastScreen>
     _feedback = '';
     _celebration = null;
     _game = BlockBlastEngine(random: _rng);
+    _resetGold();
     _boardRevision++;
     _over = false;
     _newRecord = false;
@@ -414,6 +451,9 @@ class _BlockBlastScreenState extends State<BlockBlastScreen>
     final move = _game.place(idx, tr, tc);
     if (move == null) return;
     _boardRevision++;
+    final placedCells = {
+      for (final cell in p.cells) (tr + cell[0]) * _n + tc + cell[1]
+    };
     if (_battle != null) {
       _predicted = true;
       _battle!.place(idx, tr, tc);
@@ -423,6 +463,7 @@ class _BlockBlastScreenState extends State<BlockBlastScreen>
         : move.lines > 0
             ? '${move.lines > 1 ? "${move.lines} ÇİZGİ · " : ""}+${move.points}'
             : '';
+    _goldAfterMove(placedCells, move);
     _save();
     if (!MediaQuery.disableAnimationsOf(context)) {
       if (_boardFx.isEmpty) _fxClock.value = 0;
@@ -502,6 +543,15 @@ class _BlockBlastScreenState extends State<BlockBlastScreen>
     if (!mounted || _battle?.mine == null) return;
     final session = _battle!;
     final mine = session.mine!;
+    if (session.status == 'finished' && !_battlePaid) {
+      // Maç bitti: toplanan altınlar + galibiyet/mağlubiyet ödülü (bir kez).
+      _battlePaid = true;
+      final won = session.state?['winner'] == session.me;
+      GoldRewards.instance
+          .reward(
+              context, EarnSource.battle, EarnRules.battle(_coins, won: won))
+          .ignore();
+    }
     final reset = _battleOut != mine['boardOuts'];
     final round = session.round;
     final roundChanged = round != _battleRound;
@@ -522,6 +572,7 @@ class _BlockBlastScreenState extends State<BlockBlastScreen>
       _battleOut = mine['boardOuts'];
       _battleRound = round;
       _finishDrag();
+      if (reset || roundChanged || resized) _goldCells.clear();
       if (reset || roundChanged) {
         _fxClock.stop();
         _boardFx.reset();
@@ -673,6 +724,9 @@ class _BlockBlastScreenState extends State<BlockBlastScreen>
 
   void _finishGame() {
     _over = true;
+    GoldRewards.instance
+        .reward(context, EarnSource.block, EarnRules.collected(_coins))
+        .ignore();
     unawaited(ProgressService.instance.clearBlockGame());
     HapticFeedback.heavyImpact();
     SfxService.instance.gameOver();
@@ -1236,6 +1290,12 @@ class _BlockBlastScreenState extends State<BlockBlastScreen>
                           painter: BlockBoardFxPainter(
                               _fxClock, _boardFx, _grid, _palette, _preview),
                         )))),
+            if (_goldCells.isNotEmpty)
+              Positioned.fill(
+                  child: IgnorePointer(
+                      child: CustomPaint(
+                          painter: _GoldCellPainter(
+                              Set.of(_goldCells), _n, _boardRevision)))),
             if (_battle != null && _battle!.status == 'countdown')
               Positioned.fill(
                   child: IgnorePointer(
@@ -1945,4 +2005,28 @@ class _PiecePainter extends CustomPainter {
   @override
   bool shouldRepaint(_PiecePainter old) =>
       old.piece != piece || old.color != color || old.alpha != alpha;
+}
+
+/// Altın taşıyan hücrelerin üstüne küçük piksel altın çizer.
+class _GoldCellPainter extends CustomPainter {
+  _GoldCellPainter(this.cells, this.n, this.revision);
+  final Set<int> cells;
+  final int n, revision;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cell = size.width / n;
+    final px = (cell * .55 / 9).floorToDouble().clamp(1.0, 4.0);
+    for (final i in cells) {
+      final r = i ~/ n, c = i % n;
+      paintGoldCoin(canvas, c * cell + (cell - 9 * px) / 2,
+          r * cell + (cell - 9 * px) / 2, px);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GoldCellPainter old) =>
+      old.revision != revision ||
+      old.n != n ||
+      old.cells.length != cells.length;
 }

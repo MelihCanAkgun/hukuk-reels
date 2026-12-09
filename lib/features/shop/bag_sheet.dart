@@ -1,0 +1,211 @@
+import 'package:flutter/material.dart';
+
+import '../../core/widgets/pixel_text.dart';
+import '../garden/garden_growth.dart';
+import '../garden/garden_shop_kinds.dart';
+import 'gold_coin.dart';
+import 'gold_pill.dart';
+import 'kind_sprite.dart';
+import 'shop_contract.dart';
+import 'shop_screen.dart';
+import 'wallet_store.dart';
+
+const _paper = Color(0xFFFFF4DE), _ink = Color(0xFF2E2018);
+const _font = 'PixelifySans';
+
+/// Çanta: satın alınıp henüz bahçeye konmamış eşyalar. [onPlace] verilirse
+/// "Bahçeye koy" görünür (çağrılınca çanta ve pazar kapanır, bahçe
+/// yerleştirme kipine geçer).
+Future<void> showBag(BuildContext outer,
+    {void Function(InventoryItem item)? onPlace}) {
+  return showModalBottomSheet<void>(
+    context: outer,
+    isScrollControlled: true,
+    backgroundColor: _paper,
+    shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(14))),
+    builder: (sheet) => DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: .6,
+      maxChildSize: .92,
+      builder: (context, scroll) => ValueListenableBuilder<List<InventoryItem>>(
+        valueListenable: WalletStore.instance.inventory,
+        builder: (context, inv, _) {
+          final bag = [
+            for (final i in inv)
+              if (!i.placed) i
+          ];
+          // Aynı tür ve görünüm tek satırda: "Çit ×4" (KOY/SAT birini işler).
+          final groups = <(String, int), List<InventoryItem>>{};
+          for (final i in bag) {
+            (groups[(i.kind, i.variant)] ??= []).add(i);
+          }
+          final placed = [
+            for (final i in inv)
+              if (i.placed) i
+          ];
+          return ListView(
+            controller: scroll,
+            padding: EdgeInsets.fromLTRB(
+                14, 14, 14, 14 + MediaQuery.paddingOf(context).bottom),
+            children: [
+              const Center(child: PixelText('ÇANTA', px: 3)),
+              const SizedBox(height: 12),
+              if (bag.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 30),
+                  child: Column(children: [
+                    GoldCoin(px: 4),
+                    SizedBox(height: 10),
+                    Text('Çantan boş. Pazardan bir şey al!',
+                        style: TextStyle(
+                            fontFamily: _font, fontSize: 16, color: _ink)),
+                  ]),
+                ),
+              for (final g in groups.values)
+                _BagRow(
+                  item: g.first,
+                  count: g.length,
+                  onPlace: onPlace == null
+                      ? null
+                      : () {
+                          final nav = Navigator.of(outer);
+                          Navigator.of(sheet).pop();
+                          // Pazar açıksa onu da kapat: bahçe görünsün.
+                          nav.popUntil((r) => r.settings.name != 'shop');
+                          onPlace(g.first);
+                        },
+                ),
+              if (placed.isNotEmpty)
+                ExpansionTile(
+                  title: Text('Bahçede (${placed.length})',
+                      style: const TextStyle(
+                          fontFamily: _font, fontSize: 16, color: _ink)),
+                  children: [
+                    for (final g in {
+                      for (final i in placed)
+                        (i.kind, i.variant): [
+                          for (final j in placed)
+                            if (j.kind == i.kind && j.variant == i.variant) j
+                        ]
+                    }.values)
+                      ListTile(
+                        leading: SizedBox(
+                            width: 56,
+                            height: 56,
+                            child: Center(
+                                child: KindSprite(g.first.kind,
+                                    variant: g.first.variant, fill: true))),
+                        title: Text(
+                            '${gardenKind(g.first.kind)?.label ?? g.first.kind}'
+                            '${g.length > 1 ? ' ×${g.length}' : ''}',
+                            style: const TextStyle(
+                                fontFamily: _font, color: _ink)),
+                        subtitle: Text('Bahçede basılı tutup taşıyabilirsin',
+                            style: TextStyle(
+                                fontFamily: _font,
+                                color: _ink.withValues(alpha: .6))),
+                      ),
+                  ],
+                ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
+}
+
+class _BagRow extends StatelessWidget {
+  const _BagRow({required this.item, this.count = 1, this.onPlace});
+  final InventoryItem item;
+  final int count;
+  final VoidCallback? onPlace;
+
+  @override
+  Widget build(BuildContext context) {
+    final back = (item.price * kSellBack).round();
+    final grows = kGrowthSpecs.containsKey(item.kind);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF3E4C6),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: _ink, width: 2),
+      ),
+      child: Row(children: [
+        Stack(clipBehavior: Clip.none, children: [
+          Container(
+            width: 80,
+            height: 80,
+            decoration: BoxDecoration(
+                color: const Color(0xFFBFE3A0),
+                borderRadius: BorderRadius.circular(4)),
+            alignment: Alignment.bottomCenter,
+            padding: const EdgeInsets.all(4),
+            child: KindSprite(item.kind, variant: item.variant, fill: true),
+          ),
+          if (count > 1)
+            Positioned(
+              top: -6,
+              right: -8,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFD24A),
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(color: _ink, width: 2),
+                ),
+                child: Text('×$count',
+                    style: const TextStyle(
+                        fontFamily: _font,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: _ink)),
+              ),
+            ),
+        ]),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+              grows
+                  ? '${gardenKind(item.kind)?.label ?? item.kind} '
+                      '${kGrowthSpecs[item.kind]!.stages >= 4 ? 'fidanı' : 'tohumu'}'
+                  : gardenKind(item.kind)?.label ?? item.kind,
+              style: const TextStyle(
+                  fontFamily: _font,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: _ink)),
+        ),
+        if (onPlace != null) ...[
+          SizedBox(
+              width: 92, child: woodButton('KOY', onPlace!, primary: true)),
+          const SizedBox(width: 6),
+        ],
+        SizedBox(
+          width: 92,
+          child: woodButton('SAT ${formatGold(back)}', () async {
+            final ok = await showDialog<bool>(
+              context: context,
+              builder: (d) => AlertDialog(
+                title: const Text('Satılsın mı?'),
+                content: Text('${formatGold(back)} altın geri alırsın.'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(d, false),
+                      child: const Text('Vazgeç')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(d, true),
+                      child: const Text('Sat')),
+                ],
+              ),
+            );
+            if (ok == true) await WalletStore.instance.sell(item.id);
+          }),
+        ),
+      ]),
+    );
+  }
+}

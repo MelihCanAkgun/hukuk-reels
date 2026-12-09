@@ -35,7 +35,8 @@ test('every data endpoint requires one of the two player codes', async () => {
   const guess = 'Z'.repeat(43);
   for (const [path, data] of [['/board'], ['/avatar?id=1'], ['/avatar?id=2'], ['/avatar/full?id=1'],
     ['/score', {score: 1}], ['/profile', {name: 'x'}], ['/message', {message: 'x'}],
-    ['/avatar/delete', {}], ['/battle/create', {}], ['/subscribe', {}]]) {
+    ['/avatar/delete', {}], ['/battle/create', {}], ['/subscribe', {}],
+    ['/garden'], ['/garden/move', {uid: 'tree-1', x: 0, y: 0, at: 1}], ['/garden/reset', {}]]) {
     assert.equal((await call(path, data, {token: null})).status, 401, path);
     assert.equal((await call(path, data, {token: guess})).status, 401, path);
   }

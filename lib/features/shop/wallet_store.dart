@@ -1,0 +1,533 @@
+// Sunucuya bağlı ORTAK kumbara, market ve çanta. Herkese açık API aynı:
+// [WalletStore.instance]. Yerel önbellek (SharedPreferences) anında ve
+// çevrimdışı gösterim sağlar; kazançlar iyimser eklenir ve kalıcı bir kuyruğa
+// (idempotency kimlikleriyle) yazılır; alış/satış/yerleştirme yalnız çevrimiçi.
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../core/services/social_bridge.dart';
+import '../garden/garden_sync.dart';
+import 'shop_contract.dart';
+
+/// Sunucu iletişim katmanı (testlerde sahte taşıyıcı verilebilir). Yanıtlar
+/// köprüyle aynı: hata `{error, status}`, oturum yoksa `{connected: false}`.
+abstract class WalletTransport {
+  Future<Map<String, dynamic>> get();
+  Future<Map<String, dynamic>> earn(String source, int amount, String id);
+  Future<Map<String, dynamic>> buy(String kind, int variant, {int count = 1});
+  Future<Map<String, dynamic>> sell(int id);
+  Future<Map<String, dynamic>> place(int id, int x, int y);
+  Future<Map<String, dynamic>> stash(String uid);
+}
+
+class _BridgeWalletTransport implements WalletTransport {
+  const _BridgeWalletTransport();
+  @override
+  Future<Map<String, dynamic>> get() => walletCall('walletGet');
+  @override
+  Future<Map<String, dynamic>> earn(String source, int amount, String id) =>
+      walletCall('walletEarn', {'source': source, 'amount': amount, 'id': id});
+  @override
+  Future<Map<String, dynamic>> buy(String kind, int variant, {int count = 1}) =>
+      walletCall('shopBuy', {
+        'kind': kind,
+        'variant': variant,
+        if (count != 1) 'count': count,
+      });
+  @override
+  Future<Map<String, dynamic>> sell(int id) =>
+      walletCall('shopSell', {'id': id});
+  @override
+  Future<Map<String, dynamic>> place(int id, int x, int y) =>
+      walletCall('shopPlace', {'id': id, 'x': x, 'y': y});
+  @override
+  Future<Map<String, dynamic>> stash(String uid) =>
+      walletCall('shopStash', {'uid': uid});
+}
+
+/// Gönderilmeyi bekleyen kazanç (iyimser gösterilir, kimliği sunucuda bir kez
+/// işlenir).
+class _QueuedEarn {
+  const _QueuedEarn(this.id, this.source, this.amount, this.granted, this.day);
+  final String id, source, day;
+  final int amount;
+
+  /// İstemcinin iyimser tahmini (sınırlardan sonra).
+  final int granted;
+
+  Map<String, Object> toJson() => {
+        'id': id,
+        'source': source,
+        'amount': amount,
+        'granted': granted,
+        'day': day,
+      };
+
+  static _QueuedEarn? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final id = j['id'], s = j['source'], a = j['amount'], g = j['granted'];
+    if (id is! String || s is! String || a is! num || g is! num) return null;
+    return _QueuedEarn(
+        id, s, a.toInt(), g.toInt(), (j['day'] as String?) ?? '');
+  }
+}
+
+class WalletStore with WidgetsBindingObserver implements WalletApi {
+  WalletStore._({
+    WalletTransport? transport,
+    SharedPreferences? prefs,
+    int Function()? now,
+    String Function()? newId,
+  })  : _transport = transport ?? const _BridgeWalletTransport(),
+        _clock = now ?? (() => DateTime.now().millisecondsSinceEpoch),
+        _newId = newId ?? _randomId {
+    if (prefs != null) {
+      _prefs = prefs;
+      _hydrate(prefs);
+      _loaded = true;
+    }
+  }
+
+  /// Testler için yalıtılmış örnek.
+  @visibleForTesting
+  factory WalletStore.forTesting({
+    required WalletTransport transport,
+    SharedPreferences? prefs,
+    int Function()? now,
+    String Function()? newId,
+  }) =>
+      WalletStore._(transport: transport, prefs: prefs, now: now, newId: newId);
+
+  static final WalletStore instance = WalletStore._();
+
+  static const _kKey = 'wallet_v1';
+  static const retryDelay = Duration(seconds: 20);
+
+  final WalletTransport _transport;
+  final int Function() _clock;
+  final String Function() _newId;
+
+  final _gold = ValueNotifier<int>(0);
+  final _today = ValueNotifier<int>(0);
+  final _inv = ValueNotifier<List<InventoryItem>>(const []);
+  final _history = ValueNotifier<List<WalletEntry>>(const []);
+
+  // Sunucunun son bildirdiği değerler; ekrandaki = bunlar + kuyruktakiler.
+  int _srvGold = 0, _srvToday = 0;
+  String _day = '', _dailyDay = '';
+  final _queue = <_QueuedEarn>[];
+
+  SharedPreferences? _prefs;
+  bool _loaded = false, _observing = false, _disposed = false;
+  Future<void>? _loading, _flushing, _refreshing;
+  Future<void> _writeChain = Future.value();
+  Timer? _retry;
+
+  @override
+  ValueListenable<int> get gold => _touch(_gold);
+  @override
+  ValueListenable<int> get earnedToday => _touch(_today);
+  @override
+  ValueListenable<List<InventoryItem>> get inventory => _touch(_inv);
+  @override
+  ValueListenable<List<WalletEntry>> get history => _touch(_history);
+
+  // İlk erişimde önbelleği yükler ve uygulama öne gelince yenilemeyi kurar.
+  ValueListenable<T> _touch<T>(ValueListenable<T> v) {
+    if (!_loaded && _loading == null && !_disposed) unawaited(_ensureLoaded());
+    _observe();
+    return v;
+  }
+
+  @visibleForTesting
+  int get queuedCount => _queue.length;
+
+  static String _randomId() {
+    final r = Random.secure();
+    final tail = List.generate(10, (_) => r.nextInt(36).toRadixString(36));
+    return 'e${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}'
+        '${tail.join()}';
+  }
+
+  /// Türkiye günü (UTC+3 sabit), sunucuyla aynı gün sınırı.
+  String _dayOf(int ms) {
+    final d = DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true)
+        .add(const Duration(hours: 3));
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${d.year}-${two(d.month)}-${two(d.day)}';
+  }
+
+  int get _queuedGold => _queue.fold(0, (a, q) => a + q.granted);
+
+  int get _queuedToday => _queue
+      .where((q) => q.source != 'daily' && q.day == _day)
+      .fold(0, (a, q) => a + q.granted);
+
+  void _publish() {
+    if (_disposed) return;
+    _gold.value = _srvGold + _queuedGold;
+    _today.value = _srvToday + _queuedToday;
+  }
+
+  /// Gün değiştiyse günlük sayaçları sıfırlar.
+  void _rollover() {
+    final d = _dayOf(_clock());
+    if (d == _day) return;
+    _day = d;
+    _srvToday = 0;
+    _publish();
+  }
+
+  void _observe() {
+    if (_observing || _disposed) return;
+    try {
+      WidgetsBinding.instance.addObserver(this);
+      _observing = true;
+    } catch (_) {
+      // Saf birim testlerinde WidgetsBinding kurulu olmayabilir.
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(refresh());
+  }
+
+  @visibleForTesting
+  void dispose() {
+    _disposed = true;
+    _retry?.cancel();
+    if (_observing) {
+      _observing = false;
+      try {
+        WidgetsBinding.instance.removeObserver(this);
+      } catch (_) {}
+    }
+  }
+
+  // ── Önbellek ──
+
+  Future<void> _ensureLoaded() {
+    if (_loaded || _disposed) return Future.value();
+    return _loading ??= () async {
+      try {
+        _prefs ??= await SharedPreferences.getInstance()
+            .timeout(const Duration(seconds: 3));
+      } catch (_) {
+        _prefs = null;
+      }
+      final p = _prefs;
+      if (p != null && !_disposed) _hydrate(p);
+    }()
+        .whenComplete(() {
+      _loaded = true;
+      _loading = null;
+    });
+  }
+
+  void _hydrate(SharedPreferences p) {
+    final raw = p.getString(_kKey);
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final m = jsonDecode(raw);
+      if (m is! Map) return;
+      _srvGold = (m['gold'] as num?)?.toInt() ?? 0;
+      _srvToday = (m['today'] as num?)?.toInt() ?? 0;
+      _day = (m['day'] as String?) ?? '';
+      _dailyDay = (m['dailyDay'] as String?) ?? '';
+      _queue
+        ..clear()
+        ..addAll([
+          for (final j in (m['queue'] as List? ?? const []))
+            if (_QueuedEarn.fromJson(j) case final q?) q
+        ]);
+      _inv.value = [
+        for (final j in (m['inventory'] as List? ?? const []))
+          if (_itemFromJson(j) case final i?) i
+      ];
+      _history.value = [
+        for (final j in (m['history'] as List? ?? const []))
+          if (j is Map)
+            WalletEntry(
+                (j['delta'] as num?)?.toInt() ?? 0,
+                (j['reason'] as String?) ?? '',
+                (j['player'] as num?)?.toInt() ?? 0,
+                (j['at'] as num?)?.toInt() ?? 0)
+      ];
+      _rollover();
+      _publish();
+    } catch (_) {}
+  }
+
+  Future<void> _persist() {
+    final p = _prefs;
+    if (p == null || _disposed) return Future.value();
+    final payload = jsonEncode({
+      'gold': _srvGold,
+      'today': _srvToday,
+      'day': _day,
+      'dailyDay': _dailyDay,
+      'queue': [for (final q in _queue) q.toJson()],
+      'inventory': [for (final i in _inv.value) _itemToJson(i)],
+      'history': [
+        for (final h in _history.value)
+          {'delta': h.delta, 'reason': h.reason, 'player': h.player, 'at': h.at}
+      ],
+    });
+    // Yazımları sıraya al: eski yazım yenisinin üstüne binmesin.
+    return _writeChain = _writeChain.then((_) async {
+      try {
+        await p.setString(_kKey, payload);
+      } catch (_) {}
+    });
+  }
+
+  static Map<String, Object?> _itemToJson(InventoryItem i) => {
+        'id': i.id,
+        'kind': i.kind,
+        'variant': i.variant,
+        'price': i.price,
+        'bought_by': i.boughtBy,
+        'at': i.at,
+        'placed_uid': i.placedUid,
+      };
+
+  static InventoryItem? _itemFromJson(Object? j) {
+    if (j is! Map) return null;
+    final id = j['id'], kind = j['kind'];
+    if (id is! num || kind is! String) return null;
+    return InventoryItem(
+      id: id.toInt(),
+      kind: kind,
+      variant: (j['variant'] as num?)?.toInt() ?? 0,
+      price: (j['price'] as num?)?.toInt() ?? 0,
+      boughtBy: (j['bought_by'] as num?)?.toInt() ?? 0,
+      at: (j['at'] as num?)?.toInt() ?? 0,
+      placedUid: j['placed_uid'] as String?,
+    );
+  }
+
+  static bool _failed(Map<String, dynamic> r) =>
+      r['connected'] == false || r['error'] != null;
+
+  static bool _permanent(Map<String, dynamic> r) =>
+      r['error'] != null && r['status'] == 400;
+
+  // ── Kazanç ──
+
+  @override
+  Future<int> earn(EarnSource source, int amount) async {
+    try {
+      await _ensureLoaded();
+      _rollover();
+      final isDaily = source == EarnSource.daily;
+      if (isDaily && _dailyDay == _day) return 0;
+      final room =
+          isDaily ? kEarnMaxPerEvent[source]! : kEarnDailyCap - _today.value;
+      final got = amount.clamp(0, room.clamp(0, kEarnMaxPerEvent[source]!));
+      if (got <= 0) return 0;
+      if (isDaily) _dailyDay = _day;
+      _queue.add(_QueuedEarn(_newId(), source.name, got, got, _day));
+      _publish();
+      await _persist();
+      unawaited(_flush());
+      return got;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /// Kuyruğu sırayla gönderir; ağ yoksa bekler (sonraki yenileme/yeniden dene).
+  Future<void> _flush() => _flushing ??= _drain().whenComplete(() {
+        _flushing = null;
+      });
+
+  Future<void> _drain() async {
+    _retry?.cancel();
+    _retry = null;
+    while (!_disposed && _queue.isNotEmpty) {
+      final q = _queue.first;
+      Map<String, dynamic> r;
+      try {
+        r = await _transport.earn(q.source, q.amount, q.id);
+      } catch (_) {
+        r = const {'error': 'Bağlantı kurulamadı.'};
+      }
+      if (_disposed) return;
+      if (r['connected'] == false) return; // giriş yok: yerelde kalır
+      if (_failed(r)) {
+        if (_permanent(r)) {
+          _queue.removeAt(0); // geçersiz istek kuyruğu tıkamasın
+          _publish();
+          await _persist();
+          continue;
+        }
+        if (r['status'] != 401 && r['status'] != 403) {
+          _retry = Timer(retryDelay, () => unawaited(_flush()));
+        }
+        return;
+      }
+      _queue.removeAt(0);
+      final g = (r['gold'] as num?)?.toInt();
+      final t = (r['earned_today'] as num?)?.toInt();
+      if (g != null) _srvGold = g;
+      if (t != null && q.day == _day) _srvToday = t;
+      _publish();
+      await _persist();
+    }
+  }
+
+  // ── Market, çanta ──
+
+  /// Çevrimiçi işlem öncesi bekleyen kazançları gönderir (bakiye güncel olsun).
+  Future<void> _prepare() async {
+    await _ensureLoaded();
+    _rollover();
+    await _flush();
+  }
+
+  void _applyGold(Map<String, dynamic> r) {
+    final g = (r['gold'] as num?)?.toInt();
+    if (g != null) _srvGold = g;
+    _publish();
+  }
+
+  void _addHistory(int delta, String reason) {
+    _history.value = [
+      WalletEntry(delta, reason, 0, _clock()),
+      ..._history.value.take(29),
+    ];
+  }
+
+  @override
+  Future<bool> buy(ShopItem item, {int variant = 0, int count = 1}) async {
+    if (count < 1) return false;
+    try {
+      await _prepare();
+      final v = item.variant ?? variant;
+      final r = await _transport.buy(item.kind, v, count: count);
+      if (_failed(r)) return false;
+      final bought = [
+        for (final j in (r['items'] as List?) ?? [r['item']])
+          if (_itemFromJson(j) case final i?) i
+      ];
+      if (bought.isEmpty) return false;
+      _inv.value = [..._inv.value, ...bought];
+      _applyGold(r);
+      _addHistory(-bought.fold<int>(0, (a, i) => a + i.price),
+          'buy:${bought.first.kind}');
+      await _persist();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> sell(int inventoryId) async {
+    try {
+      await _prepare();
+      final it = _inv.value.where((i) => i.id == inventoryId).firstOrNull;
+      if (it == null || it.placed) return false;
+      final r = await _transport.sell(inventoryId);
+      if (_failed(r)) return false;
+      _inv.value = [
+        for (final i in _inv.value)
+          if (i.id != inventoryId) i
+      ];
+      _applyGold(r);
+      _addHistory(
+          (r['refund'] as num?)?.toInt() ?? (it.price * kSellBack).round(),
+          'sell:${it.kind}');
+      await _persist();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  InventoryItem _with(InventoryItem i, String? uid) => InventoryItem(
+      id: i.id,
+      kind: i.kind,
+      variant: i.variant,
+      price: i.price,
+      boughtBy: i.boughtBy,
+      at: i.at,
+      placedUid: uid);
+
+  @override
+  Future<bool> place(int inventoryId, int x, int y) async {
+    try {
+      await _ensureLoaded();
+      final it = _inv.value.where((i) => i.id == inventoryId).firstOrNull;
+      if (it == null || it.placed) return false;
+      final r = await _transport.place(inventoryId, x, y);
+      if (_failed(r)) return false;
+      _inv.value = [
+        for (final i in _inv.value)
+          i.id == inventoryId ? _with(i, 'shop-$inventoryId') : i
+      ];
+      await _persist();
+      await GardenSync.instance.refresh();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> stash(String uid) async {
+    try {
+      await _ensureLoaded();
+      final r = await _transport.stash(uid);
+      if (_failed(r)) return false;
+      _inv.value = [
+        for (final i in _inv.value) i.placedUid == uid ? _with(i, null) : i
+      ];
+      await _persist();
+      await GardenSync.instance.refresh();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<void> refresh() {
+    if (_disposed) return Future.value();
+    return _refreshing ??= _doRefresh().whenComplete(() => _refreshing = null);
+  }
+
+  Future<void> _doRefresh() async {
+    try {
+      await _ensureLoaded();
+      _rollover();
+      await _flush();
+      final r = await _transport.get();
+      if (_disposed || _failed(r)) return;
+      _srvGold = (r['gold'] as num?)?.toInt() ?? _srvGold;
+      _srvToday = (r['earned_today'] as num?)?.toInt() ?? _srvToday;
+      _inv.value = [
+        for (final j in (r['inventory'] as List? ?? const []))
+          if (_itemFromJson(j) case final i?) i
+      ];
+      _history.value = [
+        for (final j in (r['history'] as List? ?? const []))
+          if (j is Map)
+            WalletEntry(
+                (j['delta'] as num?)?.toInt() ?? 0,
+                (j['reason'] as String?) ?? '',
+                (j['player'] as num?)?.toInt() ?? 0,
+                (j['at'] as num?)?.toInt() ?? 0)
+      ];
+      _publish();
+      await _persist();
+    } catch (_) {}
+  }
+}

@@ -5,6 +5,8 @@ import {addPhotoNote, addPhotoCopy, readPhotoCopy, pruneNotePhotos} from './note
 import {filmsRoute} from './films.js';
 import {swipeRoute, swipeSummary} from './swipe.js';
 import {weeklyRoute, weeklyTick} from './weekly.js';
+import {gardenRoute} from './garden.js';
+import {walletRoute} from './wallet.js';
 export {BattleRoom} from './battle-room.js';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
@@ -220,6 +222,21 @@ export async function route(request, env, ctx) {
     if (!player.active) fail('Önce oyuncu adını kaydet.', 403);
     const data = request.method === 'POST' ? await body(request) : undefined;
     return json(await weeklyRoute(env, ctx, player, path, request.method, data, deliver));
+  }
+  if (path === '/garden' || path.startsWith('/garden/')) {
+    if (isTestPlayer) {
+      if (path === '/garden' && request.method === 'GET') return json({rev: 0, reset_at: 0, moves: []});
+      if (request.method === 'POST') fail('Bu bölüm yalnız kayıtlı oyunculara açıktır.', 403);
+      fail('Bulunamadı.', 404);
+    }
+    if (!player.active) fail('Önce oyuncu adını kaydet.', 403);
+    const data = request.method === 'POST' ? await body(request) : undefined;
+    return json(await gardenRoute(env, player, new URL(request.url), request.method, data));
+  }
+  if (path === '/wallet' || path.startsWith('/wallet/') || path.startsWith('/shop/')) {
+    if (!isTestPlayer && !player.active) fail('Önce oyuncu adını kaydet.', 403);
+    const data = request.method === 'POST' ? await body(request) : undefined;
+    return json(await walletRoute(env, player, new URL(request.url), request.method, data));
   }
   if (isTestPlayer && ['/profile', '/score', '/subscribe', '/unsubscribe'].includes(path))
     return json({ok: true, players: [], me: 0});

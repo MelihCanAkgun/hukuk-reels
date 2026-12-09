@@ -19,6 +19,9 @@ import 'game_pause_overlay.dart';
 import 'game_pop_scope.dart';
 import 'revive_overlay.dart';
 import 'yumak_rules.dart';
+import '../shop/earn.dart';
+import '../shop/gold_coin.dart';
+import '../shop/shop_contract.dart';
 
 part 'yumak_painter.dart';
 
@@ -109,6 +112,23 @@ class _YumakScreenState extends State<YumakScreen>
 
   // Skor
   int score = 0, rings = 0, maxCombo = 0, smashes = 0;
+
+  /// Bu koşuda toplanan altınlar (oyun sonunda kumbaraya geçer).
+  int coins = 0;
+
+  /// [k]. halkanın boşluğunda altın var mı (~%30, sabit desen).
+  static bool coinRing(int k) => k >= 1 && (k * 53) % 10 < 3;
+
+  /// Halkadan geçerken altını topla ([bonus]: alevli/kırma ikiye katlar).
+  void _takeCoin(YumakRing r, {bool bonus = false}) {
+    if (!coinRing(r.index)) return;
+    final got = bonus ? 2 : 1;
+    coins += got;
+    SfxService.instance.coin(coins);
+    popups.add(_Popup('+$got ALTIN', artW / 2 - 22, ringY(r.index) - 4,
+        const Color(0xFFFFC93C), 13));
+  }
+
   int stage = 0;
   double scorePop = 0;
   double stageBlend = 1; // tema geçişi 0..1
@@ -184,7 +204,7 @@ class _YumakScreenState extends State<YumakScreen>
     squashT = 1;
     fire = false;
     fireT = 0;
-    combo = score = rings = maxCombo = smashes = 0;
+    combo = score = rings = maxCombo = smashes = coins = 0;
     stage = fromStage = 0;
     stageBlend = 1;
     bannerT = 99;
@@ -338,6 +358,7 @@ class _YumakScreenState extends State<YumakScreen>
     final pts = yumakPoints(combo, r.stage);
     score += pts;
     scorePop = 1;
+    _takeCoin(r, bonus: combo >= kYumakFireCombo);
     popups.add(_Popup(
         '+$pts',
         artW / 2 + 20,
@@ -371,6 +392,7 @@ class _YumakScreenState extends State<YumakScreen>
     final pts = yumakPoints(combo, r.stage) * 2;
     score += pts;
     scorePop = 1;
+    _takeCoin(r, bonus: true);
     popups.add(_Popup('KIRDIN! +$pts', artW / 2, ringY(r.index) - 10,
         const Color(0xFFFFB347), 17));
     fire = false;
@@ -470,6 +492,9 @@ class _YumakScreenState extends State<YumakScreen>
   }
 
   void _finish() {
+    GoldRewards.instance
+        .reward(context, EarnSource.yumak, EarnRules.collected(coins))
+        .ignore();
     LeaderboardGame.yumak.report(score).ignore();
     final best = ProgressService.instance.yumakHigh;
     ProgressService.instance.submitYumakScore(score).then((rec) {

@@ -20,6 +20,10 @@ import 'tower_rules.dart';
 import '../../core/widgets/pressable.dart';
 import 'game_pop_scope.dart';
 import '../../core/services/activity_area.dart';
+import '../../core/widgets/pixel_text.dart';
+import '../shop/earn.dart';
+import '../shop/gold_coin.dart';
+import '../shop/shop_contract.dart';
 
 part 'tower_painter.dart';
 
@@ -126,6 +130,12 @@ class _TowerScreenState extends State<TowerScreen>
   double scorePop = 0;
   int get score => floors.length - 1;
 
+  /// Bu koşuda toplanan altınlar (kumbaraya oyun sonunda geçer).
+  int coins = 0;
+
+  /// [floor]. katın üstünde altın var mı (katların ~%40'ı, sabit desen).
+  static bool coinOn(int floor) => floor >= 2 && (floor * 37) % 10 < 4;
+
   // Büyüme animasyonu (en üst kat)
   double growT = 1, g0a = 0, g1a = 0, g0b = 0, g1b = 0;
 
@@ -225,7 +235,7 @@ class _TowerScreenState extends State<TowerScreen>
     popups.clear();
     particles.clear();
     shake.reset();
-    streak = maxStreak = perfects = 0;
+    streak = maxStreak = perfects = coins = 0;
     growT = 1;
     mw = baseW;
     fromLeft = true;
@@ -407,6 +417,14 @@ class _TowerScreenState extends State<TowerScreen>
     }
     SfxService.instance.stack(score);
     scorePop = 1;
+    // Kat altınlı yere oturduysa altın toplanır (mükemmelde iki kat).
+    if (coinOn(floors.length - 1)) {
+      final got = drop.kind == TowerDropKind.perfect ? 2 : 1;
+      coins += got;
+      SfxService.instance.coin(coins);
+      popups.add(_Popup('+$got ALTIN', _sx(f.cx), _sy(yb + fh) - 34,
+          const Color(0xFFFFC93C), 13));
+    }
     // Genişleme animasyonu sürüyorsa sıradaki kat hedef genişlikte gelir.
     mw = growT < 1 ? g1b - g0b : f.w;
     _dust(f);
@@ -501,6 +519,9 @@ class _TowerScreenState extends State<TowerScreen>
     landT = -1;
     throneSpawned = false;
     throneLandT = -1;
+    GoldRewards.instance
+        .reward(context, EarnSource.tower, EarnRules.collected(coins))
+        .ignore();
     LeaderboardGame.tower.report(score).ignore();
     ProgressService.instance.submitTowerScore(score).then((rec) {
       if (!mounted) return;
@@ -738,6 +759,7 @@ class _TowerScreenState extends State<TowerScreen>
                   right: 0,
                   child: SafeArea(bottom: false, child: _topBar(best)),
                 ),
+                if (_phase == _Phase.playing) _coinLayer(),
                 if (_phase == _Phase.ready) _readyOverlay(),
                 if (_reviving)
                   ReviveOverlay(onRevive: _doRevive, onGiveUp: _giveUp),
@@ -752,6 +774,33 @@ class _TowerScreenState extends State<TowerScreen>
   }
 
   static const _pixelFont = 'PixelifySans';
+
+  /// Sıradaki katın üstünde süzülen altın ve sağ üstte altın sayacı.
+  Widget _coinLayer() => ListenableBuilder(
+        listenable: _frame,
+        builder: (context, _) {
+          final t = DateTime.now().millisecondsSinceEpoch / 1000;
+          final px = (camS * 1.1).clamp(1.5, 3.0);
+          return Stack(children: [
+            if (coinOn(nextFloor))
+              Positioned(
+                left: _sx(top.cx) - 4.5 * px,
+                top: _sy(topY + fh * 2.2) + math.sin(t * 4) * 3,
+                child:
+                    GoldCoin(px: px, squash: .4 + .6 * math.cos(t * 3).abs()),
+              ),
+            Positioned(
+              right: 14,
+              top: padTop + 64,
+              child: Row(children: [
+                const GoldCoin(px: 2),
+                const SizedBox(width: 6),
+                PixelText('$coins', px: 2),
+              ]),
+            ),
+          ]);
+        },
+      );
 
   void _openLeaderboard() {
     _pause();

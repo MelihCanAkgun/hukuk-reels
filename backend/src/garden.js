@@ -1,0 +1,103 @@
+// Ortak Aşk Bahçesi yerleşimi: iki oyuncunun eşya taşımaları.
+// Eşya başına son yazan kazanır (at: ms, epoch); sıfırlama (reset_at)
+// öncesindeki eski taşımalar yok sayılır. Ucuz yoklama için tek satırlık
+// sürüm numarası (rev) tutulur.
+
+import {listPlants, waterPlant} from './wallet.js';
+
+const UID_RE = /^[a-z0-9-]{1,48}$/;
+const COORD_MIN = -64;
+const COORD_MAX = 4096;
+const FUTURE_SKEW_MS = 5 * 60 * 1000;
+
+const fail = (message, status = 400) => { throw Object.assign(new Error(message), {status}); };
+const validCoord = v => Number.isSafeInteger(v) && v >= COORD_MIN && v <= COORD_MAX;
+
+async function readMeta(env) {
+  return (await env.DB.prepare('SELECT rev, reset_at FROM garden_meta WHERE id = 1').first()) || {rev: 0, reset_at: 0};
+}
+
+async function ensureMeta(env) {
+  const row = await env.DB.prepare('SELECT rev, reset_at FROM garden_meta WHERE id = 1').first();
+  if (row) return row;
+  await env.DB.prepare('INSERT OR IGNORE INTO garden_meta(id, rev, reset_at) VALUES (1, 0, 0)').run();
+  return readMeta(env);
+}
+
+/** `/garden` (GET), `/garden/move` ve `/garden/reset` (POST). */
+export async function gardenRoute(env, player, url, method, data) {
+  const path = url.pathname;
+  if (player.id === 0) {
+    if (path === '/garden' && method === 'GET') return {rev: 0, reset_at: 0, moves: []};
+    if (method === 'POST') fail('Bu bölüm yalnız kayıtlı oyunculara açıktır.', 403);
+    fail('Bulunamadı.', 404);
+  }
+  if (player.id !== 1 && player.id !== 2) fail('Bu bölüm yalnız kayıtlı oyunculara açıktır.', 403);
+  if (!player.active) fail('Önce oyuncu adını kaydet.', 403);
+
+  if (path === '/garden' && method === 'GET') {
+    const meta = await readMeta(env);
+    const rawRev = url.searchParams.get('rev');
+    if (rawRev !== null && /^\d+$/.test(rawRev)) {
+      const clientRev = Number(rawRev);
+      if (Number.isSafeInteger(clientRev) && clientRev === meta.rev) {
+        return {rev: meta.rev, same: true};
+      }
+    }
+    const {results: moves} = await env.DB.prepare(
+      'SELECT uid, x, y, at, by_player AS by, kind, variant FROM garden_moves WHERE at > ? ORDER BY uid')
+      .bind(meta.reset_at).all();
+    // Yalnız market eşyaları kind/variant taşır; köy eşyalarının biçimi değişmez.
+    for (const m of moves) if (m.kind === null) { delete m.kind; delete m.variant; }
+    const plants = await listPlants(env);
+    return {rev: meta.rev, reset_at: meta.reset_at, moves, ...(plants.length ? {plants} : {})};
+  }
+
+  if (path === '/garden/move' && method === 'POST') {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) fail('Geçersiz istek.');
+    const {uid, x, y, at} = data;
+    if (typeof uid !== 'string' || !UID_RE.test(uid)) fail('Geçersiz eşya kimliği.');
+    if (!validCoord(x) || !validCoord(y)) fail('Geçersiz konum.');
+    const now = Date.now();
+    if (!Number.isSafeInteger(at) || at <= 0 || at > now + FUTURE_SKEW_MS) fail('Geçersiz zaman damgası.');
+
+    const meta = await ensureMeta(env);
+    // Çantaya alınmış (satırı silinmiş) market eşyasının gecikmiş taşıması onu geri getirmesin.
+    if (uid.startsWith('shop-') && !(await env.DB.prepare('SELECT 1 AS k FROM garden_moves WHERE uid = ?').bind(uid).first()))
+      return {rev: meta.rev, applied: false};
+    if (at <= meta.reset_at) return {rev: meta.rev, applied: false};
+
+    // Atomik LWW: yalnızca at > reset_at ve (yoksa ya da at > eski at) yazar.
+    const changed = await env.DB.prepare(`INSERT INTO garden_moves(uid, x, y, at, by_player)
+      SELECT ?, ?, ?, ?, ?
+      WHERE ? > (SELECT reset_at FROM garden_meta WHERE id = 1)
+      ON CONFLICT(uid) DO UPDATE SET
+        x = excluded.x, y = excluded.y, at = excluded.at, by_player = excluded.by_player
+      WHERE excluded.at > garden_moves.at
+      RETURNING uid`)
+      .bind(uid, x, y, at, player.id, at).first();
+    if (!changed) {
+      const cur = await readMeta(env);
+      return {rev: cur.rev, applied: false};
+    }
+    const next = await env.DB.prepare(
+      'UPDATE garden_meta SET rev = rev + 1 WHERE id = 1 RETURNING rev').first();
+    return {rev: next.rev, applied: true};
+  }
+
+  if (path === '/garden/reset' && method === 'POST') {
+    await ensureMeta(env);
+    const now = Date.now();
+    const next = await env.DB.prepare(
+      'UPDATE garden_meta SET reset_at = ?, rev = rev + 1 WHERE id = 1 RETURNING rev, reset_at')
+      .bind(now).first();
+    await env.DB.prepare('DELETE FROM garden_moves').run();
+    // Bahçedeki market eşyaları çantaya döner (satın alınanlar kaybolmaz).
+    await env.DB.prepare('UPDATE inventory SET placed_uid = NULL WHERE placed_uid IS NOT NULL').run();
+    return {rev: next.rev, reset_at: next.reset_at};
+  }
+
+  if (path === '/garden/water' && method === 'POST') return waterPlant(env, player, data);
+
+  fail('Bulunamadı.', 404);
+}

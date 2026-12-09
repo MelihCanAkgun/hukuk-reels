@@ -9,19 +9,11 @@ import 'garden_world.dart';
 /// Aşk Bahçesi'nin sesleri: efektlerin karışım seviyeleri, ekrandaki konuma
 /// göre sağ-sol ve uzaklık; mevsime, saate ve kameranın baktığı yere göre
 /// yumuşakça açılıp kısılan ortam katmanları.
-///
-/// Bütün dosyalar aynı ses yüksekliğine eşitlenmiştir (tools/garden_sfx.py:
-/// efektler −20, ortam −22 dBFS RMS); denge yalnız buradaki katsayılarla
-/// kurulur. Ortam toplamı efektlerin altında kalır, ayak sesleri en
-/// fısıltılı katmandır; efekt çalarken ortam kısa süre hafifçe kısılır.
 class GardenAudio {
   GardenAudio(this.rng);
 
   final Random rng;
 
-  /// Ana çarpanlar: efektler ortamın 5–8 dB üstünde, ortam katmanlarının
-  /// toplamı (≈ −32 dBFS) efektlerin altında bir yatak; ayak sesleri o
-  /// yatağın hemen altında, yalnız dikkat edince duyulur.
   static const _fxLevel = 1.4, _ambLevel = .6;
 
   /// Efekt seviyeleri (0..1, dosya seviyesine çarpan).
@@ -87,7 +79,6 @@ class GardenAudio {
       double rate = 1,
       bool duck = true}) {
     if (!kIsWeb) {
-      // Uygulama derlemesinde (web dışı) yalnız eski temel sesler var.
       if (name.startsWith('meow')) SfxService.instance.meow();
       if (name.startsWith('knock')) SfxService.instance.knock();
       return;
@@ -131,6 +122,16 @@ class GardenAudio {
     return (1 - d / (r + v.width * .35)).clamp(0.0, 1.0);
   }
 
+  /// Birden çok kaynaktan kameraya en yakın olanın yakınlığı (0..1).
+  double _nearAny(List<Point<int>> pts, double r) {
+    var best = 0.0;
+    for (final p in pts) {
+      final v = _near(p, r);
+      if (v > best) best = v;
+    }
+    return best;
+  }
+
   /// Ortam katmanlarını günceller; [active] değilse (bahçenin üstünde başka
   /// bir sayfa açık) hepsi kısılır.
   void update(double dt, GardenTime t, GardenLayout l, {required bool active}) {
@@ -164,11 +165,13 @@ class GardenAudio {
       if (!t.winter && dark) {
         g['amb_crickets'] = t.season == GardenSeason.autumn ? .14 : .26;
       }
-      if (!t.winter) g['amb_water'] = .3 * _near(l.pond, 60);
+      if (!t.winter) g['amb_water'] = .3 * _nearAny(l.waterEmitters, 65);
       if (t.winter || dark) {
-        g['amb_fire'] = .26 * _near(Point(l.ox + 18, l.ground - 10), 60);
+        g['amb_fire'] = .26 * _near(l.fireEmitter, 65);
       }
-      if (!t.winter && !dark) g['amb_bees'] = .26 * _near(l.hive, 50);
+      if (!t.winter && !dark) {
+        g['amb_bees'] = .26 * _nearAny(l.beeEmitters, 55);
+      }
     }
     for (final e in g.entries) {
       final last = _sent[e.key];

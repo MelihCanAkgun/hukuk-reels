@@ -10,14 +10,22 @@ function client({push = false, stored} = {}) {
   const notification = {permission:'granted'};
   const navigator = push ? {serviceWorker:{getRegistration:async()=>({pushManager:{getSubscription:async()=>sub}})}} : {};
   if (push) { window.PushManager = {}; window.Notification = notification; }
-  const context=vm.createContext({window,document:{hidden:false,addEventListener(){}},navigator,
+  const docHandlers = {};
+  const doc = {hidden: false, visibilityState: 'visible', addEventListener(type, fn) { (docHandlers[type] ??= []).push(fn); }};
+  const context=vm.createContext({window,document:doc,navigator,
     ...(push ? {Notification:notification} : {}),
     localStorage:{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)},
     setTimeout:fn=>timers.push(fn),clearTimeout(){},setInterval(){},AbortSignal,
     fetch:async(url,init)=>{
-      requests.push({url,body:init.body});
+      requests.push({url,method:init.method,headers:init.headers,body:init.body});
       if(offline) throw new Error('Offline');
       const data=init.body?JSON.parse(init.body):{};
+      if(url.includes('/garden')) {
+        if(url.endsWith('/garden/move')) return {ok:true,json:async()=>({rev:2,applied:true})};
+        if(url.endsWith('/garden/reset')) return {ok:true,json:async()=>({rev:3,reset_at:9000})};
+        if(url.includes('rev=2')) return {ok:true,json:async()=>({rev:2,same:true})};
+        return {ok:true,json:async()=>({rev:1,reset_at:0,moves:[{uid:'tree-1',x:10,y:20,at:500,by:2}]})};
+      }
       if(url.includes('/weekly')) {
         if(url.endsWith('/weekly/start')) round={id:1,start:Math.floor(Date.now()/1000)-5,end:Math.floor(Date.now()/1000)+600};
         if(url.endsWith('/weekly/score')&&round&&data.at>=round.start) weekly[data.game]=Math.max(weekly[data.game]||0,data.score);
@@ -32,7 +40,7 @@ function client({push = false, stored} = {}) {
         scores:Object.entries(scores).map(([game,b])=>({id:1,game,best:b}))})};
     }});
   vm.runInContext(source,context);
-  return {saved,requests,timers,context,films,offline:v=>offline=v,
+  return {saved,requests,timers,context,window,doc,docHandlers,films,offline:v=>offline=v,
     call:async(action,data={})=>JSON.parse(await window.hukukSocialCall(action,JSON.stringify(data)))};
 }
 test('offline personal best survives and is submitted after reconnection',async()=>{
@@ -217,4 +225,67 @@ test('lists open from the device copy first; an unchanged reply is short',async(
   assert.equal(r.films.length,2); assert.equal(r.unchanged,undefined);
   // Without `known` the full list always comes back.
   assert.equal((await c.call('films')).films.length,2);
+});
+test('garden bridge: sends auth header, supports ?rev, reset, offline errors and visibility events',async()=>{
+  const c=client();
+  await c.call('init',{url:'https://worker.example'});
+  // Giriş yapmadan yerel mod: ağ isteği atılmaz.
+  assert.deepEqual(await c.call('gardenGet'),{connected:false});
+  assert.deepEqual(await c.call('gardenMove',{uid:'tree-1',x:1,y:2,at:100}),{connected:false});
+  assert.deepEqual(await c.call('gardenReset'),{connected:false});
+  assert.equal(c.requests.length,0);
+
+  await c.call('join',{token:'a'.repeat(43),name:'A',score:0});
+  const got=await c.call('gardenGet');
+  assert.equal(got.connected,true);
+  assert.equal(got.rev,1);
+  assert.equal(c.requests.at(-1).headers.Authorization,'Bearer '+'a'.repeat(43));
+
+  const same=await c.call('gardenGet',{rev:2});
+  assert.deepEqual(same,{rev:2,same:true,connected:true});
+  assert.ok(c.requests.at(-1).url.endsWith('/garden?rev=2'));
+
+  const moved=await c.call('gardenMove',{uid:'tree-1',x:40,y:50,at:1000});
+  assert.deepEqual(moved,{rev:2,applied:true,connected:true});
+  assert.deepEqual(JSON.parse(c.requests.at(-1).body),{uid:'tree-1',x:40,y:50,at:1000});
+
+  const reset=await c.call('gardenReset');
+  assert.deepEqual(reset,{rev:3,reset_at:9000,connected:true});
+
+  // Çevrimdışı hata standart {error} biçiminde döner.
+  c.offline(true);
+  assert.ok((await c.call('gardenGet')).error);
+
+  // Sayfa görünürlüğü (document.visibilityState) dinlenir ve kaldırılabilir.
+  const events=[];
+  const id=c.window.hukukAddVisibilityListener(v=>events.push(v));
+  assert.equal(c.window.hukukPageVisible(),true);
+  c.doc.visibilityState='hidden'; c.doc.hidden=true;
+  for (const fn of c.docHandlers.visibilitychange) fn();
+  assert.equal(c.window.hukukPageVisible(),false);
+  c.doc.visibilityState='visible'; c.doc.hidden=false;
+  for (const fn of c.docHandlers.visibilitychange) fn();
+  assert.deepEqual(events,[false,true]);
+  c.window.hukukRemoveVisibilityListener(id);
+  c.doc.visibilityState='hidden';
+  for (const fn of c.docHandlers.visibilitychange) fn();
+  assert.deepEqual(events,[false,true]);
+});
+test('wallet bridge: local mode without login, then routes each action to its endpoint',async()=>{
+  const c=client();
+  await c.call('init',{url:'https://worker.example'});
+  assert.deepEqual(await c.call('walletGet'),{connected:false});
+  assert.deepEqual(await c.call('shopBuy',{kind:'bench',variant:0}),{connected:false});
+  assert.equal(c.requests.length,0);
+  await c.call('join',{token:'a'.repeat(43),name:'A',score:0});
+  const seen=async(action,data)=>{ c.requests.length=0; await c.call(action,data).catch(()=>{}); return c.requests.at(-1); };
+  let r=await seen('walletGet');
+  assert.equal(r.method,'GET'); assert.ok(r.url.endsWith('/wallet'));
+  r=await seen('walletEarn',{source:'flappy',amount:5,id:'abcdefgh'});
+  assert.ok(r.url.endsWith('/wallet/earn')); assert.deepEqual(JSON.parse(r.body),{source:'flappy',amount:5,id:'abcdefgh'});
+  for(const [a,p] of [['shopBuy','/shop/buy'],['shopSell','/shop/sell'],['shopPlace','/shop/place'],['shopStash','/shop/stash'],['gardenWater','/garden/water']]) {
+    r=await seen(a,{id:3,uid:'shop-3'});
+    assert.equal(r.method,'POST'); assert.ok(r.url.endsWith(p),a);
+    assert.equal(r.headers.Authorization,'Bearer '+'a'.repeat(43));
+  }
 });

@@ -1,0 +1,320 @@
+import {test, afterEach} from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import worker, {tokenHash} from '../src/worker.js';
+import {EARN_MAX, EARN_DAILY_CAP, SHOP_ITEMS, GROWTH, grownMs, canWater, isGrown,
+  seasonOfMonth, istanbulDay, WATER_SPAN_MS, WATER_COOLDOWN_MS} from '../src/wallet.js';
+
+const tokens = ['a'.repeat(43), 'b'.repeat(43)];
+const testToken = 'c'.repeat(43);
+const realNow = Date.now;
+afterEach(() => { Date.now = realNow; });
+const H = 3600 * 1000;
+// 2026-12-09 12:00 Istanbul (kış).
+const BASE = Date.UTC(2026, 11, 9, 9, 0, 0);
+const setNow = ms => { Date.now = () => ms; };
+const dart = f => readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
+
+async function setup() {
+  const db = new DatabaseSync(':memory:');
+  db.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
+  for (let i = 0; i < 2; i++)
+    db.prepare('INSERT INTO players(id, token_hash, name, active) VALUES (?, ?, ?, 1)')
+      .run(i + 1, await tokenHash(tokens[i]), ['mqcan', 'ari'][i]);
+  const env = {
+    APP_ORIGIN: 'https://app.example', APP_URL: 'https://app.example/',
+    TEST_PLAYER_HASH: await tokenHash(testToken),
+    DB: {
+      prepare(sql) {
+        let args = [];
+        const stmt = db.prepare(sql);
+        return {
+          bind(...v) { args = v; return this; },
+          async first() { return stmt.get(...args) || null; },
+          async all() { return {results: stmt.all(...args)}; },
+          async run() { return stmt.run(...args); },
+        };
+      },
+    },
+  };
+  async function call(path, data, {id = 0, token, method} = {}) {
+    const headers = {Origin: env.APP_ORIGIN};
+    const auth = token === null ? null : (token ?? tokens[id]);
+    if (auth) headers.Authorization = 'Bearer ' + auth;
+    const r = await worker.fetch(new Request('https://worker.example' + path, {
+      method: method ?? (data === undefined ? 'GET' : 'POST'), headers,
+      ...(data === undefined ? {} : {body: JSON.stringify(data)}),
+    }), env, {waitUntil() {}});
+    return {status: r.status, data: await r.json()};
+  }
+  let n = 0;
+  const earn = (source, amount, id = 0, ref) =>
+    call('/wallet/earn', {source, amount, id: ref ?? `ref-${++n}-${Math.random().toString(36).slice(2)}`}, {id});
+  return {db, env, call, earn};
+}
+
+test('parity: earn table matches shop_contract.dart', () => {
+  const src = dart('lib/features/shop/shop_contract.dart');
+  const block = src.match(/kEarnMaxPerEvent = \{([^}]*)\}/)[1];
+  const dartMax = Object.fromEntries([...block.matchAll(/EarnSource\.(\w+):\s*(\d+)/g)].map(m => [m[1], Number(m[2])]));
+  assert.deepEqual(EARN_MAX, dartMax);
+  assert.equal(EARN_DAILY_CAP, Number(src.match(/kEarnDailyCap = (\d+)/)[1]));
+});
+
+test('parity: prices and seasons match shop_catalog.dart', () => {
+  const src = dart('lib/features/shop/shop_catalog.dart');
+  const dartItems = [...src.matchAll(/ShopItem\('(\w+)',\s*(\d+),\s*ShopCategory\.\w+((?:,\s*[^)]*?)?)\),/g)].map(m => {
+    const v = m[3].match(/variant:\s*(\d+)/), s = m[3].match(/seasons:\s*\{([\d, ]+)\}/);
+    return [m[1], Number(m[2]), v ? Number(v[1]) : null, s ? s[1].split(',').map(Number) : null];
+  });
+  assert.equal(dartItems.length, (src.match(/ShopItem\('/g) || []).length);
+  assert.deepEqual(SHOP_ITEMS, dartItems);
+});
+
+test('parity: growth specs and season boundaries match Dart', () => {
+  const g = dart('lib/features/garden/garden_growth.dart');
+  const dartGrowth = Object.fromEntries([...g.matchAll(/'(\w+)': GrowthSpec\((\d+), (\d+)\)/g)].map(m => [m[1], [Number(m[2]), Number(m[3])]]));
+  assert.deepEqual(GROWTH, dartGrowth);
+  assert.equal(WATER_SPAN_MS, 24 * H);
+  assert.match(g, /kWaterCooldownMs = 10 \* _hour/);
+  assert.match(g, /kWaterSpanMs = 24 \* _hour/);
+  const t = dart('lib/features/garden/garden_time.dart');
+  assert.match(t, /m == 12 \|\| m <= 2/);
+  assert.match(t, /m <= 5/);
+  assert.match(t, /m <= 8/);
+  // 0 ilkbahar, 1 yaz, 2 sonbahar, 3 kış.
+  assert.deepEqual([1, 2, 3, 5, 6, 8, 9, 11, 12].map(seasonOfMonth), [3, 3, 0, 0, 1, 1, 2, 2, 3]);
+});
+
+test('growth math vectors (port of PlantState)', () => {
+  const t0 = 1_000_000_000_000;
+  assert.equal(grownMs([t0], t0 + 10 * H), 10 * H);
+  assert.equal(grownMs([t0], t0 + 50 * H), 24 * H);
+  assert.equal(grownMs([t0, t0 + 10 * H], t0 + 100 * H), 34 * H); // örtüşme tek sayılır
+  assert.equal(grownMs([t0, t0 + 30 * H], t0 + 100 * H), 48 * H);
+  assert.equal(grownMs([t0 + 5 * H], t0), 0);
+  assert.equal(isGrown('flowers', [t0], t0 + 24 * H), true);
+  assert.equal(isGrown('oak', [t0], t0 + 24 * H), false);
+  assert.equal(isGrown('bench', [], t0), true); // büyümeyen tür
+  assert.equal(canWater('oak', t0, [t0], t0 + 10 * H - 1), false);
+  assert.equal(canWater('oak', t0, [t0], t0 + 10 * H), true);
+  assert.equal(canWater('flowers', t0, [t0], t0 + 24 * H), false);
+  assert.equal(WATER_COOLDOWN_MS, 10 * H);
+});
+
+test('earn: clamp, daily cap, rollover, idempotency, daily gift', async () => {
+  setNow(BASE);
+  const {call, earn} = await setup();
+  assert.equal((await earn('block', 99999)).data.granted, 150); // olay üst sınırı
+  assert.equal((await earn('subway', 999)).data.granted, 250); // günlük 400'e kalan
+  const r = await earn('subway', 50);
+  assert.deepEqual([r.data.granted, r.data.earned_today, r.data.gold], [0, 400, 400]);
+  // Öteki oyuncunun sınırı ayrı, ama kumbara ortak.
+  const p2 = await earn('tower', 100, 1);
+  assert.deepEqual([p2.data.granted, p2.data.earned_today, p2.data.gold], [100, 100, 500]);
+  // Günlük hediye sınır dışı, günde bir kez.
+  assert.equal((await earn('daily', 15)).data.granted, 15);
+  assert.equal((await earn('daily', 15)).data.granted, 0);
+  assert.equal((await call('/wallet')).data.earned_today, 400);
+  // Ertesi gün (Istanbul) sınır yenilenir, hediye de.
+  setNow(BASE + 24 * H);
+  assert.equal((await earn('subway', 300)).data.granted, 300);
+  assert.equal((await earn('daily', 15)).data.granted, 15);
+  assert.equal((await call('/wallet')).data.earned_today, 300);
+  // Gün dönümü Istanbul saatiyle: 20:59 UTC hâlâ aynı gün, 21:00 UTC ertesi gün.
+  assert.notEqual(istanbulDay(Date.UTC(2026, 11, 9, 20, 59)), istanbulDay(Date.UTC(2026, 11, 9, 21, 0)));
+});
+
+test('earn: idempotency id, validation and test identity', async () => {
+  setNow(BASE);
+  const {call, earn, db} = await setup();
+  const a = await earn('flappy', 40, 0, 'same-id-0001');
+  const b = await earn('flappy', 40, 0, 'same-id-0001');
+  assert.equal(a.data.granted, 40);
+  assert.equal(b.data.granted, 40);
+  assert.equal(b.data.gold, 40); // iki kez eklenmedi
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM wallet_ledger').get().c, 1);
+  // Sınırdan dolayı 0 verilen istek ertesi gün aynı kimlikle para vermez.
+  await earn('subway', 400);
+  const z = await earn('subway', 50, 0, 'zero-id-0001');
+  assert.equal(z.data.granted, 0);
+  setNow(BASE + 30 * H);
+  assert.equal((await earn('subway', 50, 0, 'zero-id-0001')).data.granted, 0);
+  assert.equal((await earn('nope', 5)).status, 400);
+  assert.equal((await earn('flappy', 0)).status, 400);
+  assert.equal((await earn('flappy', 1.5)).status, 400);
+  assert.equal((await call('/wallet/earn', {source: 'flappy', amount: 5, id: 'x'})).status, 400);
+  assert.equal((await call('/wallet/earn', {source: 'flappy', amount: 5, id: 'long-enough-id'}, {token: testToken})).status, 403);
+  assert.deepEqual((await call('/wallet', undefined, {token: testToken})).data, {gold: 0, earned_today: 0, inventory: [], history: []});
+  assert.equal((await call('/wallet', undefined, {token: null})).status, 401);
+});
+
+test('buy: price from server table, balance never negative, concurrent buys', async () => {
+  setNow(BASE);
+  const {call, earn, db} = await setup();
+  assert.equal((await call('/shop/buy', {kind: 'rock', variant: 0})).status, 409); // 0 altın
+  await earn('tower', 150);
+  await earn('flappy', 200); // 350 toplam
+  const r = await call('/shop/buy', {kind: 'lamp', variant: 0}, {id: 1});
+  assert.equal(r.status, 200);
+  assert.equal(r.data.gold, 260);
+  assert.deepEqual([r.data.item.kind, r.data.item.price, r.data.item.bought_by, r.data.item.placed_uid], ['lamp', 90, 2, null]);
+  assert.equal((await call('/shop/buy', {kind: 'windmill', variant: 0})).status, 409);
+  assert.equal((await call('/shop/buy', {kind: 'nothing', variant: 0})).status, 404);
+  assert.equal((await call('/shop/buy', {kind: 'picketFence', variant: 5})).status, 404); // varyant listede yok
+  assert.equal((await call('/shop/buy', {kind: 'rock', variant: -1})).status, 400);
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM inventory').get().c, 1);
+  // Bakiye 260: aynı anda 4 x 100 altınlık alış -> yalnız ikisi geçer.
+  const rs = await Promise.all([0, 1, 0, 1].map(id => call('/shop/buy', {kind: 'scarecrow', variant: 0}, {id})));
+  assert.equal(rs.filter(x => x.status === 200).length, 2);
+  assert.equal(rs.filter(x => x.status === 409).length, 2);
+  const g = (await call('/wallet')).data;
+  assert.equal(g.gold, 60);
+  assert.equal(g.inventory.length, 3);
+  assert.ok(db.prepare('SELECT MIN(s) m FROM (SELECT SUM(delta) OVER (ORDER BY id) s FROM wallet_ledger)').get().m >= 0);
+  assert.equal(g.history[0].reason, 'buy:scarecrow');
+});
+
+test('buy: count buys several at once, all or nothing', async () => {
+  setNow(BASE);
+  const {call, earn, db} = await setup();
+  await earn('subway', 100);
+  const r = await call('/shop/buy', {kind: 'picketFence', variant: 1, count: 5});
+  assert.equal(r.status, 200);
+  assert.equal(r.data.gold, 40);
+  assert.equal(r.data.items.length, 5);
+  assert.deepEqual(new Set(r.data.items.map(i => [i.kind, i.variant, i.price].join())), new Set(['picketFence,1,12']));
+  assert.equal(r.data.item.id, r.data.items[0].id);
+  // 40 altın: 4 adet (48) yetmez, hiçbiri alınmaz.
+  assert.equal((await call('/shop/buy', {kind: 'picketFence', variant: 1, count: 4})).status, 409);
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM inventory').get().c, 5);
+  for (const count of [0, -1, 51, 1.5, '3']) {
+    assert.equal((await call('/shop/buy', {kind: 'rock', variant: 0, count})).status, 400, String(count));
+  }
+  const g = (await call('/wallet')).data;
+  assert.equal(g.gold, 40);
+  assert.equal(g.history[0].delta, -60);
+  // Satış adet başına: 12'nin yarısı.
+  assert.equal((await call('/shop/sell', {id: r.data.items[2].id})).data.refund, 6);
+});
+
+test('buy: season lock follows Istanbul date', async () => {
+  const {call, earn} = await setup();
+  for (let i = 0; i < 4; i++) { setNow(BASE + i * 24 * H); await earn('subway', 400); }
+  setNow(BASE + 3 * 24 * H); // aralık = kış
+  assert.equal((await call('/shop/buy', {kind: 'snowman', variant: 0})).status, 200);
+  assert.equal((await call('/shop/buy', {kind: 'parasol', variant: 0})).status, 409);
+  assert.equal((await call('/shop/buy', {kind: 'tulipBed', variant: 0})).status, 409);
+  // 28 Şubat 21:00 UTC = 1 Mart Istanbul -> ilkbahar.
+  setNow(Date.UTC(2027, 1, 28, 20, 59));
+  assert.equal((await call('/shop/buy', {kind: 'tulipBed', variant: 0})).status, 409);
+  setNow(Date.UTC(2027, 1, 28, 21, 0));
+  assert.equal((await call('/shop/buy', {kind: 'tulipBed', variant: 0})).status, 200);
+  assert.equal((await call('/shop/buy', {kind: 'snowman', variant: 0})).status, 409);
+});
+
+test('place / stash / sell rules, garden moves carry kind and variant', async () => {
+  setNow(BASE);
+  const {call, earn, db} = await setup();
+  await earn('subway', 400);
+  const bought = (await call('/shop/buy', {kind: 'gnome', variant: 1})).data.item;
+  const rev0 = (await call('/garden')).data.rev;
+  assert.equal((await call('/shop/place', {id: bought.id, x: 10, y: 20}, {token: testToken})).status, 403);
+  assert.equal((await call('/shop/place', {id: bought.id, x: 99999, y: 20})).status, 400);
+  assert.equal((await call('/shop/place', {id: 999, x: 1, y: 2})).status, 404);
+  const p = await call('/shop/place', {id: bought.id, x: 10, y: 20}, {id: 1});
+  assert.equal(p.status, 200);
+  assert.equal(p.data.uid, 'shop-' + bought.id);
+  assert.equal((await call('/shop/place', {id: bought.id, x: 11, y: 20})).status, 409); // zaten bahçede
+  const g = (await call('/garden')).data;
+  assert.equal(g.rev, rev0 + 1);
+  assert.deepEqual(g.moves.map(({uid, x, y, kind, variant, by}) => ({uid, x, y, kind, variant, by})),
+    [{uid: 'shop-' + bought.id, x: 10, y: 20, kind: 'gnome', variant: 1, by: 2}]);
+  assert.equal(g.plants, undefined); // gnome büyümez
+  assert.equal((await call('/wallet')).data.inventory[0].placed_uid, 'shop-' + bought.id);
+  // Yerleştirilmişse satılamaz.
+  assert.equal((await call('/shop/sell', {id: bought.id})).status, 409);
+  // Taşıma çalışır; çantaya alınca satır silinir ve gecikmiş taşıma geri getirmez.
+  const mv = await call('/garden/move', {uid: 'shop-' + bought.id, x: 50, y: 60, at: Date.now() + 1000});
+  assert.equal(mv.data.applied, true);
+  assert.equal((await call('/garden')).data.moves[0].kind, 'gnome');
+  assert.equal((await call('/shop/stash', {uid: 'shop-' + bought.id})).status, 200);
+  assert.equal((await call('/shop/stash', {uid: 'shop-' + bought.id})).status, 409);
+  assert.equal((await call('/shop/stash', {uid: 'tree-1'})).status, 400);
+  assert.deepEqual((await call('/garden')).data.moves, []);
+  assert.equal((await call('/garden/move', {uid: 'shop-' + bought.id, x: 1, y: 1, at: Date.now() + 5000})).data.applied, false);
+  assert.deepEqual((await call('/garden')).data.moves, []);
+  // Çantadaki satılır: yarı fiyat (40 -> 20).
+  const before = (await call('/wallet')).data.gold;
+  const s = await call('/shop/sell', {id: bought.id}, {id: 1});
+  assert.equal(s.data.gold, before + 20);
+  assert.equal((await call('/shop/sell', {id: bought.id})).status, 404);
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM inventory').get().c, 0);
+  // Tek sayılı fiyat yukarı yuvarlanır (15 -> 8).
+  const odd = (await call('/shop/buy', {kind: 'stump', variant: 0})).data.item;
+  assert.equal((await call('/shop/sell', {id: odd.id})).data.refund, 8);
+});
+
+test('garden reset returns placed items to the bag', async () => {
+  setNow(BASE);
+  const {call, earn} = await setup();
+  await earn('subway', 400);
+  const it = (await call('/shop/buy', {kind: 'bench', variant: 0})).data.item;
+  await call('/shop/place', {id: it.id, x: 5, y: 5});
+  await call('/garden/reset', {});
+  const w = (await call('/wallet')).data;
+  assert.equal(w.inventory.length, 1);
+  assert.equal(w.inventory[0].placed_uid, null);
+  assert.deepEqual((await call('/garden')).data.moves, []);
+});
+
+test('growth: plant on first place, water rules, stash keeps plant, sell deletes it', async () => {
+  setNow(BASE);
+  const {call, earn, db} = await setup();
+  await earn('subway', 400);
+  const oak = (await call('/shop/buy', {kind: 'oak', variant: 0})).data.item;
+  const uid = 'shop-' + oak.id;
+  assert.equal((await call('/garden/water', {uid})).status, 404); // dikilmeden sulanmaz
+  await call('/shop/place', {id: oak.id, x: 30, y: 40});
+  const g = (await call('/garden')).data;
+  assert.deepEqual(g.plants, [{uid, kind: 'oak', planted_at: BASE, waterings: [BASE]}]);
+  const rev = g.rev;
+  // Bekleme süresi dolmadan sulama sayılmaz, rev artmaz.
+  setNow(BASE + 10 * H - 1);
+  let w = await call('/garden/water', {uid}, {id: 1});
+  assert.equal(w.data.watered, false);
+  assert.equal(w.data.rev, rev);
+  setNow(BASE + 10 * H);
+  w = await call('/garden/water', {uid}, {id: 1});
+  assert.equal(w.data.watered, true);
+  assert.deepEqual(w.data.plant.waterings, [BASE, BASE + 10 * H]);
+  assert.equal(w.data.rev, rev + 1);
+  assert.equal((await call('/garden/water', {uid})).data.watered, false); // öteki oyuncu da bekler
+  assert.equal((await call('/garden/water', {uid}, {token: testToken})).status, 403);
+  // Çantaya alınca bitki satırı kalır; tekrar dikince devam eder (yeniden başlamaz).
+  await call('/shop/stash', {uid});
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM garden_plants').get().c, 1);
+  setNow(BASE + 12 * H);
+  await call('/shop/place', {id: oak.id, x: 31, y: 41});
+  assert.deepEqual(JSON.parse(db.prepare('SELECT waterings FROM garden_plants').get().waterings), [BASE, BASE + 10 * H]);
+  // Tam boy olunca sulama kabul edilmez (ağaç: 7 gün).
+  db.prepare('UPDATE garden_plants SET waterings = ?').run(JSON.stringify([BASE, ...[1, 2, 3, 4, 5, 6, 7].map(d => BASE + d * 24 * H)]));
+  setNow(BASE + 8 * 24 * H);
+  assert.equal((await call('/garden/water', {uid})).data.watered, false);
+  // Satış bitkiyi siler (önce çantaya).
+  await call('/shop/stash', {uid});
+  await call('/shop/sell', {id: oak.id});
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM garden_plants').get().c, 0);
+  assert.equal((await call('/garden')).data.plants, undefined);
+});
+
+test('migration 0018 creates the wallet tables and the move columns', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE players (id INTEGER PRIMARY KEY); INSERT INTO players(id) VALUES (1);');
+  db.exec(readFileSync(new URL('../migrations/0017_garden_layout.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../migrations/0018_wallet.sql', import.meta.url), 'utf8'));
+  db.prepare("INSERT INTO garden_moves(uid, x, y, at, by_player, kind, variant) VALUES ('shop-1', 1, 2, 3, 1, 'gnome', 1)").run();
+  db.prepare("INSERT INTO inventory(kind, price, bought_by, at, placed_uid) VALUES ('a', 1, 1, 1, 'shop-1')").run();
+  assert.throws(() => db.prepare("INSERT INTO inventory(kind, price, bought_by, at, placed_uid) VALUES ('b', 1, 1, 1, 'shop-1')").run());
+});

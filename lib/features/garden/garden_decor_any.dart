@@ -1,0 +1,24 @@
+// Her tür için tek çizim kapısı (orkestra şefinin dosyası): köy türleri,
+// market türleri ve büyüme aşamaları.
+
+import '../../core/utils/pixel_canvas.dart';
+import 'garden_decor.dart';
+import 'garden_decor_growth.dart';
+import 'garden_decor_shop.dart';
+import 'garden_growth.dart';
+import 'garden_shop_kinds.dart';
+import 'garden_time.dart';
+
+/// [stage] verilirse ve tür büyüyorsa, son aşamadan önceki aşamalar fide/filiz
+/// olarak çizilir; aksi hâlde tam boy.
+PixelCanvas paintAnyKind(String kind, int variant, GardenTime t,
+    {int? stage, bool wilted = false}) {
+  final sp = kGrowthSpecs[kind];
+  if (stage != null && sp != null && stage < sp.stages - 1) {
+    return paintGrowthStage(kind, variant, stage, t, wilted: wilted);
+  }
+  if (kShopOnlyKinds.containsKey(kind)) {
+    return paintShopDecor(kind, variant % kShopOnlyKinds[kind]!.variants, t);
+  }
+  return paintGardenKind(kind, variant, t);
+}

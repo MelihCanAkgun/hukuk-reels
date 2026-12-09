@@ -1,0 +1,335 @@
+// Ortak kumbara, market, çanta ve bitki sulama. Bakiye wallet_ledger'daki
+// delta toplamıdır; satın alma bakiyeyi tek deyimde denetler (eksiye düşmez).
+// Tablolar Dart'takiyle aynı olmalı (test/wallet.test.js eşitliği denetler).
+
+const fail = (message, status = 400) => { throw Object.assign(new Error(message), {status}); };
+
+// shop_contract.dart kEarnMaxPerEvent / kEarnDailyCap / kSellBack.
+export const EARN_MAX = {subway: 400, flappy: 200, tower: 150, yumak: 100, block: 150, battle: 30, daily: 15};
+export const EARN_DAILY_CAP = 400;
+export const SELL_BACK = 0.5;
+
+// shop_catalog.dart kShopItems: [tür, fiyat, varyant|null, mevsimler|null].
+// Mevsim numaraları: 0 ilkbahar, 1 yaz, 2 sonbahar, 3 kış.
+export const SHOP_ITEMS = [
+  ['picketFence', 12, 0, null],
+  ['picketFence', 12, 1, null],
+  ['hedge', 18, 0, null],
+  ['hedge', 22, 1, null],
+  ['gardenArch', 280, null, null],
+  ['tallGrass', 8, null, null],
+  ['flowers', 15, null, null],
+  ['reeds', 12, null, null],
+  ['bush', 20, null, null],
+  ['roseBush', 25, null, null],
+  ['lavender', 30, null, null],
+  ['sunflowers', 35, null, null],
+  ['flowerBed', 45, null, null],
+  ['planter', 40, null, null],
+  ['mushrooms', 10, null, null],
+  ['smallPine', 90, null, null],
+  ['birch', 120, null, null],
+  ['fruitTree', 140, null, null],
+  ['cherry', 180, null, null],
+  ['oak', 200, null, null],
+  ['rock', 10, null, null],
+  ['stump', 15, null, null],
+  ['log', 20, null, null],
+  ['barrel', 30, null, null],
+  ['crates', 35, null, null],
+  ['haystack', 40, null, null],
+  ['mailbox', 50, null, null],
+  ['signpost', 45, null, null],
+  ['birdhouse', 60, null, null],
+  ['woodpile', 60, null, null],
+  ['barrow', 70, null, null],
+  ['bench', 80, null, null],
+  ['scarecrow', 100, null, null],
+  ['picnic', 110, null, null],
+  ['apiary', 120, null, null],
+  ['swing', 250, null, null],
+  ['lamp', 90, null, null],
+  ['well', 300, null, null],
+  ['fountain', 450, null, null],
+  ['toolShed', 500, null, null],
+  ['gazebo', 750, null, null],
+  ['catHouse', 320, null, null],
+  ['catTree', 220, null, null],
+  ['catBed', 90, null, null],
+  ['foodBowl', 25, null, null],
+  ['gnome', 40, null, null],
+  ['flamingo', 55, null, null],
+  ['pinwheel', 30, null, null],
+  ['birdFeeder', 70, null, null],
+  ['birdBath', 110, null, null],
+  ['sundial', 130, null, null],
+  ['catStatue', 350, null, null],
+  ['heartBench', 160, null, null],
+  ['hammock', 280, null, null],
+  ['heartFlowerBed', 120, null, null],
+  ['stoneLantern', 140, null, null],
+  ['firePit', 200, null, null],
+  ['bunting', 90, null, null],
+  ['windmill', 1200, null, null],
+  ['tulipBed', 45, null, [0]],
+  ['parasol', 90, null, [1]],
+  ['kiddiePool', 150, null, [1]],
+  ['jackLantern', 35, null, [2]],
+  ['leafPile', 15, null, [2]],
+  ['snowCat', 70, null, [3]],
+  ['sled', 80, null, [3]],
+  ['pumpkins', 30, null, [2]],
+  ['snowman', 60, null, [3]],
+  ['bigPine', 900, null, [3]],
+];
+
+// garden_growth.dart kGrowthSpecs: tür -> [aşama sayısı, gün].
+export const GROWTH = {
+  smallPine: [4, 3], birch: [4, 4], fruitTree: [4, 5], cherry: [4, 5], oak: [4, 7],
+  flowers: [3, 1], tallGrass: [3, 1], roseBush: [3, 2], lavender: [3, 2],
+  sunflowers: [3, 2], bush: [3, 2], pumpkins: [3, 3],
+};
+const HOUR = 3600 * 1000;
+export const WATER_SPAN_MS = 24 * HOUR;
+export const WATER_COOLDOWN_MS = 10 * HOUR;
+// Büyüyen bitki en çok ~17 sulama alır (tam boy olunca sulama durur); bu yalnız emniyet sınırı.
+const MAX_WATERINGS = 64;
+
+/** PlantState.grownMs: sulamaların [w, w+24sa] aralıklarının birleşimi, now'a kadar. */
+export function grownMs(waterings, now) {
+  let total = 0, end = 0;
+  for (const w of waterings) {
+    if (w > now) break;
+    const s = w > end ? w : end;
+    const e = Math.min(Math.max(w + WATER_SPAN_MS, 0), now);
+    if (e > s) total += e - s;
+    if (e > end) end = e;
+  }
+  return total;
+}
+export function isGrown(kind, waterings, now) {
+  const sp = GROWTH[kind];
+  if (!sp) return true;
+  return grownMs(waterings, now) / (sp[1] * 24 * HOUR) >= 1;
+}
+/** PlantState.canWater. */
+export function canWater(kind, plantedAt, waterings, now) {
+  const last = waterings.length ? waterings[waterings.length - 1] : plantedAt;
+  return !isGrown(kind, waterings, now) && now - last >= WATER_COOLDOWN_MS;
+}
+
+/** garden_time.dart ile aynı sınırlar: 12-2 kış, 3-5 ilkbahar, 6-8 yaz, 9-11 sonbahar. */
+export function seasonOfMonth(m) {
+  return m >= 3 && m <= 5 ? 0 : m >= 6 && m <= 8 ? 1 : m >= 9 && m <= 11 ? 2 : 3;
+}
+/** Europe/Istanbul takvim günü (YYYY-MM-DD). */
+export function istanbulDay(ms) {
+  return new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit'})
+    .format(new Date(ms));
+}
+export const seasonAt = ms => seasonOfMonth(Number(istanbulDay(ms).slice(5, 7)));
+
+const REF_RE = /^[A-Za-z0-9_-]{8,64}$/;
+const COORD_MIN = -64, COORD_MAX = 4096;
+const validCoord = v => Number.isSafeInteger(v) && v >= COORD_MIN && v <= COORD_MAX;
+
+// D1'de batch atomiktir; test sürücüsünde sırayla çalışır.
+async function batch(env, stmts) {
+  if (env.DB.batch) return (await env.DB.batch(stmts)).map(r => r.results || []);
+  const out = [];
+  for (const s of stmts) out.push((await s.all()).results);
+  return out;
+}
+
+export const bumpRev = env => env.DB.prepare('UPDATE garden_meta SET rev = rev + 1 WHERE id = 1').run();
+
+async function gold(env) {
+  return (await env.DB.prepare('SELECT COALESCE(SUM(delta), 0) AS g FROM wallet_ledger').first()).g;
+}
+async function earnedToday(env, player, day) {
+  return (await env.DB.prepare(
+    `SELECT COALESCE(SUM(delta), 0) AS g FROM wallet_ledger
+     WHERE player = ? AND day = ? AND reason LIKE 'earn:%' AND reason <> 'earn:daily'`).bind(player, day).first()).g;
+}
+const itemJson = r => ({id: r.id, kind: r.kind, variant: r.variant, price: r.price, bought_by: r.bought_by, at: r.at, placed_uid: r.placed_uid});
+
+/** Bitki satırı -> istemci biçimi. */
+export const plantJson = r => ({uid: r.uid, kind: r.kind, planted_at: r.planted_at, waterings: JSON.parse(r.waterings)});
+
+/** GET /garden için: bütün bitkiler. */
+export async function listPlants(env) {
+  const {results} = await env.DB.prepare('SELECT uid, kind, planted_at, waterings FROM garden_plants ORDER BY uid').all();
+  return results.map(plantJson);
+}
+
+/** POST /garden/water {uid}: iki oyuncu da sulayabilir; bekleme/tam boy kuralı sunucuda. */
+export async function waterPlant(env, player, data) {
+  if (!data || typeof data.uid !== 'string') fail('Geçersiz istek.');
+  const row = await env.DB.prepare('SELECT uid, kind, planted_at, waterings FROM garden_plants WHERE uid = ?').bind(data.uid).first();
+  if (!row) fail('Bitki bulunamadı.', 404);
+  const now = Date.now();
+  const list = JSON.parse(row.waterings);
+  const rev = async () => (await env.DB.prepare('SELECT rev FROM garden_meta WHERE id = 1').first()).rev;
+  if (list.length >= MAX_WATERINGS || !canWater(row.kind, row.planted_at, list, now))
+    return {rev: await rev(), watered: false, plant: plantJson(row)};
+  const next = JSON.stringify([...list, now]);
+  const ok = await env.DB.prepare('UPDATE garden_plants SET waterings = ? WHERE uid = ? AND waterings = ? RETURNING uid')
+    .bind(next, row.uid, row.waterings).first();
+  if (!ok) return {rev: await rev(), watered: false, plant: plantJson(row)}; // başkası az önce suladı
+  await bumpRev(env);
+  return {rev: await rev(), watered: true, plant: plantJson({...row, waterings: next})};
+}
+
+async function earn(env, player, data) {
+  const {source, id} = data || {};
+  if (typeof source !== 'string' || !Object.hasOwn(EARN_MAX, source)) fail('Geçersiz kaynak.');
+  if (typeof id !== 'string' || !REF_RE.test(id)) fail('Geçersiz kimlik.');
+  if (!Number.isSafeInteger(data.amount) || data.amount < 1) fail('Geçersiz miktar.');
+  const now = Date.now(), day = istanbulDay(now);
+  const done = async granted => ({granted, gold: await gold(env), earned_today: await earnedToday(env, player.id, day)});
+  const prior = await env.DB.prepare('SELECT delta FROM wallet_ledger WHERE ref = ?').bind(id).first();
+  if (prior) return done(prior.delta); // aynı kimlik iki kez verilmez
+  const amount = Math.min(data.amount, EARN_MAX[source]);
+  const reason = 'earn:' + source;
+  let row;
+  try {
+    row = source === 'daily'
+      ? await env.DB.prepare(`INSERT INTO wallet_ledger(player, delta, reason, day, at, ref)
+          SELECT ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM wallet_ledger WHERE ref = ?) RETURNING delta`)
+        .bind(player.id, amount, reason, day, now, id, id).first()
+      : await env.DB.prepare(`INSERT INTO wallet_ledger(player, delta, reason, day, at, ref)
+          SELECT ?1, MIN(?2, MAX(0, ?3 - COALESCE((SELECT SUM(delta) FROM wallet_ledger
+            WHERE player = ?1 AND day = ?4 AND reason LIKE 'earn:%' AND reason <> 'earn:daily'), 0))), ?5, ?4, ?6, ?7
+          WHERE NOT EXISTS (SELECT 1 FROM wallet_ledger WHERE ref = ?7) RETURNING delta`)
+        .bind(player.id, amount, EARN_DAILY_CAP, day, reason, now, id).first();
+  } catch {
+    // Günlük hediye bugün alınmış ya da kimlik yarışta işlenmiş.
+    const again = await env.DB.prepare('SELECT delta FROM wallet_ledger WHERE ref = ?').bind(id).first();
+    return done(again ? again.delta : 0);
+  }
+  return done(row ? row.delta : 0);
+}
+
+/** Tek satın almada en çok bu kadar adet (çit gibi çoklu alımlar için). */
+export const MAX_BUY_COUNT = 50;
+
+async function buy(env, player, data) {
+  const {kind, variant} = data || {};
+  if (typeof kind !== 'string' || !Number.isSafeInteger(variant) || variant < 0 || variant > 9) fail('Geçersiz ürün.');
+  const count = data.count === undefined ? 1 : data.count;
+  if (!Number.isSafeInteger(count) || count < 1 || count > MAX_BUY_COUNT) fail('Geçersiz adet.');
+  const item = SHOP_ITEMS.find(i => i[0] === kind && (i[2] === null ? true : i[2] === variant));
+  if (!item) fail('Ürün bulunamadı.', 404);
+  const [, price, , seasons] = item;
+  const now = Date.now();
+  if (seasons && !seasons.includes(seasonAt(now))) fail('Bu ürün şu an satılmıyor.', 409);
+  const ref = 'buy-' + crypto.randomUUID(), total = price * count;
+  // Tek defter satırı (toplam tutar), her adet çantada ayrı eşya (tek tek
+  // konur/satılır; satış fiyatı adet fiyatının yarısı).
+  const [led, inv] = await batch(env, [
+    env.DB.prepare(`INSERT INTO wallet_ledger(player, delta, reason, day, at, ref)
+      SELECT ?1, ?2, ?3, ?4, ?5, ?6
+      WHERE (SELECT COALESCE(SUM(delta), 0) FROM wallet_ledger) >= ?7 RETURNING id`)
+      .bind(player.id, -total, 'buy:' + kind, istanbulDay(now), now, ref, total),
+    env.DB.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+      INSERT INTO inventory(kind, variant, price, bought_by, at)
+      SELECT ?, ?, ?, ?, ? FROM n WHERE EXISTS (SELECT 1 FROM wallet_ledger WHERE ref = ?)
+      RETURNING id, kind, variant, price, bought_by, at, placed_uid`)
+      .bind(count, kind, variant, price, player.id, now, ref),
+  ]);
+  if (!led.length || inv.length !== count) fail('Yeterli altın yok.', 409);
+  const items = inv.map(itemJson).sort((a, b) => a.id - b.id);
+  return {gold: await gold(env), item: items[0], items};
+}
+
+async function sell(env, player, data) {
+  const id = data && data.id;
+  if (!Number.isSafeInteger(id)) fail('Geçersiz eşya.');
+  const row = await env.DB.prepare('SELECT * FROM inventory WHERE id = ?').bind(id).first();
+  if (!row) fail('Eşya bulunamadı.', 404);
+  if (row.placed_uid) fail('Önce eşyayı çantaya al.', 409);
+  const now = Date.now(), ref = 'sell-' + crypto.randomUUID();
+  const [led, del] = await batch(env, [
+    env.DB.prepare(`INSERT INTO wallet_ledger(player, delta, reason, day, at, ref)
+      SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM inventory WHERE id = ? AND placed_uid IS NULL) RETURNING id`)
+      .bind(player.id, Math.round(row.price * SELL_BACK), 'sell:' + row.kind, istanbulDay(now), now, ref, id),
+    env.DB.prepare(`DELETE FROM inventory WHERE id = ? AND placed_uid IS NULL
+      AND EXISTS (SELECT 1 FROM wallet_ledger WHERE ref = ?) RETURNING id`).bind(id, ref),
+    env.DB.prepare('DELETE FROM garden_plants WHERE uid = ? AND NOT EXISTS (SELECT 1 FROM inventory WHERE id = ?)')
+      .bind('shop-' + id, id),
+  ]);
+  if (!led.length || !del.length) fail('Eşya satılamadı.', 409);
+  return {gold: await gold(env), refund: Math.round(row.price * SELL_BACK)};
+}
+
+async function place(env, player, data) {
+  const {id, x, y} = data || {};
+  if (!Number.isSafeInteger(id)) fail('Geçersiz eşya.');
+  if (!validCoord(x) || !validCoord(y)) fail('Geçersiz konum.');
+  const uid = 'shop-' + id;
+  const meta = await env.DB.prepare('SELECT reset_at FROM garden_meta WHERE id = 1').first();
+  const at = Math.max(Date.now(), (meta ? meta.reset_at : 0) + 1);
+  const row = await env.DB.prepare('SELECT kind, variant FROM inventory WHERE id = ?').bind(id).first();
+  if (!row) fail('Eşya bulunamadı.', 404);
+  const stmts = [
+    env.DB.prepare('UPDATE inventory SET placed_uid = ? WHERE id = ? AND placed_uid IS NULL RETURNING id').bind(uid, id),
+    // Yalnız bu çağrı yerleştirdiyse yazar (zaten bahçedeki eşyanın konumunu ezmez).
+    env.DB.prepare(`INSERT OR REPLACE INTO garden_moves(uid, x, y, at, by_player, kind, variant)
+      SELECT ?, ?, ?, ?, ?, kind, variant FROM inventory WHERE id = ? AND placed_uid = ?
+      AND NOT EXISTS (SELECT 1 FROM garden_moves WHERE uid = ?) RETURNING uid`)
+      .bind(uid, x, y, at, player.id, id, uid, uid),
+  ];
+  // İlk kez dikilen büyüyen tür: tohum/fidan şimdi dikili sayılır (ilk sulama dahil).
+  if (GROWTH[row.kind]) stmts.push(env.DB.prepare(
+    'INSERT OR IGNORE INTO garden_plants(uid, kind, planted_at, waterings) VALUES (?, ?, ?, ?)')
+    .bind(uid, row.kind, at, JSON.stringify([at])));
+  const [upd] = await batch(env, stmts);
+  if (!upd.length) fail('Eşya zaten bahçede.', 409);
+  await bumpRev(env);
+  return {uid, x, y, at, kind: row.kind, variant: row.variant};
+}
+
+async function stash(env, player, data) {
+  const uid = data && data.uid;
+  if (typeof uid !== 'string' || !/^shop-\d{1,15}$/.test(uid)) fail('Geçersiz eşya kimliği.');
+  const [upd] = await batch(env, [
+    env.DB.prepare('UPDATE inventory SET placed_uid = NULL WHERE placed_uid = ? RETURNING id').bind(uid),
+    env.DB.prepare('DELETE FROM garden_moves WHERE uid = ?').bind(uid),
+  ]);
+  if (!upd.length) fail('Eşya bahçede değil.', 409);
+  await bumpRev(env);
+  return {ok: true};
+}
+
+/** `/wallet` (GET), `/wallet/earn`, `/shop/buy|sell|place|stash` (POST). */
+export async function walletRoute(env, player, url, method, data) {
+  const path = url.pathname;
+  if (player.id === 0) {
+    if (path === '/wallet' && method === 'GET') return {gold: 0, earned_today: 0, inventory: [], history: []};
+    if (method === 'POST') fail('Bu bölüm yalnız kayıtlı oyunculara açıktır.', 403);
+    fail('Bulunamadı.', 404);
+  }
+  if (player.id !== 1 && player.id !== 2) fail('Bu bölüm yalnız kayıtlı oyunculara açıktır.', 403);
+  if (!player.active) fail('Önce oyuncu adını kaydet.', 403);
+
+  if (path === '/wallet' && method === 'GET') {
+    const {results: inventory} = await env.DB.prepare(
+      'SELECT id, kind, variant, price, bought_by, at, placed_uid FROM inventory ORDER BY id').all();
+    const {results: history} = await env.DB.prepare(
+      'SELECT delta, reason, player, at FROM wallet_ledger WHERE delta <> 0 ORDER BY id DESC LIMIT 30').all();
+    return {
+      gold: await gold(env),
+      earned_today: await earnedToday(env, player.id, istanbulDay(Date.now())),
+      inventory: inventory.map(itemJson),
+      history,
+    };
+  }
+  if (method === 'POST') {
+    if (path === '/wallet/earn') return earn(env, player, data);
+    if (path === '/shop/buy') return buy(env, player, data);
+    if (path === '/shop/sell') return sell(env, player, data);
+    if (path === '/shop/place') return place(env, player, data);
+    if (path === '/shop/stash') return stash(env, player, data);
+  }
+  fail('Bulunamadı.', 404);
+}

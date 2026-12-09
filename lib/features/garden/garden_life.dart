@@ -4,9 +4,12 @@ import 'garden_world.dart';
 
 /// Bir arı: kovandan çıkar, çiçeklere konar, bir süre sonra kovana döner.
 class GardenBee {
-  GardenBee(this.x, this.y);
+  GardenBee(this.x, this.y, {this.homeIndex = 0});
 
   double x, y, tx = 0, ty = 0, timer = 0, phase = 0, dart = 0;
+
+  /// Ait olduğu yuva indisi ([GardenLayout.hives] içinde).
+  int homeIndex;
 
   /// 0 kovanda, 1 uçuyor, 2 çiçekte.
   int state = 0;
@@ -27,7 +30,7 @@ class GardenBird {
   int pose = 0;
   bool faceLeft = false;
 
-  /// Çalıdan kaçan geçici kuş: uçup gidince silinir.
+  /// Çalıdan/kuş evinden kaçan geçici kuş: uçup gidince silinir.
   bool temp = false;
 }
 
@@ -39,35 +42,64 @@ class GardenLife {
   final Random rng;
   final void Function(String name, double x, double y, double gain) onSound;
   GardenLayout? _l;
+  GardenSeason _season = GardenSeason.spring;
   final bees = <GardenBee>[];
   final birds = <GardenBird>[];
   double _buzz = 6;
 
   void relayout(GardenLayout l) {
     _l = l;
+    final hives = l.hives;
+    final beeCount = hives.isEmpty ? 0 : min(8, max(5, hives.length * 4));
     bees
       ..clear()
-      ..addAll(List.generate(5, (i) {
-        final h = l.hive;
-        return GardenBee(h.x.toDouble(), h.y.toDouble())
+      ..addAll(List.generate(beeCount, (i) {
+        final hi = i % hives.length;
+        final h = hives[hi];
+        return GardenBee(h.x.toDouble(), h.y.toDouble(), homeIndex: hi)
           ..state = 0
-          ..timer = i * 1.7 + rng.nextDouble() * 2;
+          ..timer = i * 1.4 + rng.nextDouble() * 2;
       }));
+    final spots = l.birdSpots;
+    final birdCount = min(5, max(3, spots.length ~/ 4));
     birds
       ..clear()
-      ..addAll(List.generate(3, (i) {
-        final p = l.birdSpots[(i * 3) % l.birdSpots.length];
+      ..addAll(List.generate(birdCount, (i) {
+        final p = spots[(i * 3) % spots.length];
         return GardenBird(p.x.toDouble(), p.y.toDouble())
           ..timer = rng.nextDouble() * 2;
       }));
   }
 
-  /// Arıların konabileceği çiçek başları: çiçek öbekleri ve hediye bitkileri.
-  List<Point<double>> _blooms(GardenLayout l) => [
-        for (final (p, _) in l.flowers) Point(p.x + .0, p.y - 6.0),
-        for (var i = 0; i < l.gifts; i++)
-          Point(l.plantBase(i).x + .0, l.plantBase(i).y - 15.0),
-      ];
+  /// Eşyalar taşınınca uçan canlıları sıfırlamadan yeni yerleşime geçer.
+  void updateLayout(GardenLayout l) {
+    _l = l;
+    final hives = l.hives;
+    if (hives.isEmpty) {
+      bees.clear();
+    } else if (bees.isEmpty) {
+      final beeCount = min(8, max(5, hives.length * 4));
+      bees.addAll(List.generate(beeCount, (i) {
+        final hi = i % hives.length;
+        final h = hives[hi];
+        return GardenBee(h.x.toDouble(), h.y.toDouble(), homeIndex: hi)
+          ..state = 0
+          ..timer = i * 1.4 + rng.nextDouble() * 2;
+      }));
+    }
+  }
+
+  Point<int> _hiveOf(GardenLayout l, GardenBee b) {
+    final hives = l.hives;
+    return hives[b.homeIndex % hives.length];
+  }
+
+  /// Arıların konabileceği çiçek başları (çiçekler, tarhlar, gül, lavanta,
+  /// ayçiçeği, ilkbaharda kiraz, hediye bitkileri).
+  List<Point<int>> _blooms(GardenLayout l, GardenSeason season) {
+    final list = l.beeFlowers(season);
+    return list.isEmpty ? l.wander : list;
+  }
 
   void _fly(GardenBee b, double x, double y) {
     b
@@ -77,21 +109,22 @@ class GardenLife {
   }
 
   void _toFlower(GardenBee b, GardenLayout l) {
-    final f = _blooms(l);
+    final f = _blooms(l, _season);
     final p = f[rng.nextInt(f.length)];
     _fly(b, p.x + rng.nextDouble() * 4 - 2, p.y + rng.nextDouble() * 2 - 1);
     b.home = false;
   }
 
-  /// Kovanlı ağaca dokunuldu: kovandaki arılar hep birlikte çıkar.
-  void swarm() {
+  /// Kovanlı ağaca ya da arı kutusuna dokunuldu: arılar hep birlikte çıkar.
+  void swarm({Point<int>? from}) {
     final l = _l;
-    if (l == null) return;
+    if (l == null || l.hives.isEmpty) return;
     for (final b in bees) {
       if (b.state == 0) {
+        final h = from ?? _hiveOf(l, b);
         b
-          ..x = l.hive.x.toDouble()
-          ..y = l.hive.y.toDouble();
+          ..x = h.x.toDouble()
+          ..y = h.y.toDouble();
         _toFlower(b, l);
         b.dart = .8;
       }
@@ -101,7 +134,7 @@ class GardenLife {
   /// Bir arıyı [x], [y]'deki çiçeğe çağırır (çiçeğe dokunulunca).
   void callBee(double x, double y) {
     final l = _l;
-    if (l == null) return;
+    if (l == null || bees.isEmpty || l.hives.isEmpty) return;
     GardenBee? best;
     for (final b in bees) {
       if (b.state == 0) continue;
@@ -113,9 +146,10 @@ class GardenLife {
     }
     best ??= bees.firstWhere((b) => b.state == 0, orElse: () => bees.first);
     if (best.state == 0) {
+      final h = _hiveOf(l, best);
       best
-        ..x = l.hive.x.toDouble()
-        ..y = l.hive.y.toDouble();
+        ..x = h.x.toDouble()
+        ..y = h.y.toDouble();
     }
     best.home = false;
     _fly(best, x, y - 6);
@@ -142,7 +176,7 @@ class GardenLife {
     return false;
   }
 
-  /// Çalıdan bir kuş fırlar ve uçup gider.
+  /// Çalıdan, kuş evinden ya da korkuluktan bir kuş fırlar ve uçup gider.
   void flush(double x, double y) {
     final l = _l;
     if (l == null) return;
@@ -184,54 +218,58 @@ class GardenLife {
       {required bool catVisible}) {
     final l = _l;
     if (l == null) return;
-    final beesOut = !time.winter && !time.dark;
-    final hx = l.hive.x.toDouble(), hy = l.hive.y.toDouble();
+    _season = time.season;
+    final beesOut = !time.winter && !time.dark && l.hives.isNotEmpty;
     final flying = <GardenBee>[];
-    for (final b in bees) {
-      b.phase += dt;
-      b.dart = max(0, b.dart - dt);
-      switch (b.state) {
-        case 0:
-          b.timer -= dt;
-          if (beesOut && b.timer <= 0) {
-            b
-              ..x = hx
-              ..y = hy;
-            _toFlower(b, l);
-          }
-        case 1:
-          flying.add(b);
-          final dx = b.tx - b.x, dy = b.ty - b.y;
-          final d = sqrt(dx * dx + dy * dy);
-          final v = (b.dart > 0 ? 34.0 : 15.0) * dt;
-          if (d <= v) {
-            b
-              ..x = b.tx
-              ..y = b.ty;
-            if (b.home) {
+    if (l.hives.isNotEmpty) {
+      for (final b in bees) {
+        final h = _hiveOf(l, b);
+        final hx = h.x.toDouble(), hy = h.y.toDouble();
+        b.phase += dt;
+        b.dart = max(0, b.dart - dt);
+        switch (b.state) {
+          case 0:
+            b.timer -= dt;
+            if (beesOut && b.timer <= 0) {
               b
-                ..state = 0
-                ..timer = 4 + rng.nextDouble() * 8;
-            } else {
-              b
-                ..state = 2
-                ..timer = 2 + rng.nextDouble() * 4;
-            }
-          } else {
-            b.x += dx / d * v + sin(b.phase * 9) * 6 * dt;
-            b.y += dy / d * v + cos(b.phase * 7.3) * 5 * dt;
-            if (dx.abs() > .3) b.faceLeft = dx < 0;
-          }
-        case 2:
-          b.timer -= dt;
-          if (!beesOut || b.timer <= 0) {
-            if (!beesOut || rng.nextDouble() < .3) {
-              b.home = true;
-              _fly(b, hx, hy);
-            } else {
+                ..x = hx
+                ..y = hy;
               _toFlower(b, l);
             }
-          }
+          case 1:
+            flying.add(b);
+            final dx = b.tx - b.x, dy = b.ty - b.y;
+            final d = sqrt(dx * dx + dy * dy);
+            final v = (b.dart > 0 ? 34.0 : 15.0) * dt;
+            if (d <= v) {
+              b
+                ..x = b.tx
+                ..y = b.ty;
+              if (b.home) {
+                b
+                  ..state = 0
+                  ..timer = 4 + rng.nextDouble() * 8;
+              } else {
+                b
+                  ..state = 2
+                  ..timer = 2 + rng.nextDouble() * 4;
+              }
+            } else {
+              b.x += dx / d * v + sin(b.phase * 9) * 6 * dt;
+              b.y += dy / d * v + cos(b.phase * 7.3) * 5 * dt;
+              if (dx.abs() > .3) b.faceLeft = dx < 0;
+            }
+          case 2:
+            b.timer -= dt;
+            if (!beesOut || b.timer <= 0) {
+              if (!beesOut || rng.nextDouble() < .3) {
+                b.home = true;
+                _fly(b, hx, hy);
+              } else {
+                _toFlower(b, l);
+              }
+            }
+        }
       }
     }
     // Yakındaki bir arının vızıltısı arada bir duyulur.

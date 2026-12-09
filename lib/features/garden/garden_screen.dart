@@ -7,13 +7,24 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import '../../core/services/sfx_service.dart';
 import '../../core/widgets/pressable.dart';
+import '../shop/bag_sheet.dart';
+import '../shop/earn.dart';
+import '../shop/gold_pill.dart';
+import '../shop/shop_contract.dart';
+import '../shop/shop_screen.dart';
+import '../shop/wallet_store.dart';
 import 'garden_audio.dart';
 import 'garden_cat.dart';
-import 'garden_extras.dart' show kFruitTreeAnchor;
+import 'garden_edit.dart';
+import 'garden_extras.dart' show kHiveSpot;
 import 'garden_gifts.dart';
+import 'garden_growth.dart';
+import 'garden_items.dart';
 import 'garden_life.dart';
-import 'garden_props.dart' show kLampW, kLampH;
+import 'garden_shop_kinds.dart';
+import 'garden_sync.dart';
 import 'garden_world.dart';
 
 Route<void> _fade(Widget page) => PageRouteBuilder<void>(
@@ -38,16 +49,22 @@ class _Spot {
 }
 
 /// Aşk Bahçesi: hediyelerin bitki olarak açtığı, gerçek saate ve mevsime
-/// göre değişen piksel bahçe. Dünya kaydırılır ve iki parmakla
-/// yakınlaştırılır; neredeyse her nesne dokununca ses ve hareketle karşılık
-/// verir. Hareket 30 kare/sn adımlarla çizilir.
+/// göre değişen veri odaklı piksel köy. Dünya kaydırılır ve iki parmakla
+/// yakınlaştırılır; eşyalar dokununca ses ve hareketle tepki verir, basılı
+/// tutup sürükleyerek yeniden yerleştirilebilir.
 class GardenScreen extends StatefulWidget {
-  const GardenScreen(
-      {super.key, this.clock = DateTime.now, this.gifts, this.random});
+  const GardenScreen({
+    super.key,
+    this.clock = DateTime.now,
+    this.gifts,
+    this.random,
+    this.sync,
+  });
 
   final DateTime Function() clock;
   final List<GardenGift>? gifts;
   final Random? random;
+  final GardenSyncApi? sync;
 
   @override
   State<GardenScreen> createState() => _GardenScreenState();
@@ -58,26 +75,281 @@ class _GardenScreenState extends State<GardenScreen>
   late final Ticker _ticker = createTicker(_tick);
   final _repaint = ValueNotifier<int>(0);
   final _cam = ValueNotifier<int>(0);
+  late final GardenSyncApi _sync = widget.sync ?? GardenSync.instance;
   late final List<GardenGift> _gifts = widget.gifts ?? visibleGardenGifts();
   late final Random _rng = widget.random ?? Random();
   late GardenTime _time = GardenTime.at(widget.clock());
   late final _fx = _GardenFx(_rng);
   late final _audio = GardenAudio(_rng);
   late final _life = GardenLife(
-      _rng,
-      (name, x, y, gain) => _audio.play(name,
-          x: x, y: y, gain: gain, rate: _audio.vary(), duck: false));
-  late final GardenLayout _layout = GardenLayout(_gifts.length);
+    _rng,
+    (name, x, y, gain) => _audio.play(
+      name,
+      x: x,
+      y: y,
+      gain: gain,
+      rate: _audio.vary(),
+      duck: false,
+    ),
+  );
+  late GardenLayout _layout = GardenLayout(_gifts.length, moves: _syncMoves);
+
+  /// Taşımalar + market eşyalarının türü (yerel taşıma kaydı türü taşımaz;
+  /// türü eşitlemenin parça listesinden tamamlanır).
+  Map<String, GardenMove> get _syncMoves {
+    final sync = _sync;
+    final moves = sync.moves;
+    if (sync is! GardenSync) return moves;
+    final pieces = sync.shopPieces;
+    if (pieces.isEmpty) return moves;
+    return {
+      for (final e in moves.entries)
+        e.key: switch (pieces[e.key]) {
+          final pc? when e.value.kind == null => GardenMove(
+              e.value.uid, e.value.x, e.value.y, e.value.at,
+              kind: pc.kind, variant: pc.variant),
+          _ => e.value,
+        },
+    };
+  }
+
+  /// Büyümekte olan bitkiler: uid -> (aşama, solgun mu, susuzluk).
+  final Map<String, (int, bool, Thirst)> _growing = {};
+  Map<String, PlantState> _plantStates = const {};
+  int get _nowMs => widget.clock().millisecondsSinceEpoch;
+
+  void _refreshPlants() {
+    final sync = _sync;
+    _plantStates = sync is GardenSync ? sync.plants : const {};
+    final now = _nowMs;
+    _growing.clear();
+    for (final p in _plantStates.values) {
+      if (p.grown(now)) continue;
+      final th = p.thirst(now);
+      _growing[p.uid] = (p.stage(now), th == Thirst.wilted, th);
+    }
+    _ensureSprites();
+  }
+
+  /// Yeni eşya/aşama sprite'larını arka planda pişirir.
+  void _ensureSprites() {
+    final art = _art;
+    if (art == null) return;
+    art.ensureSprites([
+      for (final it in _layout.items)
+        (
+          it.kind,
+          it.variant,
+          _growing[it.uid]?.$1,
+          _growing[it.uid]?.$2 ?? false
+        ),
+    ]).then((added) {
+      if (added && mounted && _art == art) _repaint.value++;
+    });
+  }
+
+  Future<void> _waterPlant(GardenItem it) async {
+    final sync = _sync;
+    final p = _plantStates[it.uid];
+    final wx = it.x.toDouble(), wy = _layout.worldY(it.y).toDouble();
+    if (sync is! GardenSync || p == null) return;
+    final now = _nowMs;
+    if (!p.canWater(now)) {
+      _fx.wob(it.uid);
+      final left = kWaterCooldownMs - (now - p.lastWater);
+      final h = (left / 3600000).ceil();
+      _say(p.grown(now)
+          ? 'Bu bitki büyüdü.'
+          : 'Toprağı hâlâ nemli. $h saat sonra yine sulayabilirsin.');
+      return;
+    }
+    _sfx('water_plop', wx, wy - 4);
+    _fx.burst(wx, wy - 14, 9,
+        const [Color(0xFF8FD0F6), Color(0xFFFFFFFF), Color(0xFF3F96DE)],
+        spread: 7, up: -6);
+    final ok = await sync.water(it.uid);
+    if (!mounted) return;
+    if (ok) {
+      _fx.wob(it.uid);
+      _fx.hearts(wx, wy - 10, 1);
+      _refreshPlants();
+      final next = _plantStates[it.uid];
+      final left = next?.msToNextStage(_nowMs) ?? 0;
+      _say(next != null && next.grown(_nowMs)
+          ? 'Tamamen büyüdü!'
+          : 'Sulandı! Sonraki boya ${(left / 3600000).ceil()} saat büyüme kaldı.');
+      setState(() {});
+    } else {
+      _say('Sulanamadı. İnternet bağlantını kontrol et.');
+    }
+  }
+
+  void _say(String text) {
+    final m = ScaffoldMessenger.maybeOf(context);
+    if (m == null) return;
+    m
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        duration: const Duration(seconds: 2),
+        backgroundColor: const Color(0xE63A1F12),
+        content: Text(text,
+            style: const TextStyle(
+                fontFamily: 'PixelifySans', color: Color(0xFFFFE9C2))),
+      ));
+  }
+
+  /// Çantadaki eşyayı ekranın ortasına en yakın boş yere koyar (sonra
+  /// basılı tutup taşınabilir).
+  Future<void> _placeFromBag(InventoryItem inv) async {
+    final kind = gardenKind(inv.kind);
+    if (kind == null) return;
+    final center = _screenToWorld(Offset(_view.width / 2, _view.height / 2));
+    final cx = center.dx.round(), cy = (center.dy - _layout.ground).round();
+    final probe =
+        GardenItem('shop-probe', inv.kind, cx, cy, variant: inv.variant);
+    // Resmin tamamı (yalnız ayak izi değil): yeni eşya başka bir eşyanın
+    // önüne ya da arkasına binmesin. Önce tam boşluk, yoksa ayak izi yeter.
+    Rectangle<int> art(GardenItem it) => Rectangle(it.x - it.spec.ax - 1,
+        it.y - it.spec.ay - 1, it.spec.w + 2, it.spec.h + 2);
+    bool clear(int x, int y) {
+      final r = art(probe.moved(x, y));
+      for (final o in _layout.items) {
+        if (!_time.winter && o.kind == 'snowman') continue;
+        if (rectsOverlap(r, art(o))) return false;
+      }
+      return true;
+    }
+
+    (int, int)? spot;
+    for (final strict in [true, false]) {
+      for (var r = 0; r <= 160 && spot == null; r += 4) {
+        for (var a = 0; a < max(1, r ~/ 2) && spot == null; a++) {
+          final ang = a / max(1, r ~/ 2) * pi * 2;
+          final x = cx + (r * cos(ang)).round(),
+              y = cy + (r * sin(ang)).round();
+          if (canPlaceGardenItem(probe, x, y, _layout.village, _layout.items,
+                  winter: _time.winter) &&
+              (!strict || clear(x, y))) {
+            spot = (x, y);
+          }
+        }
+      }
+      if (spot != null) break;
+    }
+    if (spot == null) {
+      _say('Burada boş yer yok. Bahçeyi kaydırıp yeniden dene.');
+      return;
+    }
+    final ok = await WalletStore.instance.place(inv.id, spot.$1, spot.$2);
+    if (!mounted) return;
+    if (ok) {
+      _sfx('heart_pop', spot.$1, _layout.worldY(spot.$2), rate: 1.1);
+      _fx.hearts(spot.$1.toDouble(), _layout.worldY(spot.$2) - 10.0, 3);
+      _startChain(inv.kind, inv.variant, spot.$1, spot.$2);
+      _say(kGrowthSpecs.containsKey(inv.kind)
+          ? 'Dikildi! Her gün sulamayı unutma.'
+          : _chain != null
+              ? 'Yerleştirildi! Yanındaki saydam çite dokunup uzat.'
+              : 'Yerleştirildi! Basılı tutup taşıyabilirsin.');
+      unawaited(_sync.refresh());
+    } else {
+      _say('Yerleştirilemedi. İnternet bağlantını kontrol et.');
+    }
+  }
+
+  // ── Çit zinciri (Clash of Clans duvarı gibi) ──────────────────────────
+  // Çantadan bir çit konunca ya da bahçedeki market çitine dokununca, iki
+  // yanında yanıp sönen saydam çit belirir; ona dokunmak çantadaki aynı
+  // çitten birini oraya koyar ve zincir yeni çitten sürer. Çantada o çit
+  // kalmayınca ya da başka bir yere dokununca biter.
+  static const _chainKinds = {'picketFence', 'hedge'};
+  ({String kind, int variant, int x, int y})? _chain;
+  var _chainBusy = false;
+
+  Iterable<InventoryItem> _chainStockOf(String kind, int variant) =>
+      WalletStore.instance.inventory.value
+          .where((i) => !i.placed && i.kind == kind && i.variant == variant);
+
+  void _startChain(String kind, int variant, int x, int y) {
+    _chain =
+        _chainKinds.contains(kind) && _chainStockOf(kind, variant).isNotEmpty
+            ? (kind: kind, variant: variant, x: x, y: y)
+            : null;
+  }
+
+  /// Şu an gösterilen saydam çitler (boşsa zincir yok ya da yer kalmadı).
+  List<GardenItem> _chainGhosts() {
+    final c = _chain;
+    if (c == null || _edit.isDragging) return const [];
+    if (_chainStockOf(c.kind, c.variant).isEmpty) return const [];
+    final probe =
+        GardenItem('shop-ghost', c.kind, c.x, c.y, variant: c.variant);
+    final step = probe.spec.fw;
+    return [
+      for (final dx in [step, -step])
+        if (canPlaceGardenItem(
+            probe, c.x + dx, c.y, _layout.village, _layout.items,
+            winter: _time.winter))
+          probe.moved(c.x + dx, c.y),
+    ];
+  }
+
+  Rect _chainRect(GardenItem g) => Rect.fromLTWH(g.x - g.spec.ax - 2.0,
+      _layout.ground + g.y - g.spec.ay - 2.0, g.spec.w + 4.0, g.spec.h + 4.0);
+
+  Future<void> _extendChain(GardenItem ghost) async {
+    final c = _chain;
+    final inv = c == null ? null : _chainStockOf(c.kind, c.variant).firstOrNull;
+    if (c == null || inv == null || _chainBusy) return;
+    _chainBusy = true;
+    final ok = await WalletStore.instance.place(inv.id, ghost.x, ghost.y);
+    _chainBusy = false;
+    if (!mounted) return;
+    if (!ok) {
+      _say('Yerleştirilemedi. İnternet bağlantını kontrol et.');
+      return;
+    }
+    final wy = _layout.worldY(ghost.y).toDouble();
+    _sfx(ghost.spec.sound, ghost.x.toDouble(), wy - 6,
+        rate: _audio.vary(.08) * 1.1);
+    _fx.hearts(ghost.x.toDouble(), wy - 10, 1);
+    // Zincir yalnız hâlâ aynı çitten devam ediyorsa ilerler.
+    if (_chain == c) {
+      _startChain(c.kind, c.variant, ghost.x, ghost.y);
+      if (_chain == null) {
+        _say('Çantandaki ${ghost.spec.label.toLowerCase()} bitti.');
+      }
+    }
+    unawaited(_sync.refresh());
+  }
+
+  void _openShop() {
+    SfxService.instance.garden('door_bell');
+    showShop(context, onPlace: (i) => unawaited(_placeFromBag(i)));
+  }
+
   late final GardenCat _cat = GardenCat(_layout, rng: _rng);
+  final _edit = GardenEditController();
+
   GardenArt? _art;
   List<_Spot> _spots = const [];
   Timer? _clockTimer;
+  Timer? _lpTimer;
   ModalRoute<Object?>? _route;
-  int _loadId = 0, _frame = -1;
+  int _loadId = 0, _rebakeId = 0, _frame = -1;
   Duration _last = Duration.zero;
   double _elapsed = 0;
   CatPose? _lastPose;
   final _later = <(double, VoidCallback)>[];
+
+  // Uzun basma ve sürükleme işaretçi takibi (ekran/görünüm koordinatı).
+  final _pointers = <int>{};
+  int? _pressPointer;
+  Offset _pressDownScreen = Offset.zero;
+  Offset _dragScreen = Offset.zero;
+  bool _suppressTap = false;
+  (String, int, int)? _pendingLocalMove;
+  bool _resetDialogOpen = false;
 
   /// Patilerin yere değdiği yürüyüş kareleri (yandan, arkadan, önden).
   static const _stepPoses = {
@@ -108,9 +380,21 @@ class _GardenScreenState extends State<GardenScreen>
     _fx.relayout(_layout);
     _life.relayout(_layout);
     _audio.load();
+    _sync.changes.addListener(_onSyncChanged);
+    _sync.startPolling();
+    unawaited(_sync.refresh());
     _load();
+    _refreshPlants();
+    if (_sync is GardenSync) {
+      WalletStore.instance.refresh();
+      // Bahçeye günün ilk gelişi: küçük altın hediyesi (günde bir kez).
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) GoldRewards.instance.maybeClaimDaily(context).ignore();
+      });
+    }
     _ticker.start();
     _clockTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      _refreshPlants();
       final now = GardenTime.at(widget.clock());
       if (now != _time) {
         _time = now;
@@ -132,20 +416,23 @@ class _GardenScreenState extends State<GardenScreen>
 
   ui.Paragraph _para(String text, double size, Color color) {
     final b = ui.ParagraphBuilder(ui.ParagraphStyle(
-        textAlign: TextAlign.center,
+      textAlign: TextAlign.center,
+      fontFamily: 'PixelifySans',
+      fontSize: size,
+      height: 1.05,
+    ))
+      ..pushStyle(ui.TextStyle(
+        color: color,
         fontFamily: 'PixelifySans',
         fontSize: size,
-        height: 1.05))
-      ..pushStyle(ui.TextStyle(
-          color: color,
-          fontFamily: 'PixelifySans',
-          fontSize: size,
-          height: 1.05))
+        height: 1.05,
+      ))
       ..addText(text);
     final p = b.build()..layout(const ui.ParagraphConstraints(width: 600));
     return p
       ..layout(ui.ParagraphConstraints(
-          width: p.maxIntrinsicWidth.ceilToDouble() + 1));
+        width: p.maxIntrinsicWidth.ceilToDouble() + 1,
+      ));
   }
 
   ui.Paragraph _plaqueText(int i) =>
@@ -162,6 +449,9 @@ class _GardenScreenState extends State<GardenScreen>
 
   @override
   void dispose() {
+    _sync.changes.removeListener(_onSyncChanged);
+    _sync.stopPolling();
+    _lpTimer?.cancel();
     for (final p in _texts.values) {
       p.dispose();
     }
@@ -177,7 +467,8 @@ class _GardenScreenState extends State<GardenScreen>
 
   void _load() {
     final id = ++_loadId;
-    GardenArt.load(_layout, _time).then((art) {
+    final layout = _layout, time = _time;
+    GardenArt.load(layout, time).then((art) {
       if (!mounted || id != _loadId) {
         art.dispose();
         return;
@@ -187,11 +478,88 @@ class _GardenScreenState extends State<GardenScreen>
         _art = art;
         _spots = _buildSpots(_layout, art.time);
       });
-      // Eski görüntüler bu karede hâlâ çizilebilir; sonra bırakılır.
+      _ensureSprites();
       if (old != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
       }
     });
+  }
+
+  void _rebakeBackground() {
+    final art = _art;
+    if (art == null) {
+      _load();
+      return;
+    }
+    final id = ++_rebakeId;
+    final next = _layout;
+    art.rebakeBackground(next).then((oldBg) {
+      if (oldBg == null) return;
+      if (!mounted || id != _rebakeId || _art != art) {
+        oldBg.dispose();
+        return;
+      }
+      _repaint.value++;
+      WidgetsBinding.instance.addPostFrameCallback((_) => oldBg.dispose());
+    });
+  }
+
+  void _onSyncChanged() {
+    if (!mounted) return;
+    final prev = _layout;
+    final next = prev.withMoves(_syncMoves);
+    final plantsBefore = Map.of(_growing);
+    _refreshPlants();
+    var changed = next.items.length != prev.items.length ||
+        next.items.any((it) => prev.itemByUid(it.uid) == null) ||
+        !_sameGrowing(plantsBefore, _growing);
+    var catHopped = false;
+    for (final it in next.items) {
+      final old = prev.itemByUid(it.uid);
+      if (old == null || (old.x == it.x && old.y == it.y)) continue;
+      changed = true;
+      final local = _pendingLocalMove;
+      if (local != null &&
+          local.$1 == it.uid &&
+          local.$2 == it.x &&
+          local.$3 == it.y) {
+        _pendingLocalMove = null;
+      } else if (_edit.dragging?.uid != it.uid) {
+        // Öteki oyuncunun taşıması (veya sıfırlama): 0.6 sn yumuşak kayma.
+        _edit.startGlide(
+          it.uid,
+          old.x.toDouble(),
+          old.y.toDouble(),
+          it.x.toDouble(),
+          it.y.toDouble(),
+          duration: kEditSyncGlideDuration,
+        );
+      }
+      if (_cat.hopAside(next.itemWorldFootprint(it))) {
+        catHopped = true;
+      }
+    }
+    if (!changed) return;
+    _layout = next;
+    _ensureSprites();
+    _cat.updateLayout(_layout);
+    _life.updateLayout(_layout);
+    _fx.updateLayout(_layout);
+    _spots = _buildSpots(_layout, _time);
+    if (catHopped) {
+      _sfx('meow${1 + _rng.nextInt(3)}', _cat.x, _cat.y, rate: 1.12);
+    }
+    setState(() {});
+    _rebakeBackground();
+  }
+
+  static bool _sameGrowing(
+      Map<String, (int, bool, Thirst)> a, Map<String, (int, bool, Thirst)> b) {
+    if (a.length != b.length) return false;
+    for (final e in a.entries) {
+      if (b[e.key] != e.value) return false;
+    }
+    return true;
   }
 
   void _after(double seconds, VoidCallback f) =>
@@ -204,6 +572,7 @@ class _GardenScreenState extends State<GardenScreen>
     if (_art == null) return;
     final cat = _cat;
     cat.update(dt, cozy: _time.winter || _time.dark);
+    _edit.update(dt);
     _fx.update(dt, _time, cat);
     _life.update(dt, _time, cat.x, cat.y, catVisible: cat.visible);
     _audio.update(dt, _time, _layout, active: _route?.isCurrent ?? true);
@@ -246,8 +615,18 @@ class _GardenScreenState extends State<GardenScreen>
   Offset _clamp(Offset p, double u) {
     double c(double v, double size, double view) =>
         size <= view ? (view - size) / 2 : v.clamp(view - size, 0.0);
-    return Offset(c(p.dx, _layout.w * u, _view.width),
-        c(p.dy, _layout.h * u, _view.height));
+    return Offset(
+      c(p.dx, _layout.w * u, _view.width),
+      c(p.dy, _layout.h * u, _view.height),
+    );
+  }
+
+  Offset _screenToWorld(Offset screenPos) =>
+      _u <= 0 ? Offset.zero : (screenPos - _pan) / _u;
+
+  Offset _screenToVillage(Offset screenPos) {
+    final w = _screenToWorld(screenPos);
+    return Offset(w.dx, w.dy - _layout.ground);
   }
 
   void _setView(Size size, double dpr) {
@@ -258,9 +637,38 @@ class _GardenScreenState extends State<GardenScreen>
     _dpr = dpr;
     if (size.isEmpty) return;
     if (center == null) {
-      // İlk açılış: tarla ekranı enine doldurur, başlık görünür.
-      _u = _crisp(max(_minU, min(size.width / 124, size.height / 110)));
-      _pan = _clamp(Offset(size.width / 2 - (_layout.ox + 60) * _u, 0), _u);
+      // İlk açılış: başlık ve ilk hediye yatağı kadrajda rahatça görünür.
+      _u = _crisp(max(_minU, min(size.width / 140, size.height / 130)));
+      var cx = _layout.title.center.dx;
+      var topY = 0.0;
+      if (_gifts.isNotEmpty) {
+        final p0 = _layout.plaque(0);
+        final viewW = size.width / _u;
+        final viewH = size.height / _u;
+        if ((p0.center.dx - cx).abs() > viewW * 0.40) {
+          // İlk yatak sırasını (bed-0..2) ekrana dengeli ortala.
+          var sumX = 0.0, count = 0;
+          for (var i = 0; i < min(3, _layout.beds.length); i++) {
+            final bx = _layout.beds[i].x.toDouble();
+            if ((bx - p0.center.dx).abs() < viewW * 0.75) {
+              sumX += bx;
+              count++;
+            }
+          }
+          cx = count > 0 ? sumX / count : p0.center.dx;
+          // İlk hediye yine de ekran içinde kalsın.
+          final minCx = p0.left - 12 + viewW / 2;
+          final maxCx = p0.right + 12 - viewW / 2;
+          if (maxCx <= minCx) {
+            cx = cx.clamp(maxCx, minCx);
+          }
+        }
+        if (p0.bottom + 8 > viewH) {
+          topY = (p0.center.dy - viewH * 0.55)
+              .clamp(0.0, max(0.0, _layout.h - viewH));
+        }
+      }
+      _pan = _clamp(Offset(size.width / 2 - cx * _u, -topY * _u), _u);
     } else {
       // Ekran döndü: ortadaki nokta ortada kalır.
       _u = _crisp(_u.clamp(_minU, _maxU));
@@ -287,6 +695,7 @@ class _GardenScreenState extends State<GardenScreen>
   }
 
   void _scaleStart(ScaleStartDetails d) {
+    if (_edit.isDragging) return;
     _fling = Offset.zero;
     _snapT = -1;
     _gu = _u;
@@ -296,8 +705,8 @@ class _GardenScreenState extends State<GardenScreen>
   }
 
   void _scaleUpdate(ScaleUpdateDetails d) {
+    if (_edit.isDragging) return;
     if (d.pointerCount != _gPointers) {
-      // Parmak eklendi ya da kalktı: sıçramasın diye yeniden başla.
       _gPointers = d.pointerCount;
       _gu = _u / (d.scale == 0 ? 1 : d.scale);
       _gWorld = (d.localFocalPoint - _pan) / _u;
@@ -306,11 +715,11 @@ class _GardenScreenState extends State<GardenScreen>
     _u = u;
     _focal = d.localFocalPoint;
     _pan = _clamp(d.localFocalPoint - _gWorld * u, u);
-    if (_hint) setState(() => _hint = false);
     _camChanged();
   }
 
   void _scaleEnd(ScaleEndDetails d) {
+    if (_edit.isDragging) return;
     if ((_u - _gu).abs() < 1e-3 && d.pointerCount == 0) {
       _fling = d.velocity.pixelsPerSecond;
     }
@@ -327,7 +736,7 @@ class _GardenScreenState extends State<GardenScreen>
   }
 
   void _wheel(PointerSignalEvent e) {
-    if (e is! PointerScrollEvent) return;
+    if (_edit.isDragging || e is! PointerScrollEvent) return;
     final w = (e.localPosition - _pan) / _u;
     _u = (_u * exp(-e.scrollDelta.dy / 400)).clamp(_minU, _maxU);
     _pan = _clamp(e.localPosition - w * _u, _u);
@@ -337,6 +746,25 @@ class _GardenScreenState extends State<GardenScreen>
 
   void _camStep(double dt) {
     var changed = false;
+    if (_edit.isDragging) {
+      // Sürüklerken ekran kenarına (40 px) yaklaşınca otomatik kaydır.
+      final vel = computeEdgeAutoScroll(_dragScreen, _view);
+      if (vel != Offset.zero) {
+        final next = _clamp(_pan + vel * dt, _u);
+        if (next != _pan) {
+          _pan = next;
+          changed = true;
+          _edit.updateDrag(
+            _screenToVillage(_dragScreen),
+            _layout.village,
+            _layout.items,
+            winter: _time.winter,
+          );
+        }
+      }
+      if (changed) _camChanged();
+      return;
+    }
     if (_snapT >= 0) {
       _snapT = min(1, _snapT + dt / .2);
       final e = 1 - pow(1 - _snapT, 3);
@@ -350,8 +778,10 @@ class _GardenScreenState extends State<GardenScreen>
       final before = _pan;
       _pan = _clamp(_pan + _fling * dt, _u);
       final moved = _pan - before;
-      _fling = Offset(moved.dx.abs() < 1e-3 ? 0 : _fling.dx,
-              moved.dy.abs() < 1e-3 ? 0 : _fling.dy) *
+      _fling = Offset(
+            moved.dx.abs() < 1e-3 ? 0 : _fling.dx,
+            moved.dy.abs() < 1e-3 ? 0 : _fling.dy,
+          ) *
           exp(-4.2 * dt);
       changed = true;
     } else {
@@ -360,17 +790,249 @@ class _GardenScreenState extends State<GardenScreen>
     if (changed) _camChanged();
   }
 
+  // ── Düzenleme modu (uzun basma + sürükle-bırak) ──
+
+  void _pointerDown(PointerDownEvent e) {
+    _pointers.add(e.pointer);
+    _suppressTap = false;
+    if (_pointers.length > 1) {
+      _lpTimer?.cancel();
+      _lpTimer = null;
+      _pressPointer = null;
+      return;
+    }
+    if (_edit.isDragging || _art == null || _u <= 0) return;
+    _pressPointer = e.pointer;
+    _pressDownScreen = e.localPosition;
+    _dragScreen = e.localPosition;
+    _lpTimer?.cancel();
+    _lpTimer = Timer(kEditLongPress, _onLongPressReady);
+  }
+
+  void _pointerMove(PointerMoveEvent e) {
+    if (e.pointer != _pressPointer) return;
+    _dragScreen = e.localPosition;
+    if (_edit.isDragging) {
+      _edit.updateDrag(
+        _screenToVillage(e.localPosition),
+        _layout.village,
+        _layout.items,
+        winter: _time.winter,
+      );
+      _repaint.value++;
+      return;
+    }
+    if ((e.localPosition - _pressDownScreen).distance >= kEditMoveSlop) {
+      _lpTimer?.cancel();
+      _lpTimer = null;
+      _pressPointer = null;
+    }
+  }
+
+  void _pointerUp(PointerUpEvent e) {
+    _pointers.remove(e.pointer);
+    if (e.pointer != _pressPointer) return;
+    _lpTimer?.cancel();
+    _lpTimer = null;
+    _pressPointer = null;
+    if (_edit.isDragging) {
+      _finishDrag();
+    }
+  }
+
+  void _pointerCancel(PointerCancelEvent e) {
+    _pointers.remove(e.pointer);
+    if (e.pointer != _pressPointer) return;
+    _lpTimer?.cancel();
+    _lpTimer = null;
+    _pressPointer = null;
+    if (_edit.isDragging) {
+      _edit.cancelDrag();
+      _repaint.value++;
+    }
+  }
+
+  void _onLongPressReady() {
+    _lpTimer = null;
+    if (!mounted ||
+        _pressPointer == null ||
+        _art == null ||
+        _resetDialogOpen ||
+        !(_route?.isCurrent ?? true)) {
+      return;
+    }
+    final world = _screenToWorld(_dragScreen);
+    // Başlık tabelasına uzun basma → varsayılana döndürme onayı.
+    if (_layout.titleBoardRect.inflate(2).contains(world)) {
+      _suppressTap = true;
+      _pressPointer = null;
+      _fx.swing('title');
+      _sfx('sign_creak', _layout.title.center.dx, _layout.title.center.dy);
+      unawaited(_showResetDialog());
+      return;
+    }
+    final item = _findMovableAt(world);
+    if (item == null) return;
+    final started = _edit.startDrag(
+      item,
+      Offset(world.dx, world.dy - _layout.ground),
+      _layout.village,
+      _layout.items,
+      winter: _time.winter,
+    );
+    if (!started) return;
+    _suppressTap = true;
+    _fling = Offset.zero;
+    _snapT = -1;
+    _audio.play(
+      'heart_pop',
+      x: item.x.toDouble(),
+      y: _layout.worldY(item.y).toDouble(),
+      rate: 1.25,
+    );
+    if (_hint) setState(() => _hint = false);
+    _repaint.value++;
+  }
+
+  GardenItem? _findMovableAt(Offset world) {
+    GardenItem? best;
+    var bestDepth = double.negativeInfinity;
+    for (final it in _layout.items) {
+      if (!it.spec.movable) continue;
+      if (!_time.winter && it.kind == 'snowman') continue;
+      final vf = _edit.visualVillageFoot(it);
+      final s = it.spec;
+      var r = Rect.fromLTWH(
+        vf.dx - s.ax,
+        _layout.ground + vf.dy - s.ay,
+        s.w.toDouble(),
+        s.h.toDouble(),
+      );
+      if (it.kind == 'bed' && _layout.giftIndexOf(it.uid) != null) {
+        r = Rect.fromLTRB(r.left - 2, r.top - 20, r.right + 2, r.bottom + 12);
+      } else if (s.w < 12 || s.h < 12) {
+        r = r.inflate(2);
+      }
+      if (!r.contains(world)) continue;
+      final depth = _layout.ground + vf.dy;
+      if (depth >= bestDepth) {
+        bestDepth = depth;
+        best = it;
+      }
+    }
+    return best;
+  }
+
+  void _finishDrag() {
+    final res = _edit.endDrag();
+    if (res == null) return;
+    final wy = _layout.worldY(res.y).toDouble();
+    if (res.valid) {
+      _sfx('soil_dig', res.x, wy);
+      _fx.burst(
+        res.x.toDouble(),
+        wy,
+        10,
+        _time.winter
+            ? _snowBits
+            : const [Color(0xFF9C7A54), Color(0xFF6B4430), Color(0xFFD2C4A8)],
+        spread: 14,
+        up: 8,
+      );
+      if (res.moved) {
+        _pendingLocalMove = (res.item.uid, res.x, res.y);
+        unawaited(_sync.save(GardenMove(
+          res.item.uid,
+          res.x,
+          res.y,
+          widget.clock().millisecondsSinceEpoch,
+        )));
+      }
+      final movedItem = res.item.moved(res.x, res.y);
+      if (_cat.hopAside(_layout.itemWorldFootprint(movedItem))) {
+        _sfx('meow${1 + _rng.nextInt(3)}', _cat.x, _cat.y, rate: 1.12);
+      }
+    } else {
+      _sfx('fence_tap', res.x, wy, gain: .7, rate: .9);
+    }
+    _repaint.value++;
+  }
+
+  Future<void> _showResetDialog() async {
+    if (_resetDialogOpen || !mounted) return;
+    _resetDialogOpen = true;
+    try {
+      final ok = await showDialog<bool>(
+        context: context,
+        barrierColor: const Color(0x88000000),
+        builder: (ctx) => AlertDialog(
+          backgroundColor: const Color(0xFFF5E6C8),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: const BorderSide(color: Color(0xFF7A4A2E), width: 2),
+          ),
+          content: const Text(
+            'Bahçe düzeni varsayılana dönsün mü? (İkiniz için de)',
+            style: TextStyle(
+              fontFamily: 'PixelifySans',
+              fontSize: 15,
+              color: _ink,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text(
+                'Vazgeç',
+                style: TextStyle(fontFamily: 'PixelifySans', color: _ink),
+              ),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text(
+                'Sıfırla',
+                style: TextStyle(
+                  fontFamily: 'PixelifySans',
+                  color: Color(0xFFB52A3A),
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+      if (ok == true && mounted) {
+        _sfx('bulbs_twinkle', _layout.title.center.dx, _layout.title.center.dy);
+        _fx.twinkle();
+        await _sync.resetAll();
+      }
+    } finally {
+      _resetDialogOpen = false;
+    }
+  }
+
   // ── Dokunuşlar ──
 
   void _sfx(String name, num x, num y, {double gain = 1, double rate = 1}) =>
-      _audio.play(name,
-          x: x.toDouble(),
-          y: y.toDouble(),
-          gain: gain,
-          rate: rate * _audio.vary(.04));
+      _audio.play(
+        name,
+        x: x.toDouble(),
+        y: y.toDouble(),
+        gain: gain,
+        rate: rate * _audio.vary(.04),
+      );
 
   void _tap(Offset p) {
-    if (_art == null) return;
+    if (_art == null || _edit.isDragging || _suppressTap) return;
+    if (_chain != null) {
+      for (final g in _chainGhosts()) {
+        if (_chainRect(g).contains(p)) {
+          unawaited(_extendChain(g));
+          return;
+        }
+      }
+      if (!_chainBusy) _chain = null; // başka yere dokunuldu: zincir biter
+    }
     final l = _layout, cat = _cat;
     if (_life.tap(p.dx, p.dy)) return;
     var best = double.negativeInfinity;
@@ -416,8 +1078,10 @@ class _GardenScreenState extends State<GardenScreen>
   void _groundTap(Offset p) {
     final l = _layout;
     if (p.dy < l.ground + 6 || l.inPond(p.dx, p.dy)) return;
-    final to = Point(p.dx.round().clamp(6, l.w - 6),
-        p.dy.round().clamp(l.ground + 8, l.h - 4));
+    final to = Point(
+      p.dx.round().clamp(6, l.w - 6),
+      p.dy.round().clamp(l.ground + 8, l.h - 4),
+    );
     if (_cat.callTo(to)) _fx.mark(p.dx, p.dy);
   }
 
@@ -432,7 +1096,19 @@ class _GardenScreenState extends State<GardenScreen>
   static const _snowBits = [
     Color(0xFFFFFFFF),
     Color(0xFFE2ECF8),
-    Color(0xFFC3D3EA)
+    Color(0xFFC3D3EA),
+  ];
+
+  static const _blossomBits = [
+    Color(0xFFFFB8D4),
+    Color(0xFFFFD8E8),
+    Color(0xFFFFFFFF),
+  ];
+
+  static const _strawBits = [
+    Color(0xFFE8C060),
+    Color(0xFFD2A040),
+    Color(0xFFF5DF96),
   ];
 
   List<Color> _leafBits(GardenTime t) => switch (t.season) {
@@ -440,17 +1116,17 @@ class _GardenScreenState extends State<GardenScreen>
         GardenSeason.spring => const [
             Color(0xFFFFC2DA),
             Color(0xFFFFFFFF),
-            Color(0xFF8AD668)
+            Color(0xFF8AD668),
           ],
         GardenSeason.summer => const [
             Color(0xFF5FA84A),
             Color(0xFF8CD66A),
-            Color(0xFF3D7F2E)
+            Color(0xFF3D7F2E),
           ],
         GardenSeason.autumn => const [
             Color(0xFFE08A2E),
             Color(0xFFC9452A),
-            Color(0xFFF2B33A)
+            Color(0xFFF2B33A),
           ],
       };
 
@@ -467,8 +1143,7 @@ class _GardenScreenState extends State<GardenScreen>
       });
     }
     // Başlık tabelası: iplerinde sallanır.
-    final to = l.titleOrigin;
-    add(Rect.fromLTWH(to.x + 0, to.y + 0, 62, 17), -1, (_) {
+    add(l.titleBoardRect, -1, (_) {
       _fx.swing('title');
       _sfx('sign_creak', l.title.center.dx, l.title.center.dy);
       if (t.winter) {
@@ -477,9 +1152,13 @@ class _GardenScreenState extends State<GardenScreen>
       }
       if (t.christmas) _fx.twinkle();
     });
-    // Çit: tahta tıkırtısı; Noel'de ampuller dalga dalga yanar.
+    // Arka çit: tahta tıkırtısı; Noel'de evin iki yanındaki çelenkler ışıldar.
+    final cx0 = l.village.cottageX;
     add(Rect.fromLTWH(0, l.horizon - 1.0, l.w + 0, 14), l.horizon, (p) {
-      if (t.christmas && p.dx > l.ox + 40 && p.dx < l.ox + 95) {
+      final onGarland = t.christmas &&
+          ((p.dx > cx0 + 40 && p.dx < cx0 + 98) ||
+              (p.dx > cx0 - 60 && p.dx < cx0 - 4));
+      if (onGarland) {
         _sfx('bulbs_twinkle', p.dx, p.dy);
         _fx.twinkle();
       } else {
@@ -491,12 +1170,12 @@ class _GardenScreenState extends State<GardenScreen>
     });
     // Ev: duvar, kapı, baca, saçak ampulleri.
     add(l.cottage, l.ground, (_) {
-      _sfx('knock_door', l.ox + 18, l.ground - 8);
-      _fx.knock(l.ox + 18, l.ground - 20.0);
+      _sfx('knock_door', cx0 + 19, l.ground - 8);
+      _fx.knock(cx0 + 19.0, l.ground - 20.0);
     });
     add(l.cottageDoor, l.ground + 1, (_) {
-      _sfx('door_bell', l.ox + 18, l.ground - 6);
-      _fx.hearts(l.ox + 18, l.ground - 18.0, 2);
+      _sfx('door_bell', cx0 + 19, l.ground - 6);
+      _fx.hearts(cx0 + 19.0, l.ground - 18.0, 2);
     });
     add(Rect.fromLTWH(l.chimney.x - 4.0, l.chimney.y - 4.0, 9, 10),
         l.ground + 1, (_) {
@@ -504,160 +1183,458 @@ class _GardenScreenState extends State<GardenScreen>
       _fx.puff(l.chimney.x.toDouble(), l.chimney.y.toDouble());
     });
     if (t.christmas) {
-      add(Rect.fromLTWH(l.ox + 0.0, l.ground - 19.0, 33, 6), l.ground + 2, (_) {
-        _sfx('bulbs_twinkle', l.ox + 16, l.ground - 16);
+      add(Rect.fromLTWH(cx0 + 1.0, l.ground - 19.0, 33, 6), l.ground + 2, (_) {
+        _sfx('bulbs_twinkle', cx0 + 17, l.ground - 16);
         _fx.twinkle();
       });
     }
-    // Çam: dalları sallanır, süsler şıngırdar, karı dökülür.
-    final (tx, ty) = pineOrigin(l);
-    add(Rect.fromLTWH(tx + 3.0, ty + 0.0, 26, 46), l.ground + 2, (_) {
-      _fx.bend('pine');
-      _sfx('pine_rustle', tx + 16, ty + 30);
-      _fx.burst(tx + 16.0, ty + 16.0, 14,
-          t.winter ? _snowBits : const [Color(0xFF2F7D4A), Color(0xFF4CA864)],
-          spread: 22, up: 0);
-      if (t.christmas) _fx.twinkle();
-      if (t.night && _rng.nextDouble() < .35) {
-        _after(1.1, () => _sfx('owl_hoot', tx + 16, ty, gain: .8));
-      }
-    });
-    // Meyve ağaçları (ilki kovanlı).
-    for (final (i, (b, _)) in l.trees.indexed) {
-      add(Rect.fromLTWH(b.x - 14.0, b.y - 45.0, 28, 46), b.y, (_) {
-        _fx.bend('tree$i');
-        _sfx('tree_rustle', b.x, b.y - 22);
-        _fx.burst(b.x + .0, b.y - 30.0, 12, _leafBits(t), spread: 24, up: 0);
-        if (i == 0) {
-          final h = l.hive;
-          final out = !t.winter && !t.dark;
-          _after(.3, () {
-            _sfx('hive_buzz', h.x, h.y,
-                gain: out ? 1 : .45, rate: out ? 1 : .85);
-            if (out) _life.swarm();
-          });
-        }
-      });
-    }
-    // Sokak lambaları: tıngırdar, ampul titrer.
-    for (final (i, p) in l.lamps.indexed) {
-      add(Rect.fromLTWH(p.x - 4.0, p.y - 27.0, 9, 28), p.y, (_) {
-        _sfx('lamp_tink', p.x, p.y - 20);
-        _fx.flicker(i);
-        _fx.burst(p.x + .0, p.y - 22.0, 5,
-            const [Color(0xFFFFF4D6), Color(0xFFFFD98A)],
-            spread: 8, up: 10);
-      });
-    }
-    if (t.winter) {
-      final p = l.snowman;
-      add(Rect.fromLTWH(p.x - 9.0, p.y - 23.0, 19, 24), p.y, (_) {
-        _sfx('snow_poof', p.x, p.y - 10);
-        _fx.wob('snowman');
-        _fx.burst(p.x + .0, p.y - 18.0, 12, _snowBits, spread: 14, up: 8);
-      });
-    }
-    // Kedi kulübesi.
-    add(l.house.inflate(2), l.houseBase, (_) {
-      _sfx('knock_house', l.house.center.dx, l.house.center.dy);
-      _fx.knock(l.house.topCenter.dx, l.house.top + 4);
-      if (_cat.state == CatState.inside) _after(.45, _cat.knock);
-    });
     // Gölet: kışın buz tıkırtısı, değilse su halkaları.
     final pd = l.pond;
     add(
-        Rect.fromCenter(
-            center: Offset(pd.x + .5, pd.y + .5), width: 34, height: 14),
-        pd.y - 8, (p) {
-      if (t.winter) {
-        _sfx('ice_tap', p.dx, p.dy);
-        _fx.burst(p.dx, p.dy, 8, const [Color(0xFFFFFFFF), Color(0xFFCFE6F5)],
-            spread: 10, up: 6);
-      } else {
-        _sfx('water_plop', p.dx, p.dy);
-        _fx.ripple(p.dx, p.dy);
-      }
-    });
-    // Kuyu, bank, el arabası.
-    final w = l.well;
-    add(Rect.fromLTWH(w.x - 12.0, w.y - 29.0, 24, 30), w.y, (_) {
-      _sfx('well_bucket', w.x, w.y - 10);
-      _fx.wob('well');
-      _fx.burst(w.x + .0, w.y - 12.0, 6,
-          t.winter ? _snowBits : const [Color(0xFF8FD0F6), Color(0xFFFFFFFF)],
-          spread: 8, up: 14);
-    });
-    final b = l.bench;
-    add(Rect.fromLTWH(b.x - 13.0, b.y - 15.0, 26, 16), b.y, (_) {
-      _sfx('sign_creak', b.x, b.y - 6, gain: .8, rate: 1.3);
-      _fx.wob('bench');
-      _cat.callTo(Point(b.x - 18, b.y + 3));
-    });
-    final br = l.barrow;
-    add(Rect.fromLTWH(br.x - 12.0, br.y - 14.0, 24, 15), br.y, (_) {
-      _sfx('fence_tap', br.x, br.y - 6, rate: .8);
-      _fx.wob('barrow');
-    });
-    // Çalılar: hışırdar, yaprak döker; bazen içinden bir kuş fırlar.
-    for (final p in l.bushes) {
-      add(Rect.fromLTWH(p.x - 7.0, p.y - 9.0, 15, 10), p.y, (_) {
-        _sfx('bush_rustle', p.x, p.y - 4);
-        _fx.burst(p.x + .0, p.y - 5.0, 9, _leafBits(t), spread: 12, up: 6);
-        if (!t.dark && _rng.nextDouble() < .3) {
-          _life.flush(p.x + .0, p.y - 6.0);
-        }
-      });
-    }
-    for (final (p, _) in l.flowers) {
-      add(Rect.fromLTWH(p.x - 6.0, p.y - 9.0, 12, 10), p.y - 3, (_) {
-        _sfx('bush_rustle', p.x, p.y - 4, gain: .55, rate: 1.35);
-        _fx.burst(p.x + .0, p.y - 6.0, 6, _leafBits(t), spread: 8, up: 8);
-        if (!t.winter && !t.dark) _life.callBee(p.x + .0, p.y + .0);
-      });
-    }
-    for (final (p, _) in l.rocks) {
-      add(Rect.fromLTWH(p.x - 7.0, p.y - 8.0, 14, 9), p.y - 2, (_) {
-        _sfx('fence_tap', p.x, p.y - 4, gain: .7, rate: .62);
-        _fx.burst(p.x + .0, p.y - 6.0, 4,
-            const [Color(0xFFA59C8C), Color(0xFF7E7668)],
-            spread: 6, up: 8);
-      });
-    }
-    for (final p in l.mushrooms) {
-      add(Rect.fromLTWH(p.x - 5.0, p.y - 7.0, 11, 8), p.y - 2, (_) {
-        _sfx('heart_pop', p.x, p.y - 4, rate: _audio.vary(.1));
-        _fx.burst(p.x + .0, p.y - 6.0, 7,
-            const [Color(0xFFFFF4D6), Color(0xFFFFE0F0)],
-            spread: 6, up: 10);
-      });
-    }
-    // Yataklar: hediye bitkisi açılır; boş yatak kazılır; ipli sıra tıngırdar.
-    for (var i = 0; i < l.tilled * 3 + 3; i++) {
-      final bd = l.bed(i);
-      if (i < _gifts.length) {
-        add(Rect.fromLTWH(bd.x - 2.0, bd.y - 18.0, GardenLayout.bedW + 4.0, 44),
-            bd.y + 8, (_) => _openGift(i));
-      } else if (i < l.tilled * 3) {
-        add(Rect.fromLTWH(bd.x + 0.0, bd.y + 0.0, GardenLayout.bedW + 0.0, 15),
-            bd.y + 8, (p) {
-          _sfx('soil_dig', p.dx, p.dy);
+      Rect.fromCenter(
+        center: Offset(pd.x + .5, pd.y + .5),
+        width: l.pondRx * 2.0,
+        height: l.pondRy * 2.0,
+      ),
+      pd.y - l.pondRy,
+      (p) {
+        if (t.winter) {
+          _sfx('ice_tap', p.dx, p.dy);
           _fx.burst(
-              p.dx,
-              p.dy,
+            p.dx,
+            p.dy,
+            8,
+            const [Color(0xFFFFFFFF), Color(0xFFCFE6F5)],
+            spread: 10,
+            up: 6,
+          );
+        } else {
+          _sfx('water_plop', p.dx, p.dy);
+          _fx.ripple(p.dx, p.dy);
+        }
+      },
+    );
+
+    // Köy eşyaları: her eşyanın sprite dikdörtgeninden ayak derinliğinde.
+    for (final it in l.items) {
+      if (it.kind == 'snowman' && !t.winter) continue;
+      final wx = it.x.toDouble();
+      final wy = l.worldY(it.y).toDouble();
+      final r = l.itemRect(it);
+      final uid = it.uid;
+      if (uid.startsWith('shop-')) {
+        // Market eşyası: büyüyorsa dibine dokununca sulanır, değilse kendi
+        // sesiyle sallanır.
+        final grows = kGrowthSpecs.containsKey(it.kind);
+        // Büyüyen bitkide dibi de, resmin tamamı da dokunulur (küçük filiz
+        // ıskalanmasın).
+        final hit = grows
+            ? r.expandToInclude(Rect.fromLTWH(wx - 9, wy - 16, 18, 19))
+            : r;
+        add(hit, wy, (p) {
+          if (_growing.containsKey(uid)) {
+            unawaited(_waterPlant(it));
+            return;
+          }
+          _fx.wob(uid);
+          _sfx(it.spec.sound, wx, wy - 6);
+          if (grows && _plantStates.containsKey(uid)) {
+            _say('Bu bitki tam boyda; artık sulamaya gerek yok.');
+          }
+          _startChain(it.kind, it.variant, it.x, it.y);
+        });
+        continue;
+      }
+      switch (it.kind) {
+        case 'bed':
+          final gi = l.giftIndexOf(uid);
+          if (gi != null) {
+            add(
+              Rect.fromLTWH(r.left - 2, r.top - 20, r.width + 4, 44),
+              wy,
+              (_) => _openGift(gi),
+            );
+          } else {
+            add(r, wy, (p) {
+              _fx.wob(uid);
+              _sfx('soil_dig', p.dx, p.dy);
+              _fx.burst(
+                p.dx,
+                p.dy,
+                8,
+                t.winter
+                    ? _snowBits
+                    : const [Color(0xFF6B4430), Color(0xFF4E2F20)],
+                spread: 8,
+                up: 9,
+              );
+            });
+          }
+        case 'lamp':
+          add(r.inflate(1), wy, (_) {
+            _fx.wob(uid);
+            _sfx('lamp_tink', wx, wy - 20);
+            _fx.flicker(uid);
+            _fx.burst(
+              wx,
+              wy - 22,
+              5,
+              const [Color(0xFFFFF4D6), Color(0xFFFFD98A)],
+              spread: 8,
+              up: 10,
+            );
+          });
+        case 'bigPine':
+          add(r, wy, (_) {
+            _fx.bend(uid);
+            _sfx('pine_rustle', wx, wy - 16);
+            _fx.burst(
+              wx,
+              wy - 30,
+              14,
+              t.winter
+                  ? _snowBits
+                  : const [Color(0xFF2F7D4A), Color(0xFF4CA864)],
+              spread: 22,
+              up: 0,
+            );
+            if (t.christmas) _fx.twinkle();
+            if (t.night && _rng.nextDouble() < .35) {
+              _after(1.1, () => _sfx('owl_hoot', wx, wy - 44, gain: .8));
+            }
+          });
+        case 'catHouse':
+          add(r.inflate(2), wy, (_) {
+            _fx.wob(uid);
+            _sfx('knock_house', r.center.dx, r.center.dy);
+            _fx.knock(r.topCenter.dx, r.top + 4);
+            if (_cat.state == CatState.inside) _after(.45, _cat.knock);
+          });
+        case 'snowman':
+          add(r, wy, (_) {
+            _sfx('snow_poof', wx, wy - 10);
+            _fx.wob(uid);
+            _fx.burst(wx, wy - 18, 12, _snowBits, spread: 14, up: 8);
+          });
+        case 'fruitTree':
+          add(r, wy, (_) {
+            _fx.bend(uid);
+            _sfx('tree_rustle', wx, wy - 22);
+            _fx.burst(wx, wy - 30, 12, _leafBits(t), spread: 24, up: 0);
+          });
+        case 'hiveTree':
+          add(r, wy, (_) {
+            _fx.bend(uid);
+            _sfx('tree_rustle', wx, wy - 22);
+            _fx.burst(wx, wy - 30, 12, _leafBits(t), spread: 24, up: 0);
+            final hp = Point(
+              it.x - it.spec.ax + kHiveSpot.$1,
+              l.worldY(it.y) - it.spec.ay + kHiveSpot.$2,
+            );
+            final out = !t.winter && !t.dark;
+            _after(.3, () {
+              _sfx('hive_buzz', hp.x, hp.y,
+                  gain: out ? 1 : .45, rate: out ? 1 : .85);
+              if (out) _life.swarm(from: hp);
+            });
+          });
+        case 'apiary':
+          add(r, wy, (_) {
+            _fx.wob(uid);
+            final out = !t.winter && !t.dark;
+            _sfx('hive_buzz', wx, wy - 7,
+                gain: out ? 1 : .45, rate: out ? 1 : .85);
+            if (out) _life.swarm(from: Point(it.x, l.worldY(it.y) - 7));
+          });
+        case 'oak' || 'birch':
+          add(r, wy, (_) {
+            _fx.bend(uid);
+            _sfx('tree_rustle', wx, wy - it.spec.h * .5);
+            _fx.burst(wx, wy - it.spec.h * .68, 14, _leafBits(t),
+                spread: it.spec.w * .6, up: 0);
+          });
+        case 'cherry':
+          add(r, wy, (_) {
+            _fx.bend(uid);
+            _sfx('tree_rustle', wx, wy - 22);
+            _fx.burst(
+              wx,
+              wy - 28,
+              16,
+              t.season == GardenSeason.spring ? _blossomBits : _leafBits(t),
+              spread: 26,
+              up: 0,
+            );
+          });
+        case 'smallPine':
+          add(r, wy, (_) {
+            _fx.bend(uid);
+            _sfx('pine_rustle', wx, wy - 16);
+            _fx.burst(
+              wx,
+              wy - 22,
+              10,
+              t.winter
+                  ? _snowBits
+                  : const [Color(0xFF2F7D4A), Color(0xFF4CA864)],
+              spread: 14,
+              up: 0,
+            );
+          });
+        case 'bench':
+          add(r, wy, (_) {
+            _sfx('sign_creak', wx, wy - 6, gain: .8, rate: 1.3);
+            _fx.wob(uid);
+            final dest = Point(
+              (it.x - 18).clamp(8, l.w - 8),
+              (l.worldY(it.y) + 3).clamp(l.ground + 8, l.h - 6),
+            );
+            _cat.callTo(dest);
+          });
+        case 'well':
+          add(r, wy, (_) {
+            _sfx('well_bucket', wx, wy - 10);
+            _fx.wob(uid);
+            _fx.burst(
+              wx,
+              wy - 12,
+              6,
+              t.winter
+                  ? _snowBits
+                  : const [Color(0xFF8FD0F6), Color(0xFFFFFFFF)],
+              spread: 8,
+              up: 14,
+            );
+          });
+        case 'barrow':
+          add(r, wy, (_) {
+            _sfx('fence_tap', wx, wy - 6, rate: .8);
+            _fx.wob(uid);
+          });
+        case 'swing':
+          add(r, wy, (_) {
+            _fx.pendulum(uid);
+            _sfx('sign_creak', wx, wy - 14);
+          });
+        case 'fountain':
+          add(r, wy, (p) {
+            _fx.wob(uid);
+            if (t.winter) {
+              _sfx('ice_tap', wx, wy - 8);
+              _fx.burst(wx, wy - 10, 8, _snowBits, spread: 12, up: 8);
+            } else {
+              _sfx('water_plop', wx, wy - 8);
+              _fx.ripple(wx, wy - 8);
+              _fx.burst(
+                wx,
+                wy - 12,
+                8,
+                const [Color(0xFF8FD0F6), Color(0xFFE2F4FB), Color(0xFFFFFFFF)],
+                spread: 12,
+                up: 14,
+              );
+            }
+          });
+        case 'birdhouse':
+          add(r.inflate(1), wy, (_) {
+            _fx.wob(uid);
+            _life.flush(wx, wy - 18);
+          });
+        case 'mailbox':
+          add(r.inflate(1), wy, (_) {
+            _fx.wob(uid);
+            _sfx('door_bell', wx, wy - 10);
+            _fx.hearts(wx, wy - 16, 3);
+          });
+        case 'gazebo':
+          add(r, wy, (_) {
+            _fx.wob(uid);
+            _fx.twinkleGazebo(uid);
+            _fx.twinkle();
+            _sfx('bulbs_twinkle', wx, wy - 20);
+            _fx.burst(
+              wx,
+              wy - 26,
+              10,
+              const [Color(0xFFFFE27A), Color(0xFFFFF4D6), Color(0xFFFF8AD8)],
+              spread: 34,
+              up: 6,
+            );
+          });
+        case 'scarecrow':
+          add(r, wy, (_) {
+            _fx.bend(uid);
+            _sfx('bush_rustle', wx, wy - 14);
+            _fx.burst(wx, wy - 18, 9, _strawBits, spread: 12, up: 8);
+            _life.flush(wx, wy - 24);
+          });
+        case 'bush':
+          add(r, wy, (_) {
+            _fx.wob(uid);
+            _sfx('bush_rustle', wx, wy - 4);
+            _fx.burst(wx, wy - 5, 9, _leafBits(t), spread: 12, up: 6);
+            if (!t.dark && _rng.nextDouble() < .3) {
+              _life.flush(wx, wy - 6);
+            }
+          });
+        case 'hedge':
+          add(r, wy, (_) {
+            _fx.wob(uid);
+            _sfx('bush_rustle', wx, wy - 5);
+            _fx.burst(wx, wy - 6, 10, _leafBits(t), spread: 18, up: 6);
+          });
+        case 'flowerBed' || 'flowers' || 'roseBush' || 'lavender' || 'planter':
+          add(r, wy, (_) {
+            _fx.wob(uid);
+            _sfx(it.spec.sound, wx, wy - 4, gain: .65, rate: 1.25);
+            final bits = switch (it.kind) {
+              'roseBush' => const [
+                  Color(0xFFE23A4A),
+                  Color(0xFFFF8FB3),
+                  Color(0xFF58B14C),
+                ],
+              'lavender' => const [
+                  Color(0xFF9A7AF0),
+                  Color(0xFFC2AEFF),
+                  Color(0xFF58B14C),
+                ],
+              _ => _leafBits(t),
+            };
+            _fx.burst(wx, wy - 6, 8, t.winter ? _snowBits : bits,
+                spread: it.spec.w * .7, up: 8);
+            if (!t.winter && !t.dark) _life.callBee(wx, wy);
+          });
+        case 'sunflowers':
+          add(r, wy, (_) {
+            _fx.bend(uid);
+            _sfx('bush_rustle', wx, wy - 12);
+            _fx.burst(
+              wx,
+              wy - 16,
               8,
               t.winter
                   ? _snowBits
-                  : const [Color(0xFF6B4430), Color(0xFF4E2F20)],
-              spread: 8,
-              up: 9);
-        });
-      } else {
-        final k = i - l.tilled * 3;
-        add(Rect.fromLTWH(bd.x - 1.0, bd.y - 2.0, GardenLayout.bedW + 2.0, 17),
-            bd.y + 8, (p) {
-          _sfx('string_pluck', p.dx, p.dy, rate: const [1.0, 1.122, 1.26][k]);
-          _fx.knock(p.dx + 6, p.dy - 2);
-        });
+                  : const [
+                      Color(0xFFFFD24A),
+                      Color(0xFFFFE98A),
+                      Color(0xFF58B14C)
+                    ],
+              spread: 10,
+              up: 8,
+            );
+            if (!t.winter && !t.dark) _life.callBee(wx, wy - 10);
+          });
+        case 'gardenArch':
+          add(r, wy, (_) {
+            _fx.bend(uid);
+            _sfx('bush_rustle', wx, wy - 16);
+            _fx.burst(
+              wx,
+              wy - 22,
+              12,
+              t.winter ? _snowBits : _blossomBits,
+              spread: 22,
+              up: 2,
+            );
+          });
+        case 'haystack':
+          add(r, wy, (_) {
+            _fx.wob(uid);
+            _sfx('bush_rustle', wx, wy - 6);
+            _fx.burst(wx, wy - 8, 12, t.winter ? _snowBits : _strawBits,
+                spread: 16, up: 10);
+          });
+        case 'pumpkins':
+          add(r, wy, (_) {
+            _fx.wob(uid);
+            _sfx('soil_dig', wx, wy - 4);
+            _fx.burst(
+              wx,
+              wy - 5,
+              10,
+              t.winter
+                  ? _snowBits
+                  : const [
+                      Color(0xFFE8882A),
+                      Color(0xFFF5B24A),
+                      Color(0xFF6B4430),
+                    ],
+              spread: 12,
+              up: 10,
+            );
+          });
+        case 'rock':
+          add(r, wy, (_) {
+            _fx.wob(uid);
+            _sfx('fence_tap', wx, wy - 4, gain: .7, rate: .62);
+            _fx.burst(
+              wx,
+              wy - 6,
+              4,
+              const [Color(0xFFA59C8C), Color(0xFF7E7668)],
+              spread: 6,
+              up: 8,
+            );
+          });
+        case 'mushrooms':
+          add(r, wy, (_) {
+            _fx.wob(uid);
+            _sfx('heart_pop', wx, wy - 4, rate: _audio.vary(.1));
+            _fx.burst(
+              wx,
+              wy - 6,
+              7,
+              const [Color(0xFFFFF4D6), Color(0xFFFFE0F0)],
+              spread: 6,
+              up: 10,
+            );
+          });
+        case 'picnic':
+          add(r, wy, (_) {
+            _fx.wob(uid);
+            _sfx('heart_pop', wx, wy - 6);
+            _fx.hearts(wx, wy - 10, 2);
+          });
+        case 'toolShed':
+          add(r, wy, (_) {
+            _fx.wob(uid);
+            _sfx('knock_door', wx, wy - 12);
+            _fx.knock(wx, wy - 18);
+          });
+        case 'barrel':
+          add(r, wy, (_) {
+            _fx.wob(uid);
+            _sfx('water_plop', wx, wy - 6);
+            _fx.burst(
+              wx,
+              wy - 10,
+              5,
+              t.winter
+                  ? _snowBits
+                  : const [Color(0xFF8FD0F6), Color(0xFFFFFFFF)],
+              spread: 6,
+              up: 10,
+            );
+          });
+        case 'reeds' || 'tallGrass':
+          add(r, wy, (_) {
+            if (it.kind == 'reeds') {
+              _fx.bend(uid);
+            } else {
+              _fx.wob(uid);
+            }
+            _sfx('bush_rustle', wx, wy - 4, gain: .65);
+            _fx.burst(wx, wy - 6, 6, _leafBits(t), spread: 10, up: 6);
+          });
+        default:
+          add(r, wy, (_) {
+            _fx.wob(uid);
+            _sfx(it.spec.sound, wx, wy - it.spec.h * .5);
+            if (t.winter) {
+              _fx.burst(wx, wy - it.spec.h * .7, 5, _snowBits,
+                  spread: it.spec.w * .5, up: 4);
+            }
+          });
       }
     }
     return s;
@@ -681,7 +1658,7 @@ class _GardenScreenState extends State<GardenScreen>
           ),
         ),
         if (art != null)
-          for (var i = 0; i < min(_gifts.length, art.layout.gifts); i++)
+          for (var i = 0; i < min(_gifts.length, l.gifts); i++)
             _plaque(i, l.plaque(i)),
       ]),
     );
@@ -692,6 +1669,11 @@ class _GardenScreenState extends State<GardenScreen>
         return Stack(children: [
           Positioned.fill(
             child: Listener(
+              behavior: HitTestBehavior.opaque,
+              onPointerDown: _pointerDown,
+              onPointerMove: _pointerMove,
+              onPointerUp: _pointerUp,
+              onPointerCancel: _pointerCancel,
               onPointerSignal: _wheel,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
@@ -733,14 +1715,59 @@ class _GardenScreenState extends State<GardenScreen>
             ),
           ),
           Positioned(
-            left: 0,
-            right: 0,
-            bottom: mq.padding.bottom + 16,
-            child: IgnorePointer(
-              child: Center(
-                child: AnimatedOpacity(
-                  opacity: _hint ? 1 : 0,
-                  duration: const Duration(milliseconds: 400),
+            right: 10,
+            top: mq.padding.top + 8,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              GoldPill(onTap: _openShop),
+              const SizedBox(width: 6),
+              Pressable(
+                semanticLabel: 'Pazar',
+                onTap: _openShop,
+                child: Container(
+                  height: 38,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFD9483B),
+                    border:
+                        Border.all(color: const Color(0xFF7A2A20), width: 2),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: const Text('PAZAR',
+                      style: TextStyle(
+                          fontFamily: 'PixelifySans',
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFFFFF4DE))),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Pressable(
+                semanticLabel: 'Çanta',
+                onTap: () => showBag(context,
+                    onPlace: (i) => unawaited(_placeFromBag(i))),
+                child: Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFB07A4C),
+                    border:
+                        Border.all(color: const Color(0xFF7A4A2E), width: 2),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child:
+                      const Icon(Icons.backpack_rounded, color: _ink, size: 20),
+                ),
+              ),
+            ]),
+          ),
+          if (_hint)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: mq.padding.bottom + 16,
+              child: IgnorePointer(
+                child: Center(
                   child: Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
@@ -749,17 +1776,17 @@ class _GardenScreenState extends State<GardenScreen>
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: const Text(
-                      'Kaydırarak gez • iki parmakla yakınlaştır',
+                      'Eşyaları basılı tutup taşıyabilirsin',
                       style: TextStyle(
-                          fontFamily: 'PixelifySans',
-                          fontSize: 13,
-                          color: Color(0xFFFFE9C2)),
+                        fontFamily: 'PixelifySans',
+                        fontSize: 13,
+                        color: Color(0xFFFFE9C2),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
         ]);
       }),
     );
@@ -786,7 +1813,31 @@ class _GardenScreenState extends State<GardenScreen>
 
 /// Eğilen görüntüde [row]. satırın yatay kayması: dip sabit, tepe [amp].
 int _rowShift(double amp, int row, int h) =>
-    (amp * pow((h - 1 - row) / (h - 1), 1.4)).round();
+    (amp * pow((h - 1 - row) / max(1, h - 1), 1.4)).round();
+
+/// Salıncak sarkaç kayması: üst direk (0..5) ve zemin ayakları (h-3..h-1)
+/// sabit kalır, oturak bölümü sarkaç gibi sallanır.
+int _pendulumShift(double amp, int row, int h) {
+  if (row <= 5 || row >= h - 3) return 0;
+  final f = (row - 5) / (h - 8);
+  // Oturak alt üçte birde (~f = 0.72) en çok sallanır.
+  final weight = sin(pi * f) * (0.4 + 0.8 * f);
+  return (amp * weight).round();
+}
+
+const _bendKinds = {
+  'bigPine',
+  'fruitTree',
+  'hiveTree',
+  'oak',
+  'birch',
+  'cherry',
+  'smallPine',
+  'sunflowers',
+  'reeds',
+  'scarecrow',
+  'gardenArch',
+};
 
 class _GardenPainter extends CustomPainter {
   _GardenPainter(this.s, this.art) : super(repaint: s._repaint);
@@ -795,6 +1846,43 @@ class _GardenPainter extends CustomPainter {
   final GardenArt art;
   static final _img = Paint()
     ..filterQuality = FilterQuality.none
+    ..isAntiAlias = false;
+
+  static final _shadow = Paint()
+    ..color = const Color(0x30000000)
+    ..isAntiAlias = false;
+  static final _dragShadow = Paint()
+    ..color = const Color(0x45000000)
+    ..isAntiAlias = false;
+  static final _eyes = Paint()
+    ..color = const Color(0xFFFFE27A)
+    ..isAntiAlias = false;
+  static final _glassOff = Paint()
+    ..color = const Color(0xFF4A4A5E)
+    ..isAntiAlias = false;
+  static final _ghostOkFill = Paint()
+    ..color = const Color(0x554CE062)
+    ..isAntiAlias = false;
+  static final _ghostOkEdge = Paint()
+    ..color = const Color(0xCC28A83E)
+    ..isAntiAlias = false;
+  static final _ghostBadFill = Paint()
+    ..color = const Color(0x55F04040)
+    ..isAntiAlias = false;
+  static final _ghostBadEdge = Paint()
+    ..color = const Color(0xCCC82424)
+    ..isAntiAlias = false;
+  static final _sproutDark = Paint()
+    ..color = const Color(0xFF7CCB5A)
+    ..isAntiAlias = false;
+  static final _sproutLight = Paint()
+    ..color = const Color(0xFF9ADB6E)
+    ..isAntiAlias = false;
+  static final _rootShadow = Paint()
+    ..color = const Color(0xFF4E2F20)
+    ..isAntiAlias = false;
+  static final _warmSoil = Paint()
+    ..color = const Color(0xFF6B4430)
     ..isAntiAlias = false;
 
   void _image(Canvas canvas, ui.Image img, double x, double y,
@@ -812,136 +1900,315 @@ class _GardenPainter extends CustomPainter {
     canvas.restore();
   }
 
-  /// Dokununca eğilen görüntü (ağaç, çam): satır dilimleri kaydırılır.
-  void _bent(Canvas canvas, ui.Image img, double x, double y, double amp) {
+  void _sliced(
+    Canvas canvas,
+    ui.Image img,
+    double x,
+    double y,
+    double amp,
+    int Function(double amp, int row, int h) shiftFn,
+  ) {
     final h = img.height, w = img.width.toDouble();
-    if (amp.abs() < .5) {
+    if (amp.abs() < .4) {
       _image(canvas, img, x, y);
       return;
     }
-    var start = 0, cur = _rowShift(amp, 0, h);
+    var start = 0, cur = shiftFn(amp, 0, h);
     for (var r = 1; r <= h; r++) {
-      final d = r < h ? _rowShift(amp, r, h) : 1 << 20;
+      final d = r < h ? shiftFn(amp, r, h) : 1 << 20;
       if (d == cur) continue;
       final n = (r - start).toDouble();
-      canvas.drawImageRect(img, Rect.fromLTWH(0, start + 0.0, w, n),
-          Rect.fromLTWH(x + cur, y + start, w, n), _img);
+      canvas.drawImageRect(
+        img,
+        Rect.fromLTWH(0, start + 0.0, w, n),
+        Rect.fromLTWH(x + cur, y + start, w, n),
+        _img,
+      );
       start = r;
       cur = d;
     }
   }
-
-  /// Görüntüyü dip ortasından [p] noktasına oturtur.
-  void _at(Canvas canvas, ui.Image img, Point<int> p, {int dx = 0}) => _image(
-      canvas, img, p.x - img.width ~/ 2 + dx + 0.0, p.y - (img.height - 1.0));
-
-  static final _shadow = Paint()..color = const Color(0x30000000);
-  static final _eyes = Paint()..color = const Color(0xFFFFE27A);
-  static final _glassOff = Paint()..color = const Color(0xFF4A4A5E);
 
   void _text(Canvas canvas, ui.Paragraph p, Rect r) {
     final box = Rect.fromLTRB(r.left + 2, r.top + 1, r.right - 2, r.bottom - 1);
     final k = min(box.width / p.width, box.height / p.height);
     canvas.save();
     canvas.translate(
-        box.center.dx - p.width * k / 2, box.center.dy - p.height * k / 2);
+      box.center.dx - p.width * k / 2,
+      box.center.dy - p.height * k / 2,
+    );
     canvas.scale(k);
     canvas.drawParagraph(p, Offset.zero);
     canvas.restore();
   }
 
+  void _drawGhostFootprint(Canvas canvas, GardenLayout l) {
+    final fp = s._edit.ghostFootprint;
+    if (fp == null) return;
+    final x = fp.left.toDouble();
+    final y = (l.ground + fp.top).toDouble();
+    final w = fp.width.toDouble();
+    final h = fp.height.toDouble();
+    final valid = s._edit.ghostValid;
+    final fill = valid ? _ghostOkFill : _ghostBadFill;
+    final edge = valid ? _ghostOkEdge : _ghostBadEdge;
+    canvas.drawRect(Rect.fromLTWH(x, y, w, h), fill);
+    canvas.drawRect(Rect.fromLTWH(x, y, w, 1), edge);
+    canvas.drawRect(Rect.fromLTWH(x, y + h - 1, w, 1), edge);
+    canvas.drawRect(Rect.fromLTWH(x, y, 1, h), edge);
+    canvas.drawRect(Rect.fromLTWH(x + w - 1, y, 1, h), edge);
+  }
+
+  void _drawItemSprite(
+    Canvas canvas,
+    GardenItem it,
+    double topX,
+    double topY,
+    double footX,
+    double footY, {
+    bool lifted = false,
+  }) {
+    final look = s._growing[it.uid];
+    final img = art.itemSprite(it, stage: look?.$1, wilted: look?.$2 ?? false);
+    if (img == null) return;
+    final fx = s._fx;
+    final uid = it.uid;
+    final wob = lifted ? 0.0 : fx.wobOf(uid).toDouble();
+
+    if (it.kind == 'swing' && !lifted) {
+      _sliced(canvas, img, topX, topY, fx.pendulumOf(uid), _pendulumShift);
+      return;
+    }
+    if (_bendKinds.contains(it.kind) && !lifted) {
+      final amp = fx.bendOf(uid);
+      _sliced(canvas, img, topX, topY, amp, _rowShift);
+      if (it.kind == 'bigPine' && art.time.christmas) {
+        fx.paintPineLights(canvas, art.time, topX, topY, amp);
+      }
+      return;
+    }
+
+    _image(canvas, img, topX + wob, topY);
+
+    switch (it.kind) {
+      case 'bigPine' when art.time.christmas:
+        fx.paintPineLights(canvas, art.time, topX, topY, 0);
+      case 'lamp' when art.time.dark && fx.lampOff(uid):
+        canvas.drawRect(
+            Rect.fromLTWH(topX + wob + 3, topY + 4, 3, 4), _glassOff);
+      case 'catHouse':
+        final cat = s._cat;
+        if (cat.state == CatState.inside &&
+            it.uid == s._layout.catHouse?.uid &&
+            fx.t % 3.3 > .18) {
+          canvas.drawRect(
+              Rect.fromLTWH(topX + wob + 11, topY + 21, 1, 1), _eyes);
+          canvas.drawRect(
+              Rect.fromLTWH(topX + wob + 15, topY + 21, 1, 1), _eyes);
+        }
+      case 'gazebo':
+        if (art.time.dark || art.time.christmas || fx.gazeboLit(uid)) {
+          fx.paintGazeboLights(
+              canvas, art.time, topX + wob, topY, fx.gazeboLit(uid));
+        }
+      case 'bed':
+        final gi = s._layout.giftIndexOf(uid);
+        if (gi == null && !art.time.winter) {
+          // Boş yatakta minik filizler.
+          for (final fy in const [3.0, 5.0]) {
+            for (var sx = 5.0; sx < 24.0; sx += 6) {
+              canvas.drawRect(
+                  Rect.fromLTWH(topX + wob + sx, topY + fy, 1, 1), _sproutDark);
+              canvas.drawRect(
+                  Rect.fromLTWH(topX + wob + sx + 1, topY + fy - 1, 1, 1),
+                  _sproutLight);
+            }
+          }
+        } else if (gi != null) {
+          if (art.time.winter) {
+            // Kışın hediye bitkisinin dibinde sıcak erimiş toprak halkası.
+            canvas.drawRect(
+                Rect.fromLTWH(footX + wob - 4, footY - 5, 9, 2), _warmSoil);
+            canvas.drawRect(
+                Rect.fromLTWH(footX + wob - 3, footY - 6, 7, 1), _warmSoil);
+          }
+          canvas.drawRect(
+              Rect.fromLTWH(footX + wob - 4, footY - 4, 9, 1), _rootShadow);
+        }
+    }
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
-    final l = art.layout, fx = s._fx, props = art.props;
+    final l = s._layout, fx = s._fx, edit = s._edit, props = art.props;
     _image(canvas, art.background, 0, 0);
+
     // Başlık tabelası ve yazısı (iplerinde sallanabilir).
     final sw = fx.swingDx('title').toDouble();
     final to = l.titleOrigin;
     _image(canvas, props['title']!, to.x + sw, to.y + 0.0);
-    _text(canvas, s._title(art.time.dark),
-        Rect.fromLTWH(l.title.left + 2 + sw, l.title.top, 56, 12));
+    _text(
+      canvas,
+      s._title(art.time.dark),
+      Rect.fromLTWH(l.title.left + 2 + sw, l.title.top, 56, 12),
+    );
+
+    // Sürükleme hayalet ayak izi (zeminin üstünde, sprite'ların altında).
+    if (edit.isDragging) {
+      _drawGhostFootprint(canvas, l);
+    }
+
     // Derinlik: her şey ayak hizasına göre sıralanır (eşitlikte ekleme sırası).
-    final items = <(double, int, VoidCallback)>[];
+    final drawList = <(double, int, VoidCallback)>[];
     void add(num y, VoidCallback f) =>
-        items.add((y.toDouble(), items.length, f));
-    final (tx, ty) = pineOrigin(l);
-    add(
-        l.ground + 2,
-        () => _bent(
-            canvas, props['pine']!, tx + 0.0, ty + 0.0, fx.bendOf('pine')));
-    for (final (i, (b, _)) in l.trees.indexed) {
-      add(
-          b.y,
-          () => _bent(canvas, props['tree$i']!, b.x - kFruitTreeAnchor.$1 + 0.0,
-              b.y - kFruitTreeAnchor.$2 + 0.0, fx.bendOf('tree$i')));
-    }
-    for (final (key, p) in [
-      ('bench', l.bench),
-      ('well', l.well),
-      ('barrow', l.barrow),
-    ]) {
-      add(p.y, () => _at(canvas, props[key]!, p, dx: fx.wobOf(key)));
-    }
-    for (var i = 0; i < min(s._gifts.length, l.gifts); i++) {
-      final b = l.plantBase(i);
-      final frames = art.plants[s._gifts[i].plant]!;
-      add(
-          b.y,
-          () => _image(canvas, frames[fx.sway(i) + 1], b.x - kPlantSize / 2,
-              b.y - (kPlantSize - 1.0)));
-      final r = l.plaque(i);
-      add(r.bottom + 2, () {
-        _image(canvas, art.plaque, r.left, r.top - 1);
-        _text(canvas, s._plaqueText(i), r);
-      });
-    }
-    for (final (i, p) in l.lamps.indexed) {
-      add(p.y, () {
-        final x = p.x - kLampW ~/ 2 + 0.0, y = p.y - (kLampH - 1.0);
-        _image(canvas, art.lamp, x, y);
-        if (art.time.dark && fx.lampOff(i)) {
-          canvas.drawRect(Rect.fromLTWH(x + 3, y + 4, 3, 4), _glassOff);
+        drawList.add((y.toDouble(), drawList.length, f));
+
+    final dragUid = edit.dragging?.uid;
+    for (final it in l.items) {
+      if (it.kind == 'snowman' && !art.time.winter) continue;
+      if (it.uid == dragUid) continue;
+      final vf = edit.visualVillageFoot(it);
+      final footX = vf.dx.roundToDouble();
+      final footY = (l.ground + vf.dy).roundToDouble();
+      final bounce = edit.bounceOffset(it.uid).roundToDouble();
+      final topX = footX - it.spec.ax;
+      final topY = footY - it.spec.ay - bounce;
+
+      add(footY, () => _drawItemSprite(canvas, it, topX, topY, footX, footY));
+
+      if (it.kind == 'bed') {
+        final gi = l.giftIndexOf(it.uid);
+        if (gi != null && gi < s._gifts.length) {
+          final plantX = footX;
+          final plantY = footY - 4 - bounce;
+          final frames = art.plants[s._gifts[gi].plant]!;
+          add(
+            footY + .1,
+            () => _image(
+              canvas,
+              frames[fx.sway(gi) + 1],
+              plantX - kPlantSize / 2,
+              plantY - (kPlantSize - 1.0),
+            ),
+          );
+          final pr = Rect.fromLTWH(
+            footX - 15.0,
+            footY + 2.0 - bounce,
+            GardenLayout.bedW + 2.0,
+            9,
+          );
+          add(pr.bottom + 2, () {
+            _image(canvas, art.plaque, pr.left, pr.top - 1);
+            _text(canvas, s._plaqueText(gi), pr);
+          });
         }
-      });
-    }
-    final snowman = art.snowman;
-    if (snowman != null) {
-      add(l.snowman.y,
-          () => _at(canvas, snowman, l.snowman, dx: fx.wobOf('snowman')));
-    }
-    final cat = s._cat;
-    add(l.houseBase, () {
-      _image(canvas, art.house, l.houseX - 2.0,
-          l.houseBase - (art.house.height - 1.0));
-      // İçerideki kedinin karanlıkta parlayan gözleri.
-      if (cat.state == CatState.inside && fx.t % 3.3 > .18) {
-        canvas.drawRect(
-            Rect.fromLTWH(l.houseX + 9.0, l.houseBase - 5.0, 1, 1), _eyes);
-        canvas.drawRect(
-            Rect.fromLTWH(l.houseX + 13.0, l.houseBase - 5.0, 1, 1), _eyes);
       }
-    });
+    }
+
+    final cat = s._cat;
     if (cat.visible) {
       add(cat.y, () {
         final x = cat.x.roundToDouble(), y = cat.y.roundToDouble();
+        final hop = cat.hopOffset.roundToDouble();
         final w = cat.sleeping ? 20.0 : 14.0;
         canvas.drawRect(Rect.fromLTWH(x - w / 2, y, w, 1), _shadow);
         canvas.drawRect(Rect.fromLTWH(x - w / 2 + 2, y + 1, w - 4, 1), _shadow);
-        _image(canvas, art.cat[cat.pose]!, x - kCatFootX, y - (kCatH - 1),
-            flip: cat.flip);
+        _image(
+          canvas,
+          art.cat[cat.pose]!,
+          x - kCatFootX,
+          y - (kCatH - 1) - hop,
+          flip: cat.flip,
+        );
       });
     }
+
     final life = s._life;
     for (final b in life.birds) {
       if (b.state == 0) add(b.y, () => _bird(canvas, b));
     }
-    items.sort((a, b) {
+
+    drawList.sort((a, b) {
       final c = a.$1.compareTo(b.$1);
       return c != 0 ? c : a.$2.compareTo(b.$2);
     });
-    for (final it in items) {
+    for (final it in drawList) {
       it.$3();
     }
+
+    // Çit zinciri: sonraki çitin yanıp sönen saydam hâli.
+    final ghosts = s._chainGhosts();
+    if (ghosts.isNotEmpty) {
+      final a = .28 + .3 * (.5 + .5 * sin(fx.t * 5));
+      for (final g in ghosts) {
+        final img = art.itemSprite(g);
+        if (img == null) continue;
+        final x = (g.x - g.spec.ax).toDouble();
+        final y = (l.ground + g.y - g.spec.ay).toDouble();
+        final r =
+            Rect.fromLTWH(x, y, img.width.toDouble(), img.height.toDouble());
+        canvas.saveLayer(r, Paint()..color = Color.fromRGBO(255, 255, 255, a));
+        _image(canvas, img, x, y);
+        canvas.restore();
+        // Ayak hizasında ince parlak çizgi: "buraya konur".
+        canvas.drawRect(
+            Rect.fromLTWH(x + 1, l.ground + g.y + 1.0, img.width - 2.0, 1),
+            Paint()..color = Color.fromRGBO(255, 244, 190, a + .2));
+      }
+    }
+
+    // Susamış bitkilerin üstünde süzülen su damlası (her şeyin üstünde).
+    if (s._growing.isNotEmpty) {
+      final f = (fx.t * 2).floor() & 1;
+      final drop = props['water$f'];
+      for (final it in l.items) {
+        final look = s._growing[it.uid];
+        if (drop == null || look == null || look.$3 == Thirst.ok) continue;
+        if (it.uid == edit.dragging?.uid) continue;
+        final vf = edit.visualVillageFoot(it);
+        final bob = (sin(fx.t * 3 + it.x) * 1.5).roundToDouble();
+        _image(canvas, drop, vf.dx.roundToDouble() - 4,
+            l.ground + vf.dy.roundToDouble() - 30 + bob);
+      }
+    }
+
+    // Sürüklenen eşya: 1+ birim havada, ayağında yumuşak gölge, en üstte.
+    final dragged = edit.dragging;
+    if (dragged != null) {
+      final gx = edit.ghostX.toDouble();
+      final gy = (l.ground + edit.ghostY).toDouble();
+      final lift = edit.dragLift.roundToDouble();
+      final swW = dragged.spec.fw.toDouble();
+      canvas.drawRect(Rect.fromLTWH(gx - swW / 2, gy - 1, swW, 2), _dragShadow);
+      canvas.drawRect(
+        Rect.fromLTWH(gx - swW / 2 + 2, gy + 1, max(2, swW - 4), 1),
+        _dragShadow,
+      );
+      final topX = gx - dragged.spec.ax;
+      final topY = gy - dragged.spec.ay - lift;
+      _drawItemSprite(canvas, dragged, topX, topY, gx, gy - lift, lifted: true);
+      if (dragged.kind == 'bed') {
+        final gi = l.giftIndexOf(dragged.uid);
+        if (gi != null && gi < s._gifts.length) {
+          final frames = art.plants[s._gifts[gi].plant]!;
+          _image(
+            canvas,
+            frames[fx.sway(gi) + 1],
+            gx - kPlantSize / 2,
+            gy - 4 - lift - (kPlantSize - 1.0),
+          );
+          final pr = Rect.fromLTWH(
+            gx - 15.0,
+            gy + 2.0 - lift,
+            GardenLayout.bedW + 2.0,
+            9,
+          );
+          _image(canvas, art.plaque, pr.left, pr.top - 1);
+          _text(canvas, s._plaqueText(gi), pr);
+        }
+      }
+    }
+
     // Uçan kuşlar ve arılar her şeyin üstünde.
     for (final b in life.birds) {
       if (b.state == 1) _bird(canvas, b);
@@ -952,9 +2219,13 @@ class _GardenPainter extends CustomPainter {
         final f = b.state == 1
             ? (b.phase * 22).floor() % 2
             : (b.phase * 3).floor() % 2;
-        _image(canvas, props['bee$f']!, b.x.roundToDouble() - 3,
-            b.y.roundToDouble() - 3,
-            flip: b.faceLeft);
+        _image(
+          canvas,
+          props['bee$f']!,
+          b.x.roundToDouble() - 3,
+          b.y.roundToDouble() - 3,
+          flip: b.faceLeft,
+        );
       }
     }
     fx.paint(canvas, art.time);
@@ -965,9 +2236,13 @@ class _GardenPainter extends CustomPainter {
     if (b.state == 0 || b.alt > 3) {
       canvas.drawRect(Rect.fromLTWH(x - 2, y, 4, 1), _shadow);
     }
-    _image(canvas, art.props['bird${b.pose}']!, x - 5,
-        y - 8 - b.alt.roundToDouble(),
-        flip: b.faceLeft);
+    _image(
+      canvas,
+      art.props['bird${b.pose}']!,
+      x - 5,
+      y - 8 - b.alt.roundToDouble(),
+      flip: b.faceLeft,
+    );
   }
 
   @override
@@ -982,10 +2257,9 @@ class _Bit {
   final Color color;
 }
 
-/// Parçacıklar: kar / yaprak / çiçek yaprağı, ateş böcekleri, kelebekler,
-/// baca dumanı, Noel ışıkları, göz kırpan yıldızlar, kalpler, "z"ler,
-/// dokunuş patlamaları, su halkaları, kayan yıldız; nesnelerin sallanma
-/// zamanlayıcıları. Aynı renkteki kareler tek çağrıda çizilir.
+/// Parçacıklar ve canlı efektler: yağış, ateş böcekleri, kelebekler, baca
+/// dumanı, Noel ışıkları, yıldızlar, kalpler, "z"ler, patlamalar, su
+/// halkaları, kayan yıldız; nesne sallanma/eğilme/sarkaç zamanlayıcıları.
 class _GardenFx {
   _GardenFx(this.rng);
 
@@ -994,7 +2268,7 @@ class _GardenFx {
   double t = 0, _zTimer = 0, _smokeTimer = 0, _boost = 0;
   List<Point<int>> _stars = const [], _lights = const [];
   List<int> _lightGroup = const [];
-  List<List<Point<int>>> _wires = const [];
+  List<Point<int>> _titleWire = const [];
   final _fall = <List<double>>[]; // x, y, hız, faz
   final _flies = <List<double>>[]; // x, y, faz
   final _bflies = <List<double>>[]; // x, y, hedef x, hedef y, renk
@@ -1008,7 +2282,8 @@ class _GardenFx {
   final _bits = <_Bit>[];
   final _wiggle = <int, double>{};
   final _since = <String, double>{};
-  final _flicker = <int, double>{};
+  final _flicker = <String, double>{};
+  final _gazeboTwinkle = <String, double>{};
   final _paint = Paint()
     ..isAntiAlias = false
     ..strokeWidth = 1
@@ -1016,49 +2291,67 @@ class _GardenFx {
 
   void relayout(GardenLayout l) {
     _l = l;
+    _rebuildStaticLights(l);
+    final fallCount = ((l.w * l.h) / 950).round().clamp(80, 180);
+    _fall
+      ..clear()
+      ..addAll(List.generate(
+        fallCount,
+        (_) => [
+          rng.nextDouble() * l.w,
+          rng.nextDouble() * l.h,
+          5 + rng.nextDouble() * 7,
+          rng.nextDouble() * 6.28,
+        ],
+      ));
+    final flyCount = ((l.w * l.h) / 4000).round().clamp(18, 42);
+    _flies
+      ..clear()
+      ..addAll(List.generate(
+        flyCount,
+        (_) => [
+          6 + rng.nextDouble() * (l.w - 12),
+          l.horizon + 8 + rng.nextDouble() * (l.h - l.horizon - 16),
+          rng.nextDouble() * 6.28,
+        ],
+      ));
+    _bflies
+      ..clear()
+      ..addAll(List.generate(5, (i) {
+        final p = _flowerPoint(l, GardenSeason.spring);
+        return [p.x, p.y, p.x, p.y, i.toDouble()];
+      }));
+  }
+
+  /// Eşyalar taşınınca mevcut parçacıkları koruyup yerleşimi günceller.
+  void updateLayout(GardenLayout l) {
+    _l = l;
+    _rebuildStaticLights(l);
+  }
+
+  void _rebuildStaticLights(GardenLayout l) {
     final title = l.title.inflate(4);
     _stars = [
       for (final p in gardenStars(l))
-        if (!title.contains(Offset(p.x + .0, p.y + .0))) p
+        if (!title.contains(Offset(p.x + .0, p.y + .0))) p,
     ];
     final groups = gardenLightGroups(l);
     _lights = [for (final g in groups) ...g.bulbs];
     _lightGroup = [
       for (final (i, g) in groups.indexed)
-        for (var k = 0; k < g.bulbs.length; k++) i
+        for (var k = 0; k < g.bulbs.length; k++) i,
     ];
-    _wires = [groups[2].wire, groups[3].wire];
-    _fall
-      ..clear()
-      ..addAll(List.generate(
-          80,
-          (_) => [
-                rng.nextDouble() * l.w,
-                rng.nextDouble() * l.h,
-                5 + rng.nextDouble() * 7,
-                rng.nextDouble() * 6.28
-              ]));
-    _flies
-      ..clear()
-      ..addAll(List.generate(
-          18,
-          (_) => [
-                6 + rng.nextDouble() * (l.w - 12),
-                l.horizon + 8 + rng.nextDouble() * (l.h - l.horizon - 16),
-                rng.nextDouble() * 6.28
-              ]));
-    _bflies
-      ..clear()
-      ..addAll(List.generate(3, (i) {
-        final p = _flowerPoint(l);
-        return [p.x, p.y, p.x, p.y, i.toDouble()];
-      }));
+    _titleWire = groups[2].wire;
   }
 
-  Point<double> _flowerPoint(GardenLayout l) {
-    final f = l.flowers[rng.nextInt(l.flowers.length)].$1;
+  Point<double> _flowerPoint(GardenLayout l, GardenSeason season) {
+    final list = l.beeFlowers(season);
+    final pool = list.isNotEmpty ? list : l.wander;
+    final f = pool[rng.nextInt(pool.length)];
     return Point(
-        f.x - 8 + rng.nextDouble() * 16, f.y - 14 + rng.nextDouble() * 8);
+      f.x - 8 + rng.nextDouble() * 16,
+      f.y - 8 + rng.nextDouble() * 8,
+    );
   }
 
   int sway(int i) {
@@ -1072,32 +2365,42 @@ class _GardenFx {
 
   double _age(String k) => t - (_since[k] ?? -99);
 
-  /// Ağaç/çam eğilmesi başlar; [bendOf] tepe noktasının yatay kayması.
+  /// Ağaç/çam eğilmesi: tepe noktasının yatay kayması.
   void bend(String k) => _since[k] = t;
   double bendOf(String k) {
     final a = _age(k);
     return a < 1.8 ? 2.6 * exp(-2.2 * a) * sin(2 * pi * 1.4 * a) : 0;
   }
 
-  /// İplerinde sallanma (tabela): yatay kayma.
+  /// Salıncak sarkaç salınımı (2 sn).
+  void pendulum(String k) => _since[k] = t;
+  double pendulumOf(String k) {
+    final a = _age(k);
+    return a < 2.0 ? 3.2 * exp(-1.1 * a) * sin(2 * pi * 1.15 * a) : 0;
+  }
+
+  /// İplerinde sallanma (başlık tabelası).
   void swing(String k) => _since[k] = t;
   int swingDx(String k) {
     final a = _age(k);
     return a < 2.4 ? (2.6 * exp(-1.5 * a) * sin(2 * pi * 1.1 * a)).round() : 0;
   }
 
-  /// Kısa titreme (kardan adam, kuyu, bank, el arabası).
+  /// Kısa titreme.
   void wob(String k) => _since[k] = t;
   int wobOf(String k) {
     final a = _age(k);
     return a < .45 ? ((a * 22).floor().isEven ? 1 : -1) : 0;
   }
 
-  void flicker(int i) => _flicker[i] = t;
-  bool lampOff(int i) {
-    final a = t - (_flicker[i] ?? -99);
+  void flicker(String uid) => _flicker[uid] = t;
+  bool lampOff(String uid) {
+    final a = t - (_flicker[uid] ?? -99);
     return a < .7 && sin(a * 38) > .2;
   }
+
+  void twinkleGazebo(String uid) => _gazeboTwinkle[uid] = t;
+  bool gazeboLit(String uid) => t - (_gazeboTwinkle[uid] ?? -99) < 2.5;
 
   void twinkle() => _boost = 1.8;
 
@@ -1129,18 +2432,17 @@ class _GardenFx {
 
   void shootingStar(double x, double y) => _shoot.add([x + 20, y - 6, 0]);
 
-  /// Dokunuş patlaması: [n] kare [spread] genişliğinde saçılır, [up] hızla
-  /// yükselip düşer (0: yalnız dökülür).
   void burst(double x, double y, int n, List<Color> colors,
       {double spread = 10, double up = 6}) {
     for (var i = 0; i < n; i++) {
       _bits.add(_Bit(
-          x + (rng.nextDouble() - .5) * spread,
-          y + (rng.nextDouble() - .5) * spread * .4,
-          (rng.nextDouble() - .5) * 14,
-          -up * (.5 + rng.nextDouble()),
-          .7 + rng.nextDouble() * .6,
-          colors[rng.nextInt(colors.length)]));
+        x + (rng.nextDouble() - .5) * spread,
+        y + (rng.nextDouble() - .5) * spread * .4,
+        (rng.nextDouble() - .5) * 14,
+        -up * (.5 + rng.nextDouble()),
+        .7 + rng.nextDouble() * .6,
+        colors[rng.nextInt(colors.length)],
+      ));
     }
   }
 
@@ -1160,7 +2462,7 @@ class _GardenFx {
     _boost = max(0, _boost - dt);
     _wiggle.updateAll((_, v) => v - dt);
     if (time.season != GardenSeason.summer) {
-      final n = time.winter ? _fall.length : 18;
+      final n = time.winter ? _fall.length : min(_fall.length, 28);
       for (var i = 0; i < n; i++) {
         final p = _fall[i];
         final slow = time.winter ? 1.0 : .6;
@@ -1180,7 +2482,7 @@ class _GardenFx {
       final dx = b[2] - b[0], dy = b[3] - b[1];
       final d = sqrt(dx * dx + dy * dy);
       if (d < 1) {
-        final p = _flowerPoint(l);
+        final p = _flowerPoint(l, time.season);
         b[2] = p.x;
         b[3] = p.y;
       } else {
@@ -1249,18 +2551,71 @@ class _GardenFx {
         Rect.fromLTWH(x.floorToDouble(), y.floorToDouble(), w, h), _paint);
   }
 
-  bool _lit(int i) => _boost > 0
+  bool _lit(int i, {bool boosted = false}) => (boosted || _boost > 0)
       ? ((t * 14 - i * .8) % 4) < 2.6
       : sin(t * 1.9 + i * 2.39) > -.55;
 
-  /// Ampulün sallanan tabela ya da çamla birlikte kayması.
-  int _lightDx(int group, Point<int> p) {
-    if (group == 2) return swingDx('title');
-    if (group == 3) {
-      final (_, ty) = pineOrigin(_l!);
-      return _rowShift(bendOf('pine'), (p.y - ty).clamp(0, 45), 46);
+  /// Büyük çam üstündeki Noel telini ve ampullerini eşyaya göre canlı çizer.
+  void paintPineLights(
+      Canvas canvas, GardenTime time, double ox, double oy, double bendAmp) {
+    for (final p in kPineLightOffsets.wire) {
+      final dx = _rowShift(bendAmp, p.y.clamp(0, 45), 46);
+      _dot(ox + p.x + dx, oy + p.y);
     }
-    return 0;
+    _flush(canvas, time.shade(const Color(0xFF243626)));
+
+    final bulbs = kPineLightOffsets.bulbs;
+    for (var k = 0; k < kBulbColors.length; k++) {
+      final c = kBulbColors[k];
+      if (time.dark || _boost > 0) {
+        for (var i = k; i < bulbs.length; i += kBulbColors.length) {
+          if (!_lit(i)) continue;
+          final p = bulbs[i];
+          final x = ox + p.x + _rowShift(bendAmp, p.y.clamp(0, 45), 46);
+          final y = oy + p.y;
+          _dot(x - 1, y);
+          _dot(x + 1, y);
+          _dot(x, y - 1);
+          _dot(x, y + 1);
+        }
+        _flush(canvas, c.withAlpha(_boost > 0 ? 0x8A : 0x6A));
+      }
+      for (var i = k; i < bulbs.length; i += kBulbColors.length) {
+        final p = bulbs[i];
+        if (_lit(i)) {
+          _dot(ox + p.x + _rowShift(bendAmp, p.y.clamp(0, 45), 46), oy + p.y);
+        }
+      }
+      _flush(canvas, c);
+      for (var i = k; i < bulbs.length; i += kBulbColors.length) {
+        final p = bulbs[i];
+        if (!_lit(i)) {
+          _dot(ox + p.x + _rowShift(bendAmp, p.y.clamp(0, 45), 46), oy + p.y);
+        }
+      }
+      _flush(canvas, Color.lerp(c, const Color(0xFF000000), .5)!);
+    }
+  }
+
+  /// Çardak saçağındaki peri ışıkları (dokununca ya da karanlıkta parlar).
+  void paintGazeboLights(
+      Canvas canvas, GardenTime time, double ox, double oy, bool boosted) {
+    for (var i = 0; i < kGazeboBulbOffsets.length; i++) {
+      final p = kGazeboBulbOffsets[i];
+      final on = _lit(i + 7, boosted: boosted);
+      final c = time.christmas
+          ? kBulbColors[i % kBulbColors.length]
+          : const Color(0xFFFFE27A);
+      final x = ox + p.x, y = oy + p.y;
+      if (on && (time.dark || boosted)) {
+        _dot(x - 1, y);
+        _dot(x + 1, y);
+        _dot(x, y + 1);
+        _flush(canvas, c.withAlpha(boosted ? 0x88 : 0x55));
+      }
+      _dot(x, y);
+      _flush(canvas, on ? c : Color.lerp(c, const Color(0xFF000000), .45)!);
+    }
   }
 
   void paint(Canvas canvas, GardenTime time) {
@@ -1281,29 +2636,26 @@ class _GardenFx {
       for (var k = 0; k < 9; k++) {
         _dot(s[0] + k * 2.3, s[1] - k * 1.0);
         _flush(
-            canvas,
-            const Color(0xFFFFF4D6)
-                .withAlpha((255 * fade * (1 - k / 9)).round().clamp(0, 255)));
+          canvas,
+          const Color(0xFFFFF4D6)
+              .withAlpha((255 * fade * (1 - k / 9)).round().clamp(0, 255)),
+        );
       }
     }
     if (time.christmas) {
-      // Tabela ve çamın ampul telleri (sallanınca onlarla kayar).
-      for (final (k, wire) in _wires.indexed) {
-        for (final p in wire) {
-          _dot(p.x + _lightDx(k + 2, p) + 0.0, p.y + 0.0);
-        }
+      final titleDx = swingDx('title');
+      for (final p in _titleWire) {
+        _dot(p.x + titleDx + 0.0, p.y + 0.0);
       }
       _flush(canvas, time.shade(const Color(0xFF243626)));
-      // Noel ampulleri: her biri kendi renginde, kendi zamanında kısılır;
-      // karanlıkta (ve dokununca) çevresinde yarı saydam hale.
       for (var k = 0; k < kBulbColors.length; k++) {
         final c = kBulbColors[k];
         if (time.dark || _boost > 0) {
           for (var i = k; i < _lights.length; i += kBulbColors.length) {
             if (!_lit(i)) continue;
             final p = _lights[i];
-            final x = p.x + _lightDx(_lightGroup[i], p) + 0.0;
-            final y = p.y.toDouble();
+            final dx = _lightGroup[i] == 2 ? titleDx : 0;
+            final x = p.x + dx + 0.0, y = p.y.toDouble();
             _dot(x - 1, y);
             _dot(x + 1, y);
             _dot(x, y - 1);
@@ -1312,16 +2664,18 @@ class _GardenFx {
           _flush(canvas, c.withAlpha(_boost > 0 ? 0x8A : 0x6A));
         }
         for (var i = k; i < _lights.length; i += kBulbColors.length) {
-          final p = _lights[i];
           if (_lit(i)) {
-            _dot(p.x + _lightDx(_lightGroup[i], p) + 0.0, p.y + 0.0);
+            final p = _lights[i];
+            final dx = _lightGroup[i] == 2 ? titleDx : 0;
+            _dot(p.x + dx + 0.0, p.y + 0.0);
           }
         }
         _flush(canvas, c);
         for (var i = k; i < _lights.length; i += kBulbColors.length) {
-          final p = _lights[i];
           if (!_lit(i)) {
-            _dot(p.x + _lightDx(_lightGroup[i], p) + 0.0, p.y + 0.0);
+            final p = _lights[i];
+            final dx = _lightGroup[i] == 2 ? titleDx : 0;
+            _dot(p.x + dx + 0.0, p.y + 0.0);
           }
         }
         _flush(canvas, Color.lerp(c, const Color(0xFF000000), .5)!);
@@ -1347,7 +2701,7 @@ class _GardenFx {
         final wing = const [
           Color(0xFF5EC8FF),
           Color(0xFFFFB3D1),
-          Color(0xFFFFE27A)
+          Color(0xFFFFE27A),
         ][b[4].toInt() % 3];
         _rect(canvas, b[0], b[1], 1, 2, const Color(0xFF2B2140));
         _rect(canvas, b[0] - (open ? 2 : 1), b[1], open ? 2 : 1, 2,
@@ -1373,8 +2727,10 @@ class _GardenFx {
         final ang = k / 10 * 2 * pi;
         _dot(m[0] + cos(ang) * rad, m[1] + sin(ang) * rad * .5);
       }
-      _flush(canvas,
-          const Color(0xFFFFF4D6).withAlpha(((1 - m[2] / .5) * 220).round()));
+      _flush(
+        canvas,
+        const Color(0xFFFFF4D6).withAlpha(((1 - m[2] / .5) * 220).round()),
+      );
     }
     // Dokunuş patlamaları (renge göre toplu).
     if (_bits.isNotEmpty) {
@@ -1391,7 +2747,7 @@ class _GardenFx {
     }
     // Kar / yaprak / çiçek yaprağı.
     if (time.season != GardenSeason.summer) {
-      final n = time.winter ? _fall.length : 18;
+      final n = time.winter ? _fall.length : min(_fall.length, 28);
       for (var i = 0; i < n; i++) {
         _dot(_fall[i][0], _fall[i][1]);
         if (time.season == GardenSeason.autumn) {
@@ -1399,12 +2755,13 @@ class _GardenFx {
         }
       }
       _flush(
-          canvas,
-          time.shade(switch (time.season) {
-            GardenSeason.winter => const Color(0xFFFFFFFF),
-            GardenSeason.spring => const Color(0xFFFFC2DA),
-            _ => const Color(0xFFE08A2E),
-          }));
+        canvas,
+        time.shade(switch (time.season) {
+          GardenSeason.winter => const Color(0xFFFFFFFF),
+          GardenSeason.spring => const Color(0xFFFFC2DA),
+          _ => const Color(0xFFE08A2E),
+        }),
+      );
     }
     // Kalpler.
     for (final h in _hearts) {
