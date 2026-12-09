@@ -1,8 +1,8 @@
 {
-  "source_commit": "09363e77feaefec4e1e06273ce008b947088e83a",
-  "built_at": "2026-12-09T10:13:41Z",
+  "source_commit": "b08c2605b423a8516ceb7f1ddecf71a956984552",
+  "built_at": "2026-12-09T16:55:01Z",
   "checks": "flutter analyze (no errors); flutter test; release build with base-href /hukuk-reels/",
-  "change": "Aşk Bahçesi: kaydırılıp yakınlaştırılan iki kat geniş dünya (yatay ekranda da), meyve bahçesi, arı kovanı, kuyu, bank, el arabası; arılar ve kuşlar; neredeyse her nesne dokununca ses ve hareketle karşılık veriyor; mevsime ve kameraya göre dengelenen ortam sesleri ve 43 yeni ses; kedi yukarı yürürken arkadan, aşağı gelirken önden görünüyor, eşit gözler, yeni pozlar; gerçekçi yatak toprağı",
+  "change": "Test yardımcısı: önizleme sayfası yazıcısı (bahçe çizim testleri kullanıyor)",
   "pubspec_lock_sha256": "b6af5c71d9f0c982b4aef7ec780d562b3e4eb39fc4f5ce3ae80938c482319f8f",
-  "app_build": "584b62e4648af15e"
+  "app_build": "ebd34baea236ccae"
 }

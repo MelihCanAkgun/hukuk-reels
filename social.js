@@ -564,6 +564,27 @@
       if (!config.token) return {connected: false};
       return {...await api('/activity'), connected: true};
     }
+    // Ortak Aşk Bahçesi yerleşimi (GET /garden, POST /garden/move, POST /garden/reset).
+    if (action === 'gardenGet') {
+      if (!config.token || config.revoked || !config.url) return {connected: false};
+      const q = Number.isSafeInteger(data.rev) && data.rev >= 0 ? '?rev=' + data.rev : '';
+      return {...await api('/garden' + q), connected: true};
+    }
+    if (action === 'gardenMove') {
+      if (!config.token || config.revoked || !config.url) return {connected: false};
+      return {...await api('/garden/move', {uid: data.uid, x: data.x, y: data.y, at: data.at}), connected: true};
+    }
+    if (action === 'gardenReset') {
+      if (!config.token || config.revoked || !config.url) return {connected: false};
+      return {...await api('/garden/reset', {}), connected: true};
+    }
+    // Ortak kumbara, market, çanta ve bitki sulama (backend/src/wallet.js).
+    const walletPaths = {walletGet: '/wallet', walletEarn: '/wallet/earn', shopBuy: '/shop/buy',
+      shopSell: '/shop/sell', shopPlace: '/shop/place', shopStash: '/shop/stash', gardenWater: '/garden/water'};
+    if (walletPaths[action]) {
+      if (!config.token || config.revoked || !config.url) return {connected: false};
+      return {...await api(walletPaths[action], action === 'walletGet' ? undefined : data), connected: true};
+    }
     throw new Error('İşlem bulunamadı.');
   }
   // Film detayındaki IMDb / Letterboxd / TMDB bağlantıları: yalnız bu siteler,
@@ -579,9 +600,26 @@
   };
   window.hukukSocialCall = (action, raw) => call(action, JSON.parse(raw)).then(
     data=>JSON.stringify(data), e=>JSON.stringify({error:e.message || 'Bağlantı kurulamadı.', status:e.status}));
+  // Sayfa görünürlüğü (document.visibilityState): bahçe yoklaması arka planda
+  // durur, sekme öne gelince anında yenilenir.
+  const visibilityListeners = new Map();
+  let visibilitySeq = 0;
+  const pageVisible = () =>
+    document.visibilityState ? document.visibilityState === 'visible' : !document.hidden;
+  window.hukukPageVisible = pageVisible;
+  window.hukukAddVisibilityListener = (cb) => {
+    const id = ++visibilitySeq;
+    visibilityListeners.set(id, cb);
+    return id;
+  };
+  window.hukukRemoveVisibilityListener = (id) => {
+    visibilityListeners.delete(id);
+  };
   window.addEventListener('online', () => void flush());
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) { void flush(); void seen(true); } else { clearTimeout(areaTimer); void seen(false, true); }
+    const visible = pageVisible();
+    if (visible) { void flush(); void seen(true); } else { clearTimeout(areaTimer); void seen(false, true); }
+    for (const cb of visibilityListeners.values()) try { cb(visible); } catch (_) {}
   });
   setInterval(flush, 30000);
   void seen(true);
