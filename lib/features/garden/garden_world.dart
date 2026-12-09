@@ -5,10 +5,13 @@ import 'package:flutter/painting.dart';
 
 import '../../core/utils/pixel_canvas.dart';
 import 'garden_cat_art.dart';
+import 'garden_extras.dart';
 import 'garden_props.dart';
 import 'garden_px.dart';
+import 'garden_time.dart';
 
 export 'garden_cat_art.dart' show CatPose, kCatW, kCatH, kCatFootX;
+export 'garden_time.dart';
 export 'garden_props.dart' show kPlantSize;
 
 /// Aşk Bahçesi'nin saati, mevsimi, yerleşimi ve durağan sahnesi.
@@ -21,89 +24,14 @@ export 'garden_props.dart' show kPlantSize;
 /// hizasına göre sıralanır; kedi bir tabelanın önünden de arkasından da
 /// doğru geçer.
 
-enum GardenSeason { winter, spring, summer, autumn }
-
-enum GardenPhase { night, dawn, day, dusk }
-
 enum GardenPlant { tulipBush, poemFlower }
 
-/// Cihaz saatine göre mevsim ve gün evresi (Türkiye: cihaz saati yereldir).
-class GardenTime {
-  const GardenTime(this.season, this.phase, this.christmas, this.sky);
-
-  factory GardenTime.at(DateTime t) {
-    final m = t.month;
-    final season = m == 12 || m <= 2
-        ? GardenSeason.winter
-        : m <= 5
-            ? GardenSeason.spring
-            : m <= 8
-                ? GardenSeason.summer
-                : GardenSeason.autumn;
-    final h = t.hour + t.minute / 60;
-    final phase = h < 5.5 || h >= 20.5
-        ? GardenPhase.night
-        : h < 7.5
-            ? GardenPhase.dawn
-            : h < 17.5
-                ? GardenPhase.day
-                : GardenPhase.dusk;
-    // Güneş 6→20.5, ay 20.5→5.5 arasında yay çizer (yarım saatlik adım:
-    // sahne en fazla yarım saatte bir yeniden çizilir).
-    final step = (h * 2).floor() / 2;
-    final sky = phase == GardenPhase.night
-        ? (((step - 20.5) % 24 + 24) % 24 / 9).clamp(0.0, 1.0)
-        : ((step - 6) / 14.5).clamp(0.0, 1.0);
-    return GardenTime(
-        season, phase, m == 12 || (m == 1 && t.day <= 6), sky.toDouble());
-  }
-
-  final GardenSeason season;
-  final GardenPhase phase;
-
-  /// Aralık ve 6 Ocak'a kadar: süslü çam, çelenkler, ampul dizileri.
-  final bool christmas;
-
-  /// Güneşin (gece ayın) yay üzerindeki yeri, 0..1.
-  final double sky;
-
-  bool get night => phase == GardenPhase.night;
-
-  /// Akşam ve gece: lambalar ve pencereler yanar.
-  bool get dark => night || phase == GardenPhase.dusk;
-  bool get winter => season == GardenSeason.winter;
-
-  /// Gün evresine göre renk (gece ay ışığı mavisi, akşam mor).
-  Color shade(Color c) => _mix(c, 1);
-
-  /// Yarım gölge: ön plandaki hediyeler, tabelalar ve kedi lamba ışığında
-  /// gibi okunur kalır.
-  Color soft(Color c) => _mix(c, .5);
-
-  Color _mix(Color c, double k) => switch (phase) {
-        GardenPhase.day => c,
-        GardenPhase.dawn => Color.lerp(c, const Color(0xFF7A6A9E), .14 * k)!,
-        GardenPhase.dusk => Color.lerp(c, const Color(0xFF5A4078), .26 * k)!,
-        GardenPhase.night => Color.lerp(c, const Color(0xFF1E2452), .42 * k)!,
-      };
-
-  @override
-  bool operator ==(Object other) =>
-      other is GardenTime &&
-      other.season == season &&
-      other.phase == phase &&
-      other.christmas == christmas &&
-      other.sky == sky;
-
-  @override
-  int get hashCode => Object.hash(season, phase, christmas, sky);
-}
-
-/// Sahnenin yerleşimi (birim). Sahne 120 birim genişliğe göre tasarlanır;
-/// geniş ekranda iki yana ortalanır, kenarlar zeminle dolar.
+/// Bahçe dünyasının yerleşimi (birim). Dünya 240 birim genişliğindedir:
+/// tarla, ev, çam ve kulübe ortadaki 120 birimde ([ox]'tan başlar); iki
+/// yanda meyve bahçesi, kuyu, bank, el arabası ve çiçekler. Ekran dünyayı
+/// kaydırıp yakınlaştırarak gösterir; yerleşim ekran boyuna bağlı değildir.
 class GardenLayout {
-  GardenLayout(this.w, this.viewH, this.top, this.gifts) {
-    ox = (w - 120) ~/ 2;
+  GardenLayout(this.gifts, {this.top = 14}) {
     horizon = top + 46;
     y0 = horizon + 26;
     // Her zaman en az bir boş, çapalanmış yatak bekler; en az iki sıra.
@@ -111,12 +39,13 @@ class GardenLayout {
     fieldEnd = y0 + (tilled + 1) * rowGap;
     houseX = ox + 86;
     houseBase = fieldEnd + 10;
-    h = max(viewH, houseBase + 28);
+    h = houseBase + 112;
   }
 
   static const bedW = 28, bedH = 12, rowGap = 36;
-  final int w, viewH, top, gifts;
-  late final int ox, horizon, y0, tilled, fieldEnd, houseX, houseBase, h;
+  final int top, gifts;
+  final int w = 240, ox = 60;
+  late final int horizon, y0, tilled, fieldEnd, houseX, houseBase, h;
 
   int get ground => horizon + 12;
 
@@ -138,6 +67,13 @@ class GardenLayout {
 
   Rect get title => Rect.fromLTWH(ox + 30.0, top + 3.0, 60, 12);
 
+  /// Başlık tabelası görüntüsünün sol üst köşesi (ipler dahil).
+  Point<int> get titleOrigin => Point(ox + 29, top);
+
+  /// Evin kapısı ve bacası (dokunma alanları).
+  Rect get cottageDoor => Rect.fromLTWH(ox + 13.0, ground - 14.0, 10, 15);
+  Rect get cottage => Rect.fromLTWH(ox - 1.0, ground - 33.0, 38, 34);
+
   /// Kedi kulübesi (dokunma alanı).
   Rect get house => Rect.fromLTWH(houseX - 1.0, houseBase - 24.0, 25, 25);
   Point<int> get door => Point(houseX + 11, houseBase + 1);
@@ -149,13 +85,89 @@ class GardenLayout {
         Point(ox + 10, y0 + rowGap - 3),
         Point(ox + 113, y0 + tilled * rowGap - 3),
         Point(ox + 81, houseBase + 1),
-        if (hasPond) Point(ox + 71, houseBase + 33),
+        Point(ox + 71, houseBase + 33),
+        Point(226, y0 + 60),
+        Point(46, houseBase + 56),
+      ];
+
+  /// Meyve ağaçları (dip noktası, çeşit); ilkinde arı kovanı var.
+  List<(Point<int>, int)> get trees => [
+        (Point(24, y0 + 12), 0),
+        (Point(36, y0 + 76), 1),
+        (Point(216, y0 + 10), 2),
+        (Point(222, houseBase + 68), 1),
+      ];
+
+  /// Arı kovanının ağzı (dünya birimi).
+  Point<int> get hive {
+    final b = trees.first.$1;
+    return Point(b.x - kFruitTreeAnchor.$1 + kHiveSpot.$1,
+        b.y - kFruitTreeAnchor.$2 + kHiveSpot.$2);
+  }
+
+  Point<int> get well => Point(24, houseBase + 36);
+  Point<int> get bench => Point(208, y0 + 64);
+  Point<int> get barrow => Point(198, houseBase + 24);
+
+  /// Arka plana basılan çiçek öbekleri (dip, çeşit); arılar bunlara konar.
+  List<(Point<int>, int)> get flowers => [
+        (Point(8, y0 + 40), 0),
+        (Point(50, y0 + 26), 1),
+        (Point(12, y0 + 104), 2),
+        (Point(54, y0 + 112), 3),
+        (Point(192, y0 + 34), 0),
+        (Point(234, y0 + 40), 1),
+        (Point(190, y0 + 100), 2),
+        (Point(234, y0 + 98), 3),
+        (Point(64, houseBase + 72), 0),
+        (Point(140, houseBase + 78), 1),
+        (Point(12, houseBase + 64), 2),
+        (Point(176, houseBase + 64), 3),
+      ];
+
+  List<(Point<int>, int)> get rocks => [
+        (Point(6, y0 + 62), 0),
+        (Point(56, houseBase + 14), 1),
+        (Point(186, houseBase + 52), 0),
+        (Point(176, houseBase + 102), 1),
+        (Point(92, houseBase + 100), 0),
+      ];
+
+  List<Point<int>> get mushrooms => [
+        Point(50, y0 + 80),
+        Point(206, houseBase + 72),
+        Point(10, houseBase + 88),
+      ];
+
+  /// Kuşların konup seke seke dolaştığı çimen noktaları.
+  List<Point<int>> get birdSpots => [
+        Point(30, y0 + 52),
+        Point(92, houseBase + 44),
+        Point(182, y0 + 88),
+        Point(150, houseBase + 86),
+        Point(60, houseBase + 98),
+        Point(214, houseBase + 42),
+        Point(120, ground + 6),
+        Point(8, houseBase + 20),
+      ];
+
+  /// Çalılar (dip noktası).
+  List<Point<int>> get bushes => [
+        Point(ox + 6, houseBase + 22),
+        Point(ox + 104, houseBase + 28),
+        Point(ox + 18, houseBase + 50),
+        Point(ox + 92, houseBase + 56),
+        Point(ox + 54, houseBase + 64),
+        Point(20, houseBase + 96),
+        Point(104, houseBase + 104),
+        Point(184, houseBase + 88),
+        Point(144, houseBase + 94),
+        Point(232, y0 + 120),
       ];
 
   /// Kardan adamın dibi (kışın).
   Point<int> get snowman => Point(ox + 28, houseBase + 8);
 
-  bool get hasPond => h >= houseBase + 40;
   Point<int> get pond => Point(ox + 50, houseBase + 25);
 
   /// Kedinin dolaşabildiği noktalar: yatak sıralarının arası ve çimenlik.
@@ -166,7 +178,20 @@ class GardenLayout {
         Point(ox + 44, houseBase + 6),
         Point(ox + 62, houseBase + 2),
         Point(ox + 16, houseBase + 14),
+        Point(42, y0 + 46),
+        Point(194, y0 + 82),
+        Point(60, houseBase + 42),
+        Point(170, houseBase + 80),
+        Point(120, houseBase + 98),
+        Point(30, houseBase + 72),
+        Point(206, houseBase + 44),
       ];
+
+  /// Kedinin gölete girmemesi için: [p] gölet elipsinin içinde mi?
+  bool inPond(double x, double y) {
+    final dx = (x - pond.x) / 21, dy = (y - pond.y) / 11;
+    return dx * dx + dy * dy < 1;
+  }
 
   /// Kedinin hediye bitkisinin dibinde kıvrılıp uyuduğu yer (yatağın
   /// solunda, toprağın üstünde).
@@ -182,7 +207,7 @@ int _seedOf(GardenLayout l) => l.w * 31 + l.h;
 List<Point<int>> gardenStars(GardenLayout l) {
   final rng = Random(_seedOf(l));
   return [
-    for (var i = 0; i < 60; i++)
+    for (var i = 0; i < l.w ~/ 2; i++)
       Point(
           rng.nextInt(l.w), l.top + rng.nextInt(max(1, l.horizon - l.top - 12)))
   ];
@@ -243,6 +268,13 @@ List<Point<int>> gardenLights(GardenLayout l) => [
       ..._titleString(l).bulbs,
       ..._pineString(l).bulbs,
     ];
+
+/// Ampul grupları: saçak, çit, başlık tabelası, çam ([gardenLights]
+/// sırasıyla). Tabela ve çam sallanınca kendi ampulleri ve telleri de
+/// sallanır; bu ikisinin teli ekranda çizilir.
+List<({List<Point<int>> wire, List<Point<int>> bulbs})> gardenLightGroups(
+        GardenLayout l) =>
+    [_eaveString(l), _fenceString(l), _titleString(l), _pineString(l)];
 
 const kBulbColors = [
   Color(0xFFFF4A5A),
@@ -330,15 +362,23 @@ PixelCanvas paintGardenBackground(GardenLayout l, GardenTime t) {
   _ground(px, l, t, rng);
   _fence(px, l, t);
   px.blit(paintCottage(t), l.ox - 1, l.ground - 33);
-  final (tx, ty) = pineOrigin(l);
-  px.blit(paintBigTree(t), tx, ty);
   _path(px, l, t);
   for (var i = 0; i < l.tilled * 3; i++) {
     _bed(px, l, t, i, rng);
   }
   _plot(px, l, t);
-  _titleBoard(px, l, t);
-  if (l.hasPond) _pond(px, l, t);
+  _pond(px, l, t);
+  void stamp(PixelCanvas c, Point<int> p) =>
+      px.c.blit(c, p.x - c.width ~/ 2, p.y - (c.height - 1));
+  for (final (p, v) in l.flowers) {
+    stamp(paintFlowers(t, v), p);
+  }
+  for (final (p, v) in l.rocks) {
+    stamp(paintRock(t, v), p);
+  }
+  for (final p in l.mushrooms) {
+    stamp(paintMushrooms(t), p);
+  }
   _bushes(px, l, t, rng);
   if (t.christmas) _wires(px, l, t);
   if (t.dark) _nightLights(px, l, t);
@@ -414,8 +454,8 @@ void _sky(GPx px, GardenLayout l, GardenTime t, Random rng) {
         const Color(0xFFFFE9E0)
       ),
   };
-  for (var i = 0; i < 3; i++) {
-    final x = rng.nextInt(l.w - 22) + 2.0, y = l.top + 18.0 + rng.nextInt(16);
+  for (var i = 0; i < l.w ~/ 45; i++) {
+    final x = i * 45.0 + rng.nextInt(24), y = l.top + 18.0 + rng.nextInt(16);
     final w = 16 + rng.nextInt(8);
     for (final (col, dy, k) in [
       (cs, 1.0, 1.0),
@@ -597,6 +637,20 @@ void _path(GPx px, GardenLayout l, GardenTime t) {
     px.ellipse(x, y + 1, 2.6, 1.3, stone);
     px.r((x - 1).round(), y, 2, 1, hi);
   }
+  // Yan yollar: kuyuya ve banka basamak taşları.
+  void stones(Point<int> a, Point<int> b) {
+    final n = (a.distanceTo(b) / 5).round();
+    for (var k = 0; k <= n; k++) {
+      final x = a.x + (b.x - a.x) * k / n + (k.isOdd ? 1.0 : -.6);
+      final y = a.y + (b.y - a.y) * k / n;
+      px.ellipse(x, y + 1.6, 2.6, 1.3, lo);
+      px.ellipse(x, y + 1, 2.6, 1.3, stone);
+      px.r((x - 1).round(), y.round(), 2, 1, hi);
+    }
+  }
+
+  stones(Point(l.ox + 2, l.houseBase + 12), Point(l.well.x + 12, l.well.y + 3));
+  stones(Point(l.ox + 112, l.y0 + 68), Point(l.bench.x - 8, l.bench.y + 2));
 }
 
 void _bed(GPx px, GardenLayout l, GardenTime t, int i, Random rng) {
@@ -605,7 +659,6 @@ void _bed(GPx px, GardenLayout l, GardenTime t, int i, Random rng) {
   const w = GardenLayout.bedW;
   final gift = i < l.gifts;
   const soil = Color(0xFF6B4430), soilDark = Color(0xFF4E2F20);
-  const soilLight = Color(0xFF8A5A3C);
   px.r(x + 1, y + 16, w, 1, _groundColors(t.season).$3);
   px.r(x - 1, y - 1, w + 2, 17, _k);
   // Üstten görünen tahta çerçeve.
@@ -627,18 +680,10 @@ void _bed(GPx px, GardenLayout l, GardenTime t, int i, Random rng) {
     px.r(cx, cy, 2, 2, _woodDark);
     px.p(cx, cy, _woodLight);
   }
-  // Toprak ve sıra sırta.
-  px.r(x + 2, y + 2, w - 4, 8, soil);
-  px.r(x + 2, y + 2, w - 4, 1, soilDark);
-  px.r(x + 2, y + 2, 1, 8, soilDark);
-  for (final fy in [y + 4, y + 7]) {
-    px.r(x + 3, fy, w - 6, 1, soilLight);
-    px.r(x + 3, fy + 1, w - 6, 1, soilDark);
-  }
-  for (var k = 0; k < 6; k++) {
-    px.p(x + 3 + rng.nextInt(w - 6), y + 3 + rng.nextInt(6),
-        rng.nextBool() ? soilLight : soilDark);
-  }
+  // Toprak: işlenmiş, kesekli, taşlı gerçekçi doku; kenarda iç gölge.
+  px.c.blit(paintSoilPatch(t, w - 4, 8, i * 7 + 3), x + 2, y + 2);
+  px.r(x + 2, y + 2, w - 4, 1, soilDark.withAlpha(0x80));
+  px.r(x + 2, y + 3, 1, 7, soilDark.withAlpha(0x80));
   // Ön yüz: tahtalar, çiviler.
   px.r(x, y + 12, w, 3, _wood);
   px.r(x, y + 12, w, 1, _woodDark);
@@ -653,13 +698,6 @@ void _bed(GPx px, GardenLayout l, GardenTime t, int i, Random rng) {
     px.r(x, y - 1, w, 2, _snow);
     px.r(x + 3, y - 2, 6, 1, _snow);
     px.r(x + 17, y - 2, 8, 1, _snow);
-    px.r(x + 2, y + 2, w - 4, 8, _snow);
-    px.r(x + 2, y + 2, w - 4, 1, _snowShadow);
-    px.r(x + 2, y + 2, 1, 8, _snowShadow);
-    for (var k = 0; k < 4; k++) {
-      px.r(x + 4 + rng.nextInt(w - 12), y + 4 + rng.nextInt(5), 4, 1,
-          _snowShadow);
-    }
     px.r(x, y + 11, w, 1, _snow);
     if (gift) {
       final p = l.plantBase(i);
@@ -706,9 +744,11 @@ void _plot(GPx px, GardenLayout l, GardenTime t) {
   }
 }
 
-void _titleBoard(GPx px, GardenLayout l, GardenTime t) {
-  final r = l.title;
-  final x = r.left.toInt(), y = r.top.toInt();
+/// Başlık tabelası (62×17; sol üst köşesi [GardenLayout.titleOrigin]).
+/// Sallanabilsin diye ayrı görüntüdür; yazısı ekranda üstüne çizilir.
+PixelCanvas paintTitleBoard(GardenTime t) {
+  final px = GPx.size(62, 17, t.shade);
+  const x = 1, y = 3;
   const w = 60, h = 12;
   const rope = Color(0xFFC9A26A);
   for (final rx in [x + 8, x + 51]) {
@@ -750,6 +790,7 @@ void _titleBoard(GPx px, GardenLayout l, GardenTime t) {
       px.p(hx + 3, y - 1, const Color(0xFFE23A4A));
     }
   }
+  return px.c;
 }
 
 void _pond(GPx px, GardenLayout l, GardenTime t) {
@@ -799,14 +840,7 @@ void _pond(GPx px, GardenLayout l, GardenTime t) {
 }
 
 void _bushes(GPx px, GardenLayout l, GardenTime t, Random rng) {
-  final b = l.houseBase, ox = l.ox;
-  final spots = [
-    Point(ox + 6, b + 22),
-    Point(ox + 104, b + 28),
-    Point(ox + 18, b + 50),
-    Point(ox + 92, b + 56),
-    Point(ox + 54, b + 64),
-  ].where((p) => p.y < l.h - 2);
+  final spots = l.bushes;
   final (dk, md, lt, deco) = switch (t.season) {
     GardenSeason.winter => (
         const Color(0xFF23603A),
@@ -851,10 +885,10 @@ void _bushes(GPx px, GardenLayout l, GardenTime t, Random rng) {
   }
 }
 
-/// Ev saçağı, başlık tabelası ve çamdaki ampul telleri.
+/// Ev saçağındaki ampul teli (tabela ve çamın teli ekranda çizilir).
 void _wires(GPx px, GardenLayout l, GardenTime t) {
   const wire = Color(0xFF243626);
-  for (final s in [_eaveString(l), _titleString(l), _pineString(l)]) {
+  for (final s in [_eaveString(l)]) {
     for (final p in s.wire) {
       px.p(p.x, p.y, wire);
     }
@@ -920,7 +954,7 @@ const Map<String, Color> kGardenIconPalette = {
 /// Bahçenin bütün görüntüleri; [GardenArt.load] ile işlemcide üretilir.
 class GardenArt {
   GardenArt._(this.time, this.layout, this.background, this.plants, this.cat,
-      this.lamp, this.house, this.plaque, this.snowman);
+      this.lamp, this.house, this.plaque, this.snowman, this.props);
 
   final GardenTime time;
   final GardenLayout layout;
@@ -928,6 +962,11 @@ class GardenArt {
   final ui.Image? snowman;
   final Map<GardenPlant, List<ui.Image>> plants;
   final Map<CatPose, ui.Image> cat;
+
+  /// Sallanan ve hareket eden nesneler: 'pine', 'title', 'tree0'… (ağaç
+  /// başına; ilki kovanlı), 'bench', 'well', 'barrow', 'bee0..1',
+  /// 'bird0..4'.
+  final Map<String, ui.Image> props;
 
   static Future<GardenArt> load(GardenLayout l, GardenTime t) async {
     final bg = paintGardenBackground(l, t).toImage();
@@ -943,6 +982,17 @@ class GardenArt {
     final lamp = paintLamp(t).toImage(), house = paintCatHouse(t).toImage();
     final plaque = paintPlaque(t).toImage();
     final snowman = t.winter ? paintSnowman(t).toImage() : null;
+    final props = <String, Future<ui.Image>>{
+      'pine': paintBigTree(t).c.toImage(),
+      'title': paintTitleBoard(t).toImage(),
+      for (final (i, (_, v)) in l.trees.indexed)
+        'tree$i': paintFruitTree(t, variant: v, hive: i == 0).toImage(),
+      'bench': paintBench(t).toImage(),
+      'well': paintWell(t).toImage(),
+      'barrow': paintWheelbarrow(t).toImage(),
+      for (var f = 0; f < 2; f++) 'bee$f': paintBee(f).toImage(),
+      for (var f = 0; f < 5; f++) 'bird$f': paintBird(f, t).toImage(),
+    };
     return GardenArt._(
       t,
       l,
@@ -953,6 +1003,7 @@ class GardenArt {
       await house,
       await plaque,
       await snowman,
+      {for (final e in props.entries) e.key: await e.value},
     );
   }
 
@@ -962,6 +1013,9 @@ class GardenArt {
     house.dispose();
     plaque.dispose();
     snowman?.dispose();
+    for (final i in props.values) {
+      i.dispose();
+    }
     for (final list in plants.values) {
       for (final i in list) {
         i.dispose();

@@ -40,17 +40,23 @@ void main() {
   });
 
   test('cat wanders, naps, hides in its house and answers taps', () {
-    final layout = GardenLayout(129, 280, 18, 2);
+    final layout = GardenLayout(2);
     final cat = GardenCat(layout, rng: Random(3));
     final seen = <CatState>{};
+    final poses = <CatPose>{};
     for (var i = 0; i < 30 * 600; i++) {
       cat.update(1 / 30, cozy: true);
       seen.add(cat.state);
+      poses.add(cat.pose);
       expect(cat.x, inInclusiveRange(0, layout.w));
       expect(cat.y, inInclusiveRange(0, layout.h));
       cat.pose; // her durumda bir kare olmalı
     }
     expect(seen, containsAll([CatState.walk, CatState.sit, CatState.sleep]));
+    // Yukarı yürürken arkadan, aşağı yürürken önden görünür.
+    expect(poses.any((p) => p.name.startsWith('up')), isTrue);
+    expect(poses.any((p) => p.name.startsWith('down')), isTrue);
+    expect(poses.any((p) => p.name.startsWith('walk')), isTrue);
     expect(seen, contains(CatState.inside));
     // Kulübede: vurunca çıkar ve gerinir.
     while (cat.state != CatState.inside) {
@@ -67,16 +73,27 @@ void main() {
     expect(cat.hits(cat.x, cat.y - 4), isTrue);
   });
 
-  for (final (name, at) in [
-    ('kis_gece', DateTime(2026, 12, 9, 22, 10)),
-    ('kis_gunduz', DateTime(2026, 12, 9, 13)),
-    ('ilkbahar', DateTime(2027, 4, 12, 10)),
-    ('sonbahar_aksam', DateTime(2027, 10, 3, 18, 40)),
+  for (final (name, at, wide) in [
+    ('kis_gece', DateTime(2026, 12, 9, 22, 10), false),
+    ('kis_gunduz', DateTime(2026, 12, 9, 13), false),
+    ('ilkbahar', DateTime(2027, 4, 12, 10), false),
+    ('sonbahar_aksam', DateTime(2027, 10, 3, 18, 40), false),
+    ('yaz_yatay', DateTime(2027, 7, 3, 11), true),
+    ('kis_gece_yatay', DateTime(2026, 12, 9, 22, 10), true),
+    ('dunya_yaz', DateTime(2027, 7, 3, 11), null),
+    ('dunya_kis', DateTime(2026, 12, 9, 17, 30), null),
   ]) {
     testWidgets('garden renders and opens gifts ($name)', (tester) async {
-      tester.view.physicalSize = const Size(1290, 2796);
-      tester.view.devicePixelRatio = 3;
-      tester.view.padding = const FakeViewPadding(top: 177);
+      // wide == null: bütün dünya tek ekranda (genel bakış önizlemesi).
+      tester.view.physicalSize = switch (wide) {
+        true => const Size(2796, 1290),
+        false => const Size(1290, 2796),
+        null => const Size(960, 1264),
+      };
+      tester.view.devicePixelRatio = wide == null ? 1 : 3;
+      tester.view.padding = wide == false
+          ? const FakeViewPadding(top: 177)
+          : FakeViewPadding.zero;
       addTearDown(tester.view.reset);
       final opened = <String>[];
       final gifts = [
@@ -100,6 +117,27 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
       expect(tester.takeException(), isNull);
 
+      if (wide == null) {
+        // İki parmakla uzaklaştır: bütün dünya görünür.
+        final c = tester.getCenter(find.byType(GardenScreen));
+        final a =
+            await tester.startGesture(c - const Offset(200, 0), pointer: 1);
+        final b =
+            await tester.startGesture(c + const Offset(200, 0), pointer: 2);
+        await tester.pump();
+        for (var k = 1; k <= 10; k++) {
+          await a.moveTo(c - Offset(200 - k * 15.0, 0));
+          await b.moveTo(c + Offset(200 - k * 15.0, 0));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await a.up();
+        await b.up();
+        for (var k = 0; k < 20; k++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(tester.takeException(), isNull);
+      }
+
       if (_preview.isNotEmpty) {
         await tester.runAsync(() async {
           final b =
@@ -112,7 +150,10 @@ void main() {
         });
       }
 
-      await tester.tap(find.bySemanticsLabel('BUKET hediyesi'));
+      // Bitkiye dokun (tabelanın önünde kedi oturuyor olabilir; bitki
+      // kedinin üstünde kalır).
+      final plaque = tester.getRect(find.bySemanticsLabel('BUKET hediyesi'));
+      await tester.tapAt(plaque.center - Offset(0, plaque.height * 2.5));
       await tester.pump(const Duration(milliseconds: 50));
       expect(opened, ['buket']);
       await tester.pumpWidget(const SizedBox());

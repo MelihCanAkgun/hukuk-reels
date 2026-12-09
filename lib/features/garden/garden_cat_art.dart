@@ -33,6 +33,28 @@ enum CatPose {
   sleep1,
   stretch0,
   stretch1,
+  up0,
+  up1,
+  up2,
+  up3,
+  up4,
+  up5,
+  up6,
+  up7,
+  down0,
+  down1,
+  down2,
+  down3,
+  down4,
+  down5,
+  down6,
+  down7,
+  sitBack,
+  sitBackTail,
+  loaf,
+  loafBlink,
+  roll0,
+  roll1,
 }
 
 /// Kare boyu; ayakların ortası ([kCatFootX], [kCatH] - 1).
@@ -57,17 +79,36 @@ const _lid = Color(0xFF6B3A1E), _nose = Color(0xFFFF7896);
 const _mouthIn = Color(0xFF8A2D3B), _mouthLine = Color(0xFFB98468);
 const _blush = Color(0xFFFFAE9A), _whisker = Color(0xFFFFF4E4);
 
-enum _Eyes { open, closed, happy }
+enum _Eyes { open, closed, happy, half }
+
+enum _FaceKind { side, front, back, roll }
 
 class _Face {
-  const _Face(this.cx, this.cy,
-      {this.eyes = _Eyes.open, this.front = false, this.mouth = 0});
+  const _Face(
+    this.cx,
+    this.cy, {
+    this.eyes = _Eyes.open,
+    this.front = false,
+    this.mouth = 0,
+    this.kind,
+    this.topLeft = false,
+    this.stripeY = 0,
+  });
   final double cx, cy;
   final _Eyes eyes;
   final bool front;
+  final _FaceKind? kind;
+
+  /// Yeni önden/arkadan pozlarda sol-üst ışık ve sırt gölgesi.
+  final bool topLeft;
+
+  /// Arkadan pozlarda sırt tekir şeritlerinin gövdeye bağlı y tabanı.
+  final double stripeY;
 
   /// 0 kapalı, 1 açık (miyav), 2 dil (yalanma, esneme).
   final int mouth;
+
+  _FaceKind get view => kind ?? (front ? _FaceKind.front : _FaceKind.side);
 }
 
 /// Parça ızgarası. Çizim koordinatında zemin y = 21'dir; ızgarada 2 satır
@@ -151,6 +192,14 @@ class _Raster {
     tri(_pink, cx + .9, cy - 3.5, cx + 2.0, cy - 5.9, cx + 2.8, cy - 3.2);
     ellipse(_white, cx + 2.4, cy + 1.8, 2.0, 1.25);
   }
+
+  /// Arkadan baş: pembe kulak içi ve yüz yok, iki kulak arkadan görünür.
+  void headBack(double cx, double cy) {
+    tri(_head, cx - 4.3, cy - 1.6, cx - 3.6, cy - 6.8, cx - .7, cy - 3.6);
+    tri(_head, cx + 4.3, cy - 1.6, cx + 3.6, cy - 6.8, cx + .7, cy - 3.6);
+    ellipse(_head, cx, cy, 4.3, 3.6);
+    ellipse(_head, cx, cy + 1.2, 4.6, 2.4);
+  }
 }
 
 int _group(int t) => switch (t) {
@@ -187,6 +236,29 @@ PixelCanvas paintCat(CatPose pose, Color Function(Color) tint) {
     CatPose.stretch0 ||
     CatPose.stretch1 =>
       _stretch(g, pose == CatPose.stretch1),
+    CatPose.up0 ||
+    CatPose.up1 ||
+    CatPose.up2 ||
+    CatPose.up3 ||
+    CatPose.up4 ||
+    CatPose.up5 ||
+    CatPose.up6 ||
+    CatPose.up7 =>
+      _walkUp(g, pose.index - CatPose.up0.index),
+    CatPose.down0 ||
+    CatPose.down1 ||
+    CatPose.down2 ||
+    CatPose.down3 ||
+    CatPose.down4 ||
+    CatPose.down5 ||
+    CatPose.down6 ||
+    CatPose.down7 =>
+      _walkDown(g, pose.index - CatPose.down0.index),
+    CatPose.sitBack ||
+    CatPose.sitBackTail =>
+      _sitBack(g, pose == CatPose.sitBackTail),
+    CatPose.loaf || CatPose.loafBlink => _loaf(g, pose == CatPose.loafBlink),
+    CatPose.roll0 || CatPose.roll1 => _roll(g, pose == CatPose.roll1),
     _ => _sit(g, pose),
   };
   final c = PixelCanvas(kCatW, kCatH);
@@ -234,8 +306,115 @@ PixelCanvas paintCat(CatPose pose, Color Function(Color) tint) {
       put(x, y, col);
     }
   }
+  if (face.topLeft) {
+    _shadeTopLeft(g, face, put);
+  }
   _paintFace(g, face, put);
   return c;
+}
+
+/// Önden/arkadan pozlarda sol-üst ışığı, kuyruk ayrımını ve sırt çizgilerini
+/// işler (mevcut yan pozlara dokunmaz).
+void _shadeTopLeft(_Raster g, _Face f, void Function(int, int, Color) put) {
+  for (var y = 0; y < kCatH; y++) {
+    for (var x = 0; x < kCatW; x++) {
+      final t = g.at(x, y);
+      if (t == 0) continue;
+      final lt = g.at(x - 1, y), rt = g.at(x + 1, y);
+      final up = g.at(x, y - 1), dn = g.at(x, y + 1);
+      final grp = _group(t);
+      if (t == _white) {
+        if (rt == 0 && dn != 0) put(x, y, _whtLo);
+        continue;
+      }
+      if (grp == 0) continue;
+      final zc = g.zAt(x, y);
+      // Öndeki kuyruk gövde üstünden geçerken sıcak koyu kıvrım gölgesi bırakır.
+      if (t != _tail &&
+          ((lt == _tail && g.zAt(x - 1, y) > zc) ||
+              (up == _tail && g.zAt(x, y - 1) > zc))) {
+        put(x, y, _farLo);
+        continue;
+      }
+      if (t != _tail &&
+          ((rt == _tail && g.zAt(x + 1, y) > zc) ||
+              (dn == _tail && g.zAt(x, y + 1) > zc))) {
+        put(x, y, _furLo);
+        continue;
+      }
+      if (t == _tail && rt != _tail && rt != 0 && g.zAt(x + 1, y) < zc) {
+        put(x, y, _furLo);
+        continue;
+      }
+      if (t == _tail &&
+          lt != _tail &&
+          lt != 0 &&
+          g.zAt(x - 1, y) < zc &&
+          dn != 0) {
+        put(x, y, _furHi);
+        continue;
+      }
+      // Sağ kenar gölgesi, sol-üst köşe aydınlığı.
+      if (rt == 0 && up != 0 && dn != 0) {
+        put(x, y, _furLo);
+      } else if (lt == 0 &&
+          up != 0 &&
+          dn != 0 &&
+          g.at(x - 1, y - 1) == 0 &&
+          t != _tail) {
+        put(x, y, _furHi);
+      }
+    }
+  }
+  // Arkadan pozlarda organik, sade sırt tekir şeritleri.
+  if (f.view == _FaceKind.back && f.stripeY > 0) {
+    final sy = (f.stripeY + _Raster._oy).floor();
+    final cx = f.cx.floor();
+    void band(int y, List<int> dxs) {
+      for (final dx in dxs) {
+        final x = cx + dx;
+        if (g.at(x, y) == _torso &&
+            g.at(x, y - 1) == _torso &&
+            g.at(x, y + 1) == _torso &&
+            g.at(x - 1, y) != _tail &&
+            g.at(x + 1, y) != _tail) {
+          put(x, y, _stripe);
+        }
+      }
+    }
+
+    band(sy, const [-2, 2]);
+    band(sy + 2, const [-3, -2, 2, 3]);
+    band(sy + 5, const [-4, -3, 3, 4]);
+  }
+  // Ekmek pozunda omuz yanlarına hafif tekir çizgileri.
+  if (f.view == _FaceKind.front && f.stripeY > 0) {
+    final sy = (f.stripeY + _Raster._oy).floor();
+    final cx = f.cx.floor();
+    for (final (dx, dy) in const [
+      (-5, 0),
+      (-4, 0),
+      (-4, 2),
+      (4, 0),
+      (5, 0),
+      (4, 2),
+    ]) {
+      final x = cx + dx, y = sy + dy;
+      if (g.at(x, y) == _torso &&
+          g.at(x, y - 1) == _torso &&
+          g.at(x, y + 1) == _torso) {
+        put(x, y, _stripe);
+      }
+    }
+  }
+  // Sırtüstü pozda alt turuncu sırt kıvrımına ince tekir çizgileri.
+  if (f.view == _FaceKind.roll) {
+    for (final (x, y) in const [(9, 21), (12, 21), (15, 21)]) {
+      if (g.at(x, y) == _torso && g.at(x, y + 1) == _torso) {
+        put(x, y, _stripe);
+      }
+    }
+  }
 }
 
 void _paintFace(_Raster g, _Face f, void Function(int, int, Color) put) {
@@ -244,7 +423,39 @@ void _paintFace(_Raster g, _Face f, void Function(int, int, Color) put) {
     if (g.at(x, y) == _head) put(x, y, col);
   }
 
-  if (f.front) {
+  if (f.view == _FaceKind.back) {
+    // Baş arkasında tekir şeritleri ve yandan hafifçe seçilen bıyık uçları.
+    fur(hx, hy - 3, _stripe);
+    fur(hx - 1, hy - 2, _stripe);
+    fur(hx + 1, hy - 2, _stripe);
+    fur(hx - 2, hy - 1, _stripe);
+    fur(hx + 2, hy - 1, _stripe);
+    put(hx - 6, hy + 1, _whisker);
+    put(hx + 6, hy + 1, _whisker);
+    return;
+  }
+
+  if (f.view == _FaceKind.roll) {
+    // Sırtüstü yuvarlanırken oyuncakçı, canlı yüz.
+    for (final ex in [hx - 3, hx + 1]) {
+      put(ex, hy - 1, _eye);
+      put(ex + 1, hy - 1, _spark);
+      put(ex, hy, _eye);
+      put(ex + 1, hy, _eye);
+    }
+    put(hx, hy + 1, _nose);
+    put(hx - 1, hy + 2, _mouthLine);
+    put(hx + 1, hy + 2, _mouthLine);
+    fur(hx - 4, hy + 1, _blush);
+    fur(hx + 3, hy + 1, _blush);
+    fur(hx, hy - 3, _stripe);
+    fur(hx - 1, hy - 2, _stripe);
+    fur(hx + 1, hy - 2, _stripe);
+    put(hx + 5, hy + 1, _whisker);
+    return;
+  }
+
+  if (f.view == _FaceKind.front) {
     for (final ex in [hx - 3, hx + 2]) {
       switch (f.eyes) {
         case _Eyes.open:
@@ -255,6 +466,12 @@ void _paintFace(_Raster g, _Face f, void Function(int, int, Color) put) {
         case _Eyes.closed:
           put(ex, hy, _lid);
           put(ex + 1, hy, _lid);
+        case _Eyes.half:
+          // Yarı kapalı huzurlu göz kapağı.
+          put(ex, hy - 1, _furLo);
+          put(ex + 1, hy - 1, _furLo);
+          put(ex, hy, _eye);
+          put(ex + 1, hy, _eye);
         case _Eyes.happy:
           put(ex, hy, _lid);
           put(ex + 1, hy - 1, _lid);
@@ -278,24 +495,29 @@ void _paintFace(_Raster g, _Face f, void Function(int, int, Color) put) {
     put(hx + 6, hy + 1, _whisker);
     return;
   }
-  switch (f.eyes) {
-    case _Eyes.open:
-      put(hx - 1, hy - 1, _eye);
-      put(hx - 1, hy, _eye);
-      put(hx + 1, hy - 1, _eye);
-      put(hx + 2, hy - 1, _spark);
-      put(hx + 1, hy, _eye);
-      put(hx + 2, hy, _eye);
-    case _Eyes.closed:
-      put(hx - 1, hy, _lid);
-      put(hx + 1, hy, _lid);
-      put(hx + 2, hy, _lid);
-    case _Eyes.happy:
-      put(hx - 2, hy, _lid);
-      put(hx - 1, hy - 1, _lid);
-      put(hx + 1, hy, _lid);
-      put(hx + 2, hy - 1, _lid);
-      put(hx + 3, hy, _lid);
+  // İki göz de 2×2 ve aynı boyda (3/4 bakışta bile): biri büyük biri küçük
+  // görünmesin.
+  for (final ex in [hx - 2, hx + 1]) {
+    switch (f.eyes) {
+      case _Eyes.open:
+        put(ex, hy - 1, _eye);
+        put(ex + 1, hy - 1, _spark);
+        put(ex, hy, _eye);
+        put(ex + 1, hy, _eye);
+      case _Eyes.closed:
+        put(ex, hy, _lid);
+        put(ex + 1, hy, _lid);
+      case _Eyes.half:
+        put(ex, hy - 1, _lid);
+        put(ex + 1, hy - 1, _lid);
+        put(ex, hy, _eye);
+        put(ex + 1, hy, _eye);
+      case _Eyes.happy:
+        put(ex - 1, hy, _lid);
+        put(ex, hy - 1, _lid);
+        put(ex + 1, hy - 1, _lid);
+        put(ex + 2, hy, _lid);
+    }
   }
   put(hx + 3, hy + 1, _nose);
   switch (f.mouth) {
@@ -310,7 +532,7 @@ void _paintFace(_Raster g, _Face f, void Function(int, int, Color) put) {
       put(hx + 3, hy + 2, _mouthIn);
       put(hx + 3, hy + 3, _nose);
   }
-  fur(hx - 2, hy + 1, _blush);
+  fur(hx - 3, hy + 1, _blush);
   fur(hx - 1, hy - 3, _stripe);
   fur(hx, hy - 3, _stripe);
   fur(hx, hy - 2, _stripe);
@@ -446,4 +668,330 @@ _Face _stretch(_Raster g, bool deep) {
   g.head(hx, hy);
   return _Face(hx, hy,
       eyes: deep ? _Eyes.closed : _Eyes.open, mouth: deep ? 2 : 0);
+}
+
+/// Arkadan yürüyüş (yukarı doğru uzaklaşma, 8 kare).
+_Face _walkUp(_Raster g, int k) {
+  final ph = 2 * pi * k / kCatWalkFrames;
+  // Temas karelerinde (k = 2, 6) gövde 1 piksel çöker.
+  final by = .95 * (1 - cos(2 * ph)) / 2;
+  // Basılı arka bacağa doğru kalça ağırlık aktarımı (k=0 sağ, k=4 sol).
+  final sway = .55 * cos(ph);
+  const cx = 14.5;
+
+  double stepY(double phase) {
+    final c = cos(ph + phase);
+    return c > 0 ? 20.6 - 2.5 * c : 20.65 + .15 * (-c);
+  }
+
+  // Uzaktaki ön patiler: çapraz adımda kalça yanından yumuşakça görünüp gizlenir.
+  final lfLift = max(0.0, cos(ph + pi));
+  final rfLift = max(0.0, cos(ph));
+  final lfX = cx - 4.4 + lfLift * .9;
+  final lfY = 19.0 - lfLift * 1.6;
+  g.tube(_farLeg, [cx - 3.6 + sway * .3, 14.2 + by, 1.05, lfX, lfY, .9]);
+  g.ellipse(_farWhite, lfX, lfY + .15, 1.0, .6);
+  final rfX = cx + 4.4 - rfLift * .9;
+  final rfY = 19.0 - rfLift * 1.6;
+  g.tube(_farLeg, [cx + 3.6 + sway * .3, 14.2 + by, 1.05, rfX, rfY, .9]);
+  g.ellipse(_farWhite, rfX, rfY + .15, 1.0, .6);
+
+  // Arkadan baş (omuzların gerisinde, tamamen açık ve okunaklı).
+  final hy = 7.4 + by * .8;
+  g.headBack(cx, hy);
+
+  // Dar boyun/omuz -> yuvarlak kalça (armut siluet).
+  g.ellipse(_torso, cx + sway * .3, 11.3 + by, 3.5, 2.4);
+  g.ellipse(_torso, cx + sway * .9, 14.6 + by, 5.2, 3.2);
+
+  // Arka bacaklar: ortada net boşluk, dönüşümlü belirgin kalkış.
+  final lhY = stepY(0);
+  final rhY = stepY(pi);
+  g.tube(_leg, [
+    cx - 3.1 + sway * .7,
+    15.4 + by,
+    1.4,
+    cx - 2.9 + sway * .3,
+    lhY,
+    1.1,
+  ]);
+  g.ellipse(_white, cx - 2.9 + sway * .3, lhY + .15, 1.3, .85);
+  g.tube(_leg, [
+    cx + 3.1 + sway * .7,
+    15.4 + by,
+    1.4,
+    cx + 2.9 + sway * .3,
+    rhY,
+    1.1,
+  ]);
+  g.ellipse(_white, cx + 2.9 + sway * .3, rhY + .15, 1.3, .85);
+
+  // Kalkık kuyruk: kalçadan yana açılıp ucu yukarı kıvrılan akıcı J/S salınımı.
+  final s1 = sin(ph);
+  final s2 = sin(ph - .25);
+  final s3 = sin(ph - .45);
+  g.tube(_tail, [
+    cx + sway * .85,
+    15.4 + by,
+    1.35,
+    cx + 2.7 * s1,
+    13.7 + by * .7,
+    1.25,
+    cx + 5.4 * s2,
+    11.7 + by * .45,
+    1.15,
+    cx + 6.1 * s3,
+    8.9 + by * .3,
+    1.05,
+  ]);
+
+  return _Face(
+    cx,
+    hy,
+    kind: _FaceKind.back,
+    topLeft: true,
+    stripeY: 10.7 + by,
+  );
+}
+
+/// Önden yürüyüş (izleyiciye doğru geliş, 8 kare).
+_Face _walkDown(_Raster g, int k) {
+  final ph = 2 * pi * k / kCatWalkFrames;
+  final by = .95 * (1 - cos(2 * ph)) / 2;
+  // Basılı ön bacağa doğru omuz ağırlık aktarımı.
+  final sway = .5 * cos(ph);
+  const cx = 14.5;
+
+  double stepY(double phase) {
+    final c = cos(ph + phase);
+    return c > 0 ? 20.6 - 2.4 * c : 20.65 + .15 * (-c);
+  }
+
+  // Kuyruk gövdenin sağ arkasından yükselir, başın yanında sallanır (başın
+  // üstüne çıkmaz; önden bakınca kulak gibi görünmesin).
+  final sw = 1.0 * sin(ph);
+  final swTip = 1.9 * sin(ph - .55);
+  g.tube(_tail, [
+    cx + 3.0 - sway * .4,
+    12.2 + by,
+    1.2,
+    cx + 5.9 + sw * .3,
+    10.4 + by,
+    1.1,
+    cx + 6.7 + swTip * .6,
+    7.3 + by * .8,
+    1.0,
+  ]);
+
+  // Uzaktaki arka bacaklar (çapraz çift: sol arka = sağ ön).
+  final lhLift = max(0.0, cos(ph + pi));
+  final rhLift = max(0.0, cos(ph));
+  final lhX = cx - 4.2 + lhLift * .5;
+  final lhY = 19.3 - lhLift * 1.6;
+  g.tube(_farLeg, [cx - 3.7 - sway * .4, 13.8 + by, 1.15, lhX, lhY, .9]);
+  g.ellipse(_farWhite, lhX, lhY + .15, 1.0, .65);
+  final rhX = cx + 4.2 - rhLift * .5;
+  final rhY = 19.3 - rhLift * 1.6;
+  g.tube(_farLeg, [cx + 3.7 - sway * .4, 13.8 + by, 1.15, rhX, rhY, .9]);
+  g.ellipse(_farWhite, rhX, rhY + .15, 1.0, .65);
+
+  // Başın arkasında perspektifle kısalmış yuvarlak sırt ve omuzlar.
+  g.ellipse(_torso, cx - sway * .6, 11.2 + by, 5.2, 3.6);
+  g.ellipse(_torso, cx + sway * .3, 14.0 + by, 4.2, 2.5);
+
+  // Beyaz göğüs önlüğü (çeneden hafif ayrık).
+  g.ellipse(_white, cx + sway * .3, 14.8 + by, 1.9, 1.6);
+
+  // Öndeki bacaklar: arada ferah boşlukla dönüşümlü adım.
+  final lfY = stepY(0);
+  final rfY = stepY(pi);
+  g.tube(_leg, [
+    cx - 2.9 + sway * .4,
+    15.0 + by,
+    1.35,
+    cx - 2.9 + sway * .2,
+    lfY,
+    1.1,
+  ]);
+  g.ellipse(_white, cx - 2.9 + sway * .2, lfY + .15, 1.3, .85);
+  g.tube(_leg, [
+    cx + 2.9 + sway * .4,
+    15.0 + by,
+    1.35,
+    cx + 2.9 + sway * .2,
+    rfY,
+    1.1,
+  ]);
+  g.ellipse(_white, cx + 2.9 + sway * .2, rfY + .15, 1.3, .85);
+
+  // Önden baş: perspektif gereği hafif aşağıda, gövdeyle doğal oranlı.
+  final hy = 9.7 + by * 1.08;
+  g.head(cx, hy, front: true);
+  return _Face(cx, hy, front: true, topLeft: true);
+}
+
+/// Arkadan oturma (bahçeye bakış); [flick] kuyruk ucu oynatması.
+_Face _sitBack(_Raster g, bool flick) {
+  const cx = 14.5;
+  // Baş arkadan (sit ile aynı yükseklikte).
+  g.headBack(cx, 6.2);
+  // Dar boyun -> tombul oturan kalça.
+  g.ellipse(_torso, cx, 11.2, 3.3, 3.1);
+  g.ellipse(_torso, cx, 16.4, 5.5, 4.6);
+  // Sağ yana kıvrılmış kuyruk.
+  g.tube(
+    _tail,
+    flick
+        ? [
+            cx + 1.4,
+            19.2,
+            1.35,
+            cx + 5.2,
+            19.2,
+            1.25,
+            cx + 7.8,
+            16.8,
+            1.15,
+            cx + 8.6,
+            13.6,
+            1.05,
+          ]
+        : [
+            cx + 1.4,
+            19.8,
+            1.35,
+            cx + 5.0,
+            20.6,
+            1.25,
+            cx + 7.6,
+            19.6,
+            1.15,
+            cx + 7.2,
+            17.6,
+            1.05,
+          ],
+  );
+  return const _Face(
+    cx,
+    6.2,
+    kind: _FaceKind.back,
+    topLeft: true,
+    stripeY: 11.0,
+  );
+}
+
+/// Ekmek pozu (loaf): patiler alta kıvrılmış, önden sakin bakış.
+_Face _loaf(_Raster g, bool blink) {
+  const cx = 14.5;
+  // Yanlara hafifçe taşan tombul ekmek gövdesi.
+  g.ellipse(_torso, cx, 15.8, 7.2, 5.1);
+  // Sağ yanda gövdeye sokulmuş kuyruk ucu.
+  g.tube(_tail, [
+    cx + 5.7,
+    19.6,
+    1.25,
+    cx + 7.6,
+    19.8,
+    1.15,
+    cx + 8.4,
+    18.2,
+    1.0,
+  ]);
+  // Beyaz göğüs.
+  g.ellipse(_white, cx, 16.8, 2.3, 1.8);
+  // İki kıvrık ön pati (ortada ince turuncu/gölge ayrımıyla).
+  g.ellipse(_torso, cx, 19.3, 4.4, 1.3);
+  g.ellipse(_white, cx - 2.6, 20.3, 1.65, .95);
+  g.ellipse(_white, cx + 2.6, 20.3, 1.65, .95);
+  // Önden baş.
+  g.head(cx, 11.5, front: true);
+  return _Face(
+    cx,
+    11.5,
+    front: true,
+    eyes: blink ? _Eyes.half : _Eyes.open,
+    topLeft: true,
+    stripeY: 14.4,
+  );
+}
+
+/// Sırtüstü oyun yuvarlanması (patiler havada iki karelik kıpırdanma).
+_Face _roll(_Raster g, bool alt) {
+  final w = alt ? 1.0 : 0.0;
+  // Sol yanda alçaktan kıvrılan kuyruk (arka patilerin altında, açık siluet).
+  g.tube(_tail, [
+    6.4,
+    19.2,
+    1.25,
+    3.6,
+    19.2 - w * .5,
+    1.2,
+    2.2,
+    17.4 - w * 1.4,
+    1.1,
+    2.5 + w * .4,
+    15.8 - w * 1.8,
+    1.0,
+  ]);
+  // Uzaktaki arka ve ön patiler (yakındakilerle ters fazda inip kalkar).
+  g.tube(_farLeg, [
+    7.8,
+    16.4,
+    1.15,
+    6.2 + w * .3,
+    13.0 - w * 2.5,
+    .95,
+  ]);
+  g.ellipse(_farWhite, 6.0 + w * .3, 12.6 - w * 2.6, 1.15, .8);
+  g.tube(_farLeg, [
+    15.2,
+    16.4,
+    1.15,
+    14.8 - w * .3,
+    12.8 - w * 2.2,
+    .95,
+  ]);
+  g.ellipse(_farWhite, 14.6 - w * .3, 12.4 - w * 2.2, 1.15, .8);
+
+  // Zemine yaslı kavisli sırt ve ortada kesintisiz yumuşak beyaz karın.
+  g.ellipse(_torso, 12.3, 18.6, 6.3, 2.65);
+  g.ellipse(_white, 12.3, 16.8 - w * .15, 4.1, 1.9);
+
+  // Yakındaki patiler: beyaz karnın iki yanından havaya kıvrılır, ortada
+  // geniş açık gökyüzü boşluğu kalır.
+  g.tube(_leg, [
+    8.5,
+    17.2,
+    1.25,
+    8.6 - w * .7,
+    11.4 + w * 1.6,
+    1.0,
+    9.2 - w * .6,
+    10.3 + w * 1.6,
+    .95,
+  ]);
+  g.ellipse(_white, 9.4 - w * .6, 10.0 + w * 1.6, 1.2, .85);
+  g.tube(_leg, [
+    16.6,
+    17.0,
+    1.25,
+    16.9 + w * .2,
+    11.4 + w * 1.8,
+    1.0,
+    16.2 + w * .2,
+    10.5 + w * 1.8,
+    .95,
+  ]);
+  g.ellipse(_white, 16.0 + w * .2, 10.2 + w * 1.8, 1.2, .85);
+
+  // Sağda çime yaslı mutlu baş (ön patilerden net boşlukla ayrık).
+  final hx = 21.4, hy = 16.4 + w * .3;
+  g.tri(_head, hx - 3.3, hy - 1.5, hx - 2.1, hy - 6.1, hx - .3, hy - 3.3);
+  g.tri(_head, hx + 3.8, hy - 1.2, hx + 4.4, hy - 5.8, hx + .9, hy - 3.4);
+  g.ellipse(_head, hx, hy, 4.0, 3.45);
+  g.ellipse(_head, hx + .1, hy + 1.1, 4.2, 2.35);
+  g.tri(_pink, hx - 2.6, hy - 2.8, hx - 1.9, hy - 5.0, hx - 1.1, hy - 3.4);
+  g.tri(_pink, hx + 3.1, hy - 2.5, hx + 3.6, hy - 4.8, hx + 1.7, hy - 3.4);
+  g.ellipse(_white, hx + .3, hy + 1.9, 1.9, 1.15);
+  return _Face(hx, hy, kind: _FaceKind.roll, topLeft: true);
 }

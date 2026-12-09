@@ -3,7 +3,7 @@ import 'dart:math';
 import 'garden_cat_art.dart';
 import 'garden_world.dart';
 
-enum CatState { walk, sit, sleep, inside, stretch, meow }
+enum CatState { walk, sit, sleep, inside, stretch, meow, roll }
 
 /// Bahçe kedisinin davranışı (çizimden bağımsız, saniye ve birim cinsinden).
 ///
@@ -32,8 +32,25 @@ class GardenCat {
   double _walked = 0;
 
   /// Oturunca ne yapar: 0 sakin (göz kırpar, kuyruk sallar), 1 yalanır,
-  /// 2 izleyiciye bakar.
+  /// 2 izleyiciye bakar, 3 sırtı dönük bahçeyi seyreder, 4 ekmek gibi
+  /// kıvrılır (patiler altında).
   int _sitKind = 0;
+
+  /// Son yürüyüş yönü (birim vektör): yukarı yürürken arkadan, aşağı
+  /// yürürken önden görünür.
+  double _vx = 1, _vy = 0;
+
+  /// 0 yandan, 1 arkadan (yukarı), 2 önden (aşağı).
+  int get _facing {
+    if (_vy.abs() < _vx.abs() * .9 || _vy.abs() < .55) return 0;
+    return _vy < 0 ? 1 : 2;
+  }
+
+  /// Önden/arkadan pozlar aynalanmaz (ışık hep sol üstten).
+  bool get flip {
+    final p = pose.index;
+    return faceLeft && p < CatPose.up0.index;
+  }
 
   bool get visible => state != CatState.inside;
   bool get sleeping => state == CatState.sleep;
@@ -57,7 +74,9 @@ class GardenCat {
         final tg = _target!;
         final dx = tg.x - x, dy = tg.y - y;
         final dist = sqrt(dx * dx + dy * dy);
-        const speed = 11.0;
+        // Yavaş kalkış, varınca yavaşlama; adım karesi yola bağlı, kaymaz.
+        final speed =
+            11.0 * min(1.0, .35 + _t * 2.2) * min(1.0, .45 + dist / 6);
         _walked += min(dist, speed * dt);
         if (dist <= speed * dt) {
           x = tg.x.toDouble();
@@ -68,6 +87,8 @@ class GardenCat {
         } else {
           x += dx / dist * speed * dt;
           y += dy / dist * speed * dt;
+          _vx = dx / dist;
+          _vy = dy / dist;
           if (dx.abs() > .5) faceLeft = dx < 0;
         }
       case CatState.inside:
@@ -83,20 +104,48 @@ class GardenCat {
     _dur = dur;
   }
 
-  void _sit(double dur) {
+  void _sit(double dur, {bool cozy = false}) {
+    final away = state == CatState.walk && _facing == 1;
     _set(CatState.sit, dur);
     final r = _rng.nextDouble();
-    _sitKind = r < .5
-        ? 0
-        : r < .75
-            ? 1
-            : 2;
+    _sitKind = away && r < .7
+        ? 3
+        : cozy && r < .35
+            ? 4
+            : r < .5
+                ? 0
+                : r < .75
+                    ? 1
+                    : 2;
   }
 
   void _walk(Point<int> to, [void Function()? then]) {
+    // Yol göletin içinden geçiyorsa önce göletin yanından dolaşır.
+    final p = layout.pond;
+    for (var k = 1; k < 12; k++) {
+      final f = k / 12;
+      if (layout.inPond(x + (to.x - x) * f, y + (to.y - y) * f)) {
+        final left = (x + to.x) / 2 < p.x;
+        _target = Point(p.x + (left ? -25 : 25), p.y + 2);
+        _arrive = () => _walk(to, then);
+        _set(CatState.walk, double.infinity);
+        return;
+      }
+    }
     _target = to;
     _arrive = then;
     _set(CatState.walk, double.infinity);
+  }
+
+  /// Kediyi bir noktaya çağırır: oraya yürür, oturup sana bakar. Uyuyorsa
+  /// ya da kulübedeyse gelmez.
+  bool callTo(Point<int> to) {
+    if (!visible || sleeping || state == CatState.stretch) return false;
+    _walk(to, () {
+      _set(CatState.sit, 4 + _rng.nextDouble() * 3);
+      _sitKind = 2;
+    });
+    return true;
   }
 
   void _next(bool cozy) {
@@ -113,7 +162,7 @@ class GardenCat {
         _set(CatState.sleep, 14 + _rng.nextDouble() * 16);
       });
     } else if (roll < .7) {
-      _sit(3 + _rng.nextDouble() * 4);
+      _sit(3 + _rng.nextDouble() * 4, cozy: cozy);
     } else {
       _walk(layout.wander[_rng.nextInt(layout.wander.length)]);
     }
@@ -135,11 +184,14 @@ class GardenCat {
       py >= y - (sleeping ? 12 : 20) &&
       py <= y + 3;
 
-  /// Dokunuş: uyuyorsa gerinir, değilse miyavlar (ses her durumda çalar).
+  /// Dokunuş: uyuyorsa gerinir; otururken bazen sırtüstü yuvarlanıp
+  /// kıvrılır ([CatState.roll]); değilse miyavlar.
   void tap() {
     if (!visible) return;
     if (sleeping) {
       _set(CatState.stretch, 1.8);
+    } else if (state == CatState.sit && _rng.nextDouble() < .35) {
+      _set(CatState.roll, 1.9);
     } else {
       _target = null;
       _arrive = null;
@@ -157,8 +209,15 @@ class GardenCat {
   CatPose get pose {
     switch (state) {
       case CatState.walk:
-        return CatPose.values[CatPose.walk0.index +
-            (_walked / kCatStride).floor() % kCatWalkFrames];
+        final first = switch (_facing) {
+          1 => CatPose.up0,
+          2 => CatPose.down0,
+          _ => CatPose.walk0,
+        };
+        return CatPose.values[
+            first.index + (_walked / kCatStride).floor() % kCatWalkFrames];
+      case CatState.roll:
+        return (_t * 3.2).floor().isEven ? CatPose.roll0 : CatPose.roll1;
       case CatState.sleep:
         return (_clock / 1.4).floor().isEven ? CatPose.sleep0 : CatPose.sleep1;
       case CatState.stretch:
@@ -175,6 +234,12 @@ class GardenCat {
         }
         if (_sitKind == 2) {
           return blink ? CatPose.sitLookBlink : CatPose.sitLook;
+        }
+        if (_sitKind == 3) {
+          return k > 2.2 && k < 2.7 ? CatPose.sitBackTail : CatPose.sitBack;
+        }
+        if (_sitKind == 4) {
+          return k % 2.1 < .9 ? CatPose.loafBlink : CatPose.loaf;
         }
         if (blink) return CatPose.sitBlink;
         if (k > 2.2 && k < 2.7) return CatPose.sitTail;

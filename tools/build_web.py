@@ -38,6 +38,10 @@ for path in sorted(out.rglob('*')):
         continue
     if name.startswith('assets/assets/audio/'):
         continue
+    # Aşk Bahçesi sesleri (~6 MB) bahçe açılınca iner; her güncellemede
+    # yeniden indirilmesin diye çevrimdışı kabuğa girmez.
+    if name.startswith('assets/assets/sfx/garden/'):
+        continue
     if name in wasm_files:
         continue
     if name.startswith('canvaskit/') and name not in {'canvaskit/canvaskit.js', 'canvaskit/canvaskit.wasm'}:

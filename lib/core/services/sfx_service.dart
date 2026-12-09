@@ -200,6 +200,40 @@ class SfxService {
   /// Bahçe kedisi miyavlar; her seferinde perdesi biraz değişir.
   void meow() => _play('miyav', rate: 0.9 + _rng.nextDouble() * 0.25);
 
+  // ── Aşk Bahçesi (tools/garden_sfx.py üretir; bahçe açılınca yüklenir) ──
+  bool _gardenLoaded = false;
+
+  /// Bahçe seslerini (efektler ve ortam döngüleri) bir kez yükler.
+  void loadGarden(Iterable<String> names) {
+    if (_gardenLoaded || !kIsWeb) return;
+    _gardenLoaded = true;
+    for (final n in names) {
+      bridge.sfxLoad(
+          n, Uri.base.resolve('assets/assets/sfx/garden/$n.wav').toString());
+    }
+  }
+
+  /// Bahçe efekti: [gain] karışım seviyesi, [pan] -1 (sol) … 1 (sağ).
+  void garden(String name, {double gain = 1, double pan = 0, double rate = 1}) {
+    if (!enabled || !kIsWeb) return;
+    bridge.sfxPlayEx(name, rate, gain, pan);
+  }
+
+  /// Ortam sesi katmanını [gain]'e [seconds] içinde yumuşakça getirir.
+  void ambient(String name, double gain, {double seconds = 1.5}) {
+    if (!kIsWeb) return;
+    bridge.ambSet(name, enabled ? gain : 0, seconds);
+  }
+
+  void ambientStop({double seconds = .8}) {
+    if (kIsWeb) bridge.ambStopAll(seconds);
+  }
+
+  /// Efekt çalarken ortamı kısa süre [amount] seviyesine kısar.
+  void duck(double amount, double seconds) {
+    if (kIsWeb) bridge.ambDuck(amount, seconds);
+  }
+
   /// Kedi kulübesine vurma.
   void knock() => _play('tok');
 

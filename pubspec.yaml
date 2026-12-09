@@ -40,6 +40,7 @@ flutter:
     - assets/audio/
     # Oyun ses efektleri (küçük WAV'lar)
     - assets/sfx/
+    - assets/sfx/garden/
 
   # Türkçe karakterleri (ç ğ ı İ ö ş ü) tam destekleyen Inter fontu.
   fonts:

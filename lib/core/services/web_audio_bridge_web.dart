@@ -13,6 +13,19 @@ external void _sfxPlay(JSString name, JSNumber rate);
 @JS('sfxSetVolume')
 external void _sfxSetVolume(JSNumber v);
 
+@JS('sfxPlayEx')
+external void _sfxPlayEx(
+    JSString name, JSNumber rate, JSNumber gain, JSNumber pan);
+
+@JS('ambSet')
+external void _ambSet(JSString name, JSNumber gain, JSNumber seconds);
+
+@JS('ambStopAll')
+external void _ambStopAll(JSNumber seconds);
+
+@JS('ambDuck')
+external void _ambDuck(JSNumber amount, JSNumber seconds);
+
 @JS('musicSetVolume')
 external void _musicSetVolume(JSNumber v);
 
@@ -37,5 +50,29 @@ void sfxSetVolume(double v) {
 void musicSetVolume(double v) {
   try {
     _musicSetVolume(v.toJS);
+  } catch (_) {}
+}
+
+void sfxPlayEx(String name, double rate, double gain, double pan) {
+  try {
+    _sfxPlayEx(name.toJS, rate.toJS, gain.toJS, pan.toJS);
+  } catch (_) {}
+}
+
+void ambSet(String name, double gain, double seconds) {
+  try {
+    _ambSet(name.toJS, gain.toJS, seconds.toJS);
+  } catch (_) {}
+}
+
+void ambStopAll(double seconds) {
+  try {
+    _ambStopAll(seconds.toJS);
+  } catch (_) {}
+}
+
+void ambDuck(double amount, double seconds) {
+  try {
+    _ambDuck(amount.toJS, seconds.toJS);
   } catch (_) {}
 }
