@@ -52,8 +52,9 @@ export async function gardenRoute(env, player, url, method, data) {
     for (const m of moves) if (m.kind === null) { delete m.kind; delete m.variant; }
     const plants = await listPlants(env);
     const obstacles = await listObstacles(env);
+    const {results: ad} = await env.DB.prepare('SELECT uid FROM garden_adopted ORDER BY uid').all();
     return {rev: meta.rev, reset_at: meta.reset_at, moves, ...(plants.length ? {plants} : {}),
-      ...(obstacles.length ? {obstacles} : {})};
+      ...(obstacles.length ? {obstacles} : {}), ...(ad.length ? {adopted: ad.map(r => r.uid)} : {})};
   }
 
   if (path === '/garden/move' && method === 'POST') {

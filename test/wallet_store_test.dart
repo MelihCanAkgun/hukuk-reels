@@ -91,6 +91,25 @@ class _FakeWallet implements WalletTransport {
     return {'ok': true};
   }
 
+  @override
+  Future<Map<String, dynamic>> adopt(
+      String uid, String kind, int variant, int x, int y) async {
+    if (!online) return _down;
+    final id = inv.length + 1;
+    final row = {
+      'id': id,
+      'kind': kind,
+      'variant': variant,
+      'price': 90,
+      'bought_by': 1,
+      'at': now,
+      'placed_uid': 'shop-$id',
+      'level': 1,
+    };
+    inv.add(row);
+    return {'item': row, 'uid': 'shop-$id', 'gold': gold};
+  }
+
   int now = 0;
 
   @override

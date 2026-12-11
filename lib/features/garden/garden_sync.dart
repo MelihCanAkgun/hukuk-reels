@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart' show listEquals, mapEquals;
+import 'package:flutter/foundation.dart' show listEquals, mapEquals, setEquals;
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -177,6 +177,7 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
   var _pieces = <String, GardenShopPiece>{};
   var _plants = <String, PlantState>{};
   var _obstacles = <GardenObstacle>[];
+  var _adopted = <String>{};
   final _changes = ValueNotifier<int>(0);
 
   SharedPreferences? _prefs;
@@ -254,6 +255,20 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
   Map<String, PlantState> get plants {
     moves;
     return Map.unmodifiable(_plants);
+  }
+
+  /// Envantere sahiplenilmiş köy eşyaları (köydeki kopyaları gizlenir).
+  Set<String> get adopted {
+    moves;
+    return Set.unmodifiable(_adopted);
+  }
+
+  /// Sahiplenme yanıtı gelince, çekmeyi beklemeden köy kopyasını gizler.
+  void markAdopted(String uid) {
+    if (_adopted.contains(uid)) return;
+    _adopted = {..._adopted, uid};
+    _notify();
+    unawaited(_persist());
   }
 
   /// Bahçedeki engeller (ot, taş…); değişince [changes] haber verir.
@@ -524,6 +539,11 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
             if (GardenObstacle.fromJson(j) case final o?) o
         ];
         if (_obstacles.isNotEmpty) changed = true;
+        _adopted = {
+          for (final u in (map['adopted'] as List? ?? const []))
+            if (u is String) u
+        };
+        if (_adopted.isNotEmpty) changed = true;
       }
       if (_pending.isNotEmpty) _syncObservers();
       return changed;
@@ -546,6 +566,7 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
         for (final o in _obstacles)
           {'id': o.id, 'kind': o.kind, 'variant': o.variant, 'x': o.x, 'y': o.y}
       ],
+      if (_adopted.isNotEmpty) 'adopted': _adopted.toList(),
     });
     // Yazımları sıraya al: eski asenkron yazım yenisinin üstüne binmesin.
     return _writeChain = _writeChain.then((_) async {
@@ -657,12 +678,18 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
       for (final j in (r['obstacles'] as List? ?? const []))
         if (GardenObstacle.fromJson(j) case final o?) o
     ];
+    final nextAdopted = {
+      for (final u in (r['adopted'] as List? ?? const []))
+        if (u is String) u
+    };
     final extrasChanged = !mapEquals(_pieces, nextPieces) ||
         !_samePlants(_plants, nextPlants) ||
-        !listEquals(_obstacles, nextObstacles);
+        !listEquals(_obstacles, nextObstacles) ||
+        !setEquals(_adopted, nextAdopted);
     _pieces = nextPieces;
     _plants = nextPlants;
     _obstacles = nextObstacles;
+    _adopted = nextAdopted;
 
     final movesChanged = !_sameMoves(_moves, nextMoves) || extrasChanged;
     final metaChanged =

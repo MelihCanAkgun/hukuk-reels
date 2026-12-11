@@ -307,7 +307,14 @@ CREATE TABLE IF NOT EXISTS inventory (
  level INTEGER NOT NULL DEFAULT 1,
  upgrade_until INTEGER,
  upgrade_by INTEGER,
- collected_at INTEGER
+ collected_at INTEGER,
+ free INTEGER NOT NULL DEFAULT 0
+);
+-- Envantere sahiplenilen köy eşyaları (köydeki kopyası gizlenir; 0023).
+CREATE TABLE IF NOT EXISTS garden_adopted (
+ uid TEXT PRIMARY KEY,
+ inv_id INTEGER NOT NULL,
+ at INTEGER NOT NULL
 );
 -- Bahçedeki bitkiler: waterings sulama zamanlarının JSON dizisi (ms).
 CREATE TABLE IF NOT EXISTS garden_plants (

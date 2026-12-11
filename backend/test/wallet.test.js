@@ -479,6 +479,66 @@ test('migration 0020 adds collected_at, 0022 backfills placed producers', () => 
   assert.equal(at[3], null); // üretici değil
 });
 
+test('adopt: village item becomes a free shop item in place; upgrade, stash, sell and replant rules', async () => {
+  setNow(BASE);
+  const {db, call} = await setup();
+  db.prepare("INSERT INTO wallet_ledger(player, delta, reason, day, at) VALUES (1, 5000, 'earn:test', '2026-12-09', 0)").run();
+  let r = await call('/shop/adopt', {uid: 'plaza-lamp-nw', kind: 'lamp', variant: 0, x: 182, y: 180});
+  assert.equal(r.status, 200);
+  const lamp = r.data.item;
+  assert.equal(r.data.uid, 'shop-' + lamp.id);
+  assert.equal(lamp.placed_uid, r.data.uid);
+  assert.equal(lamp.price, 90); // pazardaki fiyat: yükseltme bedeli ondan
+  assert.equal(r.data.gold, 5000); // sahiplenmek bedava
+  // Bahçede: köy kopyası gizli, yerinde market eşyası.
+  r = await call('/garden');
+  assert.deepEqual(r.data.adopted, ['plaza-lamp-nw']);
+  const mv = r.data.moves.find(m => m.uid === lamp.placed_uid);
+  assert.deepEqual([mv.x, mv.y, mv.kind], [182, 180, 'lamp']);
+  // İkinci kez, hediye yatağı, bilinmeyen tür, bozuk kimlik: reddedilir.
+  assert.equal((await call('/shop/adopt', {uid: 'plaza-lamp-nw', kind: 'lamp', x: 1, y: 1}, {id: 1})).status, 409);
+  assert.equal((await call('/shop/adopt', {uid: 'bed-0', kind: 'bed', x: 1, y: 1})).status, 409);
+  assert.equal((await call('/shop/adopt', {uid: 'x-1', kind: 'dragon', x: 1, y: 1})).status, 409);
+  assert.equal((await call('/shop/adopt', {uid: 'shop-9', kind: 'lamp', x: 1, y: 1})).status, 400);
+  // Yükseltme pazar fiyatıyla; satışta yalnız yükseltmenin yarısı döner.
+  r = await call('/shop/upgrade', {id: lamp.id});
+  assert.equal(r.status, 200);
+  assert.equal(r.data.cost, 90);
+  setNow(BASE + 91 * 60000);
+  assert.equal((await call('/shop/stash', {uid: lamp.placed_uid})).status, 200);
+  r = await call('/shop/sell', {id: lamp.id});
+  assert.equal(r.status, 200);
+  assert.equal(r.data.refund, 45);
+  // Seviye 1'de bedava eşya satılınca altın vermez.
+  r = await call('/shop/adopt', {uid: 'field-lamp', kind: 'lamp', x: 168, y: 210});
+  const lamp2 = r.data.item;
+  await call('/shop/stash', {uid: lamp2.placed_uid});
+  assert.equal((await call('/shop/sell', {id: lamp2.id})).data.refund, 0);
+  // Köydeki tam boy ağaç çantadan yeniden konunca fidana dönmez.
+  r = await call('/shop/adopt', {uid: 'big-oak-1', kind: 'oak', x: 50, y: 60});
+  const oak = r.data.item;
+  await call('/shop/stash', {uid: oak.placed_uid});
+  assert.equal((await call('/shop/place', {id: oak.id, x: 70, y: 80})).status, 200);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM garden_plants WHERE uid = ?').get('shop-' + oak.id).n, 0);
+  // Arı kovanı sahiplenince birikim o andan başlar.
+  r = await call('/shop/adopt', {uid: 'hive-1', kind: 'apiary', x: 90, y: 90});
+  assert.ok(r.data.item.collected_at > 0);
+  // Sıfırlamada sahiplenilenler çantaya döner, köy kopyası geri gelmez.
+  await call('/garden/reset', {});
+  r = await call('/garden');
+  assert.ok(r.data.adopted.includes('hive-1'));
+});
+
+test('migration 0023 adds garden_adopted and inventory.free', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE inventory(id INTEGER PRIMARY KEY, kind TEXT, price INTEGER)');
+  db.exec("INSERT INTO inventory VALUES (1, 'lamp', 90)");
+  db.exec(readFileSync(new URL('../migrations/0023_adopted.sql', import.meta.url), 'utf8'));
+  assert.equal(db.prepare('SELECT free FROM inventory WHERE id = 1').get().free, 0);
+  db.exec("INSERT INTO garden_adopted VALUES ('lamp-1', 1, 5)");
+  assert.throws(() => db.exec("INSERT INTO garden_adopted VALUES ('lamp-1', 2, 6)"));
+});
+
 test('obstacles: spawn is rate limited and capped, clearing pays once and shows in /garden', async () => {
   setNow(BASE);
   const {call} = await setup();

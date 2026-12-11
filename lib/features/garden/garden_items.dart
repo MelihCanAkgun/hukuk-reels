@@ -323,12 +323,19 @@ class GardenMove {
 /// Varsayılan yerleşime taşımaları uygular. Köyde olmayan uid'ler, türü
 /// biliniyorsa (marketten yerleştirilenler) yeni eşya olarak eklenir; öteki
 /// bilinmeyenler yok sayılır.
+/// Taşıma kaydında bu tür: köy eşyası envantere sahiplenildi, köyde
+/// görünmez (yerinde aynı türden bir market eşyası durur).
+const kGoneKind = '_gone';
+
 List<GardenItem> applyMoves(
     List<GardenItem> items, Map<String, GardenMove> moves) {
   final known = {for (final it in items) it.uid};
   return [
     for (final it in items)
-      if (moves[it.uid] case final m?) it.moved(m.x, m.y) else it,
+      if (moves[it.uid] case final m?)
+        if (m.kind != kGoneKind) it.moved(m.x, m.y) else ...const []
+      else
+        it,
     for (final m in moves.values)
       if (!known.contains(m.uid) &&
           m.kind != null &&

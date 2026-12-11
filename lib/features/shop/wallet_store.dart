@@ -28,6 +28,11 @@ abstract class WalletTransport {
   Future<Map<String, dynamic>> upgrade(int id);
   Future<Map<String, dynamic>> rush(int id);
   Future<Map<String, dynamic>> collect(int id);
+
+  /// Köy eşyasını envantere alır (`/shop/adopt`).
+  Future<Map<String, dynamic>> adopt(
+          String uid, String kind, int variant, int x, int y) async =>
+      const {'connected': false};
 }
 
 class _BridgeWalletTransport implements WalletTransport {
@@ -53,6 +58,11 @@ class _BridgeWalletTransport implements WalletTransport {
   @override
   Future<Map<String, dynamic>> stash(String uid) =>
       walletCall('shopStash', {'uid': uid});
+  @override
+  Future<Map<String, dynamic>> adopt(
+          String uid, String kind, int variant, int x, int y) =>
+      walletCall('shopAdopt',
+          {'uid': uid, 'kind': kind, 'variant': variant, 'x': x, 'y': y});
   @override
   Future<Map<String, dynamic>> upgrade(int id) =>
       walletCall('shopUpgrade', {'id': id});
@@ -580,6 +590,36 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
       return true;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// Köyle gelen eşyayı envantere alır; aynı yerde bedava bir market eşyası
+  /// olur. Başarıda yeni uid (`shop-ID`), değilse (null, neden).
+  Future<(String?, String?)> adopt(
+      String uid, String kind, int variant, int x, int y) async {
+    try {
+      await _ensureLoaded();
+      final r = await _transport.adopt(uid, kind, variant, x, y);
+      if (r['connected'] == false) {
+        return (null, 'Bağlantı yok. İnternet bağlantını kontrol et.');
+      }
+      if (r['error'] != null) {
+        unawaited(GardenSync.instance.refresh());
+        return (null, '${r['error']}');
+      }
+      final next = _itemFromJson(r['item']);
+      final newUid = r['uid'] as String?;
+      if (next == null || newUid == null) return (null, 'Eşya alınamadı.');
+      _inv.value = [..._inv.value.where((i) => i.id != next.id), next];
+      _applyGold(r);
+      await _persist();
+      // Önce yeni eşyanın konumu gelsin; köy kopyası sonra gizlensin (yoksa
+      // eşya bir an kaybolur).
+      await GardenSync.instance.refresh();
+      GardenSync.instance.markAdopted(uid);
+      return (newUid, null);
+    } catch (_) {
+      return (null, 'Eşya alınamadı.');
     }
   }
 

@@ -316,7 +316,52 @@ async function sell(env, player, data) {
   return {gold: await gold(env), refund: refundOf(row)};
 }
 
-const refundOf = row => Math.round(investedIn(row.price, row.level || 1) * SELL_BACK);
+// Sahiplenilen köy eşyası bedavaydı: yalnız yükseltmelere harcananın yarısı döner.
+const refundOf = row => Math.round(
+  (investedIn(row.price, row.level || 1) - (row.free ? row.price : 0)) * SELL_BACK);
+
+/** Köyle gelip sahiplenilemeyen türler (hediye yatakları, usta kulübesi…). */
+const NOT_ADOPTABLE = new Set(['bed', 'builderHut', 'hiveTree']);
+const VILLAGE_UID_RE = /^[a-z][a-z0-9-]{0,47}$/;
+
+/**
+ * Köyle gelen eşyayı envantere alır: köydeki kopyası gizlenir, aynı yerde
+ * bedava bir market eşyası belirir (sonra yükseltilir ya da çantaya alınır).
+ * Fiyat pazardaki fiyattır (yükseltme bedeli ondan hesaplanır).
+ */
+async function adopt(env, player, data) {
+  const {uid, kind, x, y} = data || {};
+  const variant = data && data.variant === undefined ? 0 : data && data.variant;
+  if (typeof uid !== 'string' || !VILLAGE_UID_RE.test(uid) || uid.startsWith('shop-') || uid.startsWith('obs-'))
+    fail('Geçersiz eşya kimliği.');
+  if (typeof kind !== 'string' || NOT_ADOPTABLE.has(kind)) fail('Bu eşya çantaya alınamaz.', 409);
+  if (!Number.isSafeInteger(variant) || variant < 0 || variant > 9) fail('Geçersiz ürün.');
+  if (!validCoord(x) || !validCoord(y)) fail('Geçersiz konum.');
+  const item = SHOP_ITEMS.find(i => i[0] === kind);
+  if (!item) fail('Bu eşya çantaya alınamaz.', 409);
+  const meta = await env.DB.prepare('SELECT reset_at FROM garden_meta WHERE id = 1').first();
+  const at = Math.max(Date.now(), (meta ? meta.reset_at : 0) + 1);
+  // Kimlik elle seçilir ki aynı toplu işlemdeki taşıma kaydı onu bilsin;
+  // iki oyuncu aynı anda sahiplenirse birinci anahtar çakışması işlemi geri alır.
+  const next = (await env.DB.prepare('SELECT COALESCE(MAX(id), 0) + 1 AS n FROM inventory').first()).n;
+  const shopUid = 'shop-' + next;
+  try {
+    await batch(env, [
+      env.DB.prepare('INSERT INTO garden_adopted(uid, inv_id, at) VALUES (?, ?, ?)').bind(uid, next, at),
+      env.DB.prepare(`INSERT INTO inventory(id, kind, variant, price, bought_by, at, placed_uid, level, collected_at, free)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, 1)`)
+        .bind(next, kind, variant, item[1], player.id, at, shopUid, PRODUCERS[kind] ? at : null),
+      env.DB.prepare(`INSERT OR REPLACE INTO garden_moves(uid, x, y, at, by_player, kind, variant)
+        VALUES (?, ?, ?, ?, ?, ?, ?)`).bind(shopUid, x, y, at, player.id, kind, variant),
+      env.DB.prepare('UPDATE garden_meta SET rev = rev + 1 WHERE id = 1'),
+    ]);
+  } catch (e) {
+    if (/UNIQUE|PRIMARY KEY|constraint/i.test(String(e && e.message))) fail('Bu eşya zaten alınmış.', 409);
+    throw e;
+  }
+  const row = await env.DB.prepare(`SELECT ${INV_COLS} FROM inventory WHERE id = ?`).bind(next).first();
+  return {gold: await gold(env), item: itemJson(row), uid: shopUid, at};
+}
 
 async function upgrade(env, player, data) {
   const id = data && data.id;
@@ -436,7 +481,7 @@ async function place(env, player, data) {
   const uid = 'shop-' + id;
   const meta = await env.DB.prepare('SELECT reset_at FROM garden_meta WHERE id = 1').first();
   const at = Math.max(Date.now(), (meta ? meta.reset_at : 0) + 1);
-  const row = await env.DB.prepare('SELECT kind, variant FROM inventory WHERE id = ?').bind(id).first();
+  const row = await env.DB.prepare('SELECT kind, variant, free FROM inventory WHERE id = ?').bind(id).first();
   if (!row) fail('Eşya bulunamadı.', 404);
   const stmts = [
     env.DB.prepare('UPDATE inventory SET placed_uid = ?, collected_at = ? WHERE id = ? AND placed_uid IS NULL RETURNING id')
@@ -448,7 +493,8 @@ async function place(env, player, data) {
       .bind(uid, x, y, at, player.id, id, uid, uid),
   ];
   // İlk kez dikilen büyüyen tür: tohum/fidan şimdi dikili sayılır (ilk sulama dahil).
-  if (GROWTH[row.kind]) stmts.push(env.DB.prepare(
+  // Köyden sahiplenilen tam boy bitki yeniden konunca fidana dönmez.
+  if (GROWTH[row.kind] && !row.free) stmts.push(env.DB.prepare(
     'INSERT OR IGNORE INTO garden_plants(uid, kind, planted_at, waterings) VALUES (?, ?, ?, ?)')
     .bind(uid, row.kind, at, JSON.stringify([at])));
   const [upd] = await batch(env, stmts);
@@ -502,6 +548,7 @@ export async function walletRoute(env, player, url, method, data) {
     if (path === '/shop/upgrade') return upgrade(env, player, data);
     if (path === '/shop/rush') return rush(env, player, data);
     if (path === '/shop/collect') return collect(env, player, data);
+    if (path === '/shop/adopt') return adopt(env, player, data);
   }
   fail('Bulunamadı.', 404);
 }
