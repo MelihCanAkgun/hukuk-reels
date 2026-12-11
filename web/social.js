@@ -580,7 +580,7 @@
     }
     // Ortak kumbara, market, çanta ve bitki sulama (backend/src/wallet.js).
     const walletPaths = {walletGet: '/wallet', walletEarn: '/wallet/earn', shopBuy: '/shop/buy',
-      shopSell: '/shop/sell', shopPlace: '/shop/place', shopStash: '/shop/stash', shopUpgrade: '/shop/upgrade', shopRush: '/shop/rush',
+      shopSell: '/shop/sell', shopPlace: '/shop/place', shopStash: '/shop/stash', shopUpgrade: '/shop/upgrade', shopRush: '/shop/rush', shopCollect: '/shop/collect',
       gardenWater: '/garden/water'};
     if (walletPaths[action]) {
       if (!config.token || config.revoked || !config.url) return {connected: false};

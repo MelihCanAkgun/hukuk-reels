@@ -1,0 +1,40 @@
+// Aşk Bahçesi üreticileri: Clash of Clans toplayıcıları gibi bahçedeki arı
+// kovanı bal, meyve ağacı ve kiraz meyve biriktirir; dokununca altına döner.
+// Kurallar sunucudaki (backend/src/wallet.js) PRODUCERS ile aynıdır.
+
+/// Üreticinin biriktirdiği şey (baloncuk görseli için).
+enum GardenResource { honey, fruit }
+
+/// tür -> (kaynak, 1. düzeyde saatte altın).
+const Map<String, (GardenResource, int)> kProducers = {
+  'apiary': (GardenResource.honey, 2),
+  'fruitTree': (GardenResource.fruit, 2),
+  'cherry': (GardenResource.fruit, 3),
+};
+
+/// Depo en çok bu kadar saatlik üretimi tutar.
+const int kStoreHours = 8;
+
+/// Üreticilerden günlük ortak toplam (oyun kazancından ayrı).
+const int kCollectDailyCap = 60;
+
+const _hourMs = 3600 * 1000;
+
+/// Saatte altın: her düzey yarım kat ekler (1x, 1.5x, 2x).
+double produceRate(String kind, int level) {
+  final p = kProducers[kind];
+  if (p == null) return 0;
+  return p.$2 * (1 + ((level < 1 ? 1 : level) - 1) * 0.5);
+}
+
+int storeCap(String kind, int level) =>
+    (produceRate(kind, level) * kStoreHours).round();
+
+/// [since]..[now] arasında biriken tam altın (depo sınırında).
+int storedAmount(String kind, int level, int? since, int now) {
+  final r = produceRate(kind, level);
+  if (r == 0 || since == null || now <= since) return 0;
+  final n = ((now - since) / _hourMs * r).floor();
+  final cap = storeCap(kind, level);
+  return n > cap ? cap : n;
+}

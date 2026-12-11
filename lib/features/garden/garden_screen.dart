@@ -15,12 +15,13 @@ import '../shop/earn.dart';
 import '../shop/gold_pill.dart';
 import '../shop/shop_contract.dart';
 import '../shop/shop_screen.dart';
+import '../shop/collectors.dart';
 import '../shop/upgrades.dart';
 import '../shop/wallet_store.dart';
 import 'garden_audio.dart';
 import 'garden_cat.dart';
 import 'garden_decor_levels.dart' show paintLevelOverlay;
-import 'garden_decor_obstacles.dart' show paintScaffold;
+import 'garden_decor_obstacles.dart' show paintScaffold, paintCollectBubble;
 import 'garden_edit.dart';
 import 'garden_select_bar.dart';
 import 'garden_extras.dart' show kHiveSpot;
@@ -379,6 +380,54 @@ class _GardenScreenState extends State<GardenScreen>
     return (i.level - 1, 1 - (i.upgradeUntil! - now) / total);
   }
 
+  /// Üreticide (arı kovanı, meyve ağacı) şu an toplanabilecek altın; üretici
+  /// değilse, bahçede değilse ya da ağaç henüz büyümediyse 0.
+  int _stored(String uid) {
+    final i = _invByUid[uid];
+    if (i == null || !kProducers.containsKey(i.kind) || !i.placed) return 0;
+    final now = _nowMs;
+    if (kGrowthSpecs.containsKey(i.kind) &&
+        !(_plantStates[uid]?.grown(now) ?? false)) {
+      return 0;
+    }
+    return storedAmount(i.kind, i.shownLevel(now), i.collectedAt, now);
+  }
+
+  /// Baloncuk çıkacak kadar birikti mi (deponun dörtte biri, en az 2).
+  bool _bubbleOn(String uid) {
+    final n = _stored(uid);
+    if (n < 2) return false;
+    final i = _invByUid[uid]!;
+    return n >= max(2, storeCap(i.kind, i.shownLevel(_nowMs)) ~/ 4);
+  }
+
+  bool _collecting = false;
+
+  /// Üreticinin birikimini kumbaraya alır (CoC'deki gibi dokununca).
+  Future<void> _collect(GardenItem it) async {
+    final inv = _invByUid[it.uid];
+    if (inv == null || _collecting) return;
+    _collecting = true;
+    final foot = _edit.visualVillageFoot(it);
+    final wx = foot.dx, wy = _layout.ground + foot.dy - it.spec.h;
+    final (n, err) = await WalletStore.instance.collect(inv.id);
+    _collecting = false;
+    if (!mounted) return;
+    if (err != null) {
+      _say(err);
+      return;
+    }
+    final res = kProducers[inv.kind]!.$1;
+    _sfx('gift_sparkle', wx, wy);
+    _fx.burst(
+        wx, wy, 8 + min(n, 12), const [Color(0xFFFFD86A), Color(0xFFFFF4C2)],
+        spread: 8, up: -9);
+    _say(res == GardenResource.honey
+        ? 'Bal toplandı: +$n altın'
+        : 'Meyveler toplandı: +$n altın');
+    _repaint.value++;
+  }
+
   /// Düzey süsleri ve inşaat iskelelerini arka planda pişirir.
   void _ensureExtras() {
     final art = _art;
@@ -399,6 +448,11 @@ class _GardenScreenState extends State<GardenScreen>
         for (var f = 0; f < 4; f++) {
           wanted['scaf:${k.w}x${k.h}:$f'] = (_) => paintScaffold(k.w, k.h, f);
         }
+      }
+    }
+    for (final r in GardenResource.values) {
+      for (var f = 0; f < 2; f++) {
+        wanted['bubble:${r.name}:$f'] = (_) => paintCollectBubble(r.name, f);
       }
     }
     art.ensureExtras(wanted).then((added) {
@@ -1150,6 +1204,19 @@ class _GardenScreenState extends State<GardenScreen>
     return true;
   }
 
+  /// Üreticinin tepesindeki baloncuğa dokunuldu mu.
+  GardenItem? _bubbleAt(Offset world) {
+    for (final it in _layout.items) {
+      if (!kProducers.containsKey(it.kind) || !_bubbleOn(it.uid)) continue;
+      final vf = _edit.visualVillageFoot(it);
+      final s = it.spec;
+      final top = _layout.ground + vf.dy - s.ay;
+      final r = Rect.fromLTWH(vf.dx - s.ax + s.w / 2 - 9, top - 19, 18, 20);
+      if (r.contains(world)) return it;
+    }
+    return null;
+  }
+
   GardenItem? _findMovableAt(Offset world) {
     GardenItem? best;
     var bestDepth = double.negativeInfinity;
@@ -1320,7 +1387,11 @@ class _GardenScreenState extends State<GardenScreen>
       if (s.rect.contains(p)) consider(s.depth, () => s.onTap(p));
     }
     final a = act;
-    final hit = _findMovableAt(p);
+    final hit = _findMovableAt(p) ?? _bubbleAt(p);
+    if (hit != null && _bubbleOn(hit.uid)) {
+      unawaited(_collect(hit));
+      return;
+    }
     if (a != null) {
       a();
     } else {
@@ -1418,6 +1489,17 @@ class _GardenScreenState extends State<GardenScreen>
           'İnşaat sürüyor · ${formatUpgradeTime(Duration(milliseconds: inv.upgradeUntil! - now))} kaldı';
     } else if (rowOn) {
       subtitle = '${_selRow.length} parça seçili · sürükleyince hepsi taşınır';
+    } else if (inv != null && inv.placed && kProducers.containsKey(it.kind)) {
+      final lv = inv.shownLevel(now);
+      final honey = kProducers[it.kind]!.$1 == GardenResource.honey;
+      final rate = produceRate(it.kind, lv);
+      final rateText =
+          rate == rate.roundToDouble() ? '${rate.round()}' : '$rate';
+      subtitle = kGrowthSpecs.containsKey(it.kind) &&
+              !(_plantStates[uid]?.grown(now) ?? false)
+          ? 'Tam boy olunca meyve verir · sürükleyerek taşı'
+          : '${honey ? 'Bal' : 'Meyve'}: ${_stored(uid)}/${storeCap(it.kind, lv)}'
+              ' · saatte $rateText altın';
     } else if (look != null &&
         look.$1 < kMaxItemLevel &&
         !kInstantUpgradeKinds.contains(it.kind)) {
@@ -1435,6 +1517,10 @@ class _GardenScreenState extends State<GardenScreen>
       progress: look?.$2,
       onClose: () => _select(null),
       actions: [
+        if (_stored(uid) >= 1)
+          GardenSelectAction(Icons.savings_rounded, 'Topla', () {
+            unawaited(_collect(it));
+          }, accent: true, badge: '+${_stored(uid)} altın'),
         ..._upgradeActions(it, rowOn),
         if (row.length > 1 && !rowOn)
           GardenSelectAction(
@@ -2394,6 +2480,16 @@ class _GardenPainter extends CustomPainter {
   /// Yükseltilmiş eşyanın düzey süsü; inşaat sürüyorsa iskele ve ilerleme
   /// çubuğu.
   void _drawLevel(Canvas canvas, GardenItem it, double x, double y) {
+    if (s._bubbleOn(it.uid)) {
+      final res = kProducers[it.kind]!.$1.name;
+      final f = (s._fx.t * 1.5).floor() % 2;
+      final bob = ((s._fx.t * 2.2) % 2 < 1) ? 0.0 : -1.0;
+      final b = art.props['bubble:$res:$f'];
+      if (b != null) {
+        _image(canvas, b, (x + (it.spec.w - 13) / 2).roundToDouble(),
+            y - 16 + bob);
+      }
+    }
     final look = s._levelLook(it.uid);
     if (look == null) return;
     final (level, progress) = look;

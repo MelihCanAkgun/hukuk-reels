@@ -152,8 +152,9 @@ async function earnedToday(env, player, day) {
      WHERE player = ? AND day = ? AND reason LIKE 'earn:%' AND reason <> 'earn:daily'`).bind(player, day).first()).g;
 }
 const itemJson = r => ({id: r.id, kind: r.kind, variant: r.variant, price: r.price, bought_by: r.bought_by, at: r.at,
-  placed_uid: r.placed_uid, level: r.level || 1, upgrade_until: r.upgrade_until || null});
-const INV_COLS = 'id, kind, variant, price, bought_by, at, placed_uid, level, upgrade_until';
+  placed_uid: r.placed_uid, level: r.level || 1, upgrade_until: r.upgrade_until || null,
+  collected_at: r.collected_at || null});
+const INV_COLS = 'id, kind, variant, price, bought_by, at, placed_uid, level, upgrade_until, collected_at';
 
 // ---- Yükseltmeler (Clash of Clans usulü) ----
 /** Yükseltilebilen türler (istemcideki kUpgradableKinds ile aynı). */
@@ -182,6 +183,29 @@ export function investedIn(price, level) {
   for (let l = 2; l <= level; l++) t += upgradeCost(price, l);
   return t;
 }
+
+// ---- Üreticiler (CoC toplayıcıları gibi) ----
+/** tür -> [kaynak, 1. düzeyde saatte altın] (istemcideki kProducers ile aynı). */
+export const PRODUCERS = {apiary: ['honey', 2], fruitTree: ['fruit', 2], cherry: ['fruit', 3]};
+/** Depo en çok bu kadar saatlik üretimi tutar; sonra dolu bekler. */
+export const STORE_HOURS = 8;
+/** Üreticilerden günlük toplam (ikiniz ortak; oyun kazancından ayrı). */
+export const COLLECT_DAILY_CAP = 60;
+/** Saatte altın: her düzey yarım kat ekler (1x, 1.5x, 2x). */
+export const produceRate = (kind, level) =>
+  PRODUCERS[kind] ? PRODUCERS[kind][1] * (1 + (Math.max(1, level) - 1) * 0.5) : 0;
+export const storeCap = (kind, level) => Math.round(produceRate(kind, level) * STORE_HOURS);
+/** since..now arasında biriken (tam altın, depo sınırında). */
+export function storedAmount(kind, level, since, now) {
+  const r = produceRate(kind, level);
+  if (!r || !since || now <= since) return 0;
+  return Math.min(storeCap(kind, level), Math.floor((now - since) / HOUR * r));
+}
+const shownLevel = (row, now) =>
+  (row.upgrade_until && row.upgrade_until > now ? (row.level || 1) - 1 : (row.level || 1));
+const collectedToday = async (env, day) => (await env.DB.prepare(
+  "SELECT COALESCE(SUM(delta), 0) AS g FROM wallet_ledger WHERE day = ? AND reason LIKE 'collect:%'")
+  .bind(day).first()).g;
 
 /** Bitki satırı -> istemci biçimi. */
 export const plantJson = r => ({uid: r.uid, kind: r.kind, planted_at: r.planted_at, waterings: JSON.parse(r.waterings)});
@@ -351,6 +375,46 @@ async function rush(env, player, data) {
   return {gold: await gold(env), item: itemJson(upd[0]), cost};
 }
 
+async function collect(env, player, data) {
+  const id = data && data.id;
+  if (!Number.isSafeInteger(id)) fail('Geçersiz eşya.');
+  const row = await env.DB.prepare('SELECT * FROM inventory WHERE id = ?').bind(id).first();
+  if (!row) fail('Eşya bulunamadı.', 404);
+  if (!PRODUCERS[row.kind]) fail('Bu eşya bir şey üretmez.', 409);
+  if (!row.placed_uid) fail('Önce bahçeye koy.', 409);
+  const now = Date.now();
+  if (row.collected_at == null) {
+    // Üreticiler gelmeden önce dikilmiş eşya: birikim şimdi başlar.
+    await env.DB.prepare('UPDATE inventory SET collected_at = ? WHERE id = ? AND collected_at IS NULL')
+      .bind(now, id).run();
+    fail('Henüz birikmedi.', 409);
+  }
+  if (GROWTH[row.kind]) {
+    const p = await env.DB.prepare('SELECT waterings FROM garden_plants WHERE uid = ?').bind(row.placed_uid).first();
+    if (!p || !isGrown(row.kind, JSON.parse(p.waterings), now)) fail('Ağaç büyüyünce meyve verir.', 409);
+  }
+  const level = shownLevel(row, now);
+  const stored = storedAmount(row.kind, level, row.collected_at, now);
+  if (stored < 1) fail('Henüz birikmedi.', 409);
+  const day = istanbulDay(now), today = await collectedToday(env, day);
+  const amount = Math.min(stored, Math.max(0, COLLECT_DAILY_CAP - today));
+  if (amount < 1) fail('Bugünkü hasat sınırı doldu. Yarın yine gel.', 409);
+  // Sınır yüzünden alınamayan kısım depoda kalır: collected_at yalnız alınan kadar ilerler.
+  const next = amount === stored ? now
+    : Math.round(now - (stored - amount) / produceRate(row.kind, level) * HOUR);
+  const ref = `col-${id}-${row.collected_at}`;
+  const [led, upd] = await batch(env, [
+    env.DB.prepare(`INSERT OR IGNORE INTO wallet_ledger(player, delta, reason, day, at, ref)
+      SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE EXISTS (SELECT 1 FROM inventory WHERE id = ?7 AND collected_at = ?8)
+      RETURNING id`).bind(player.id, amount, 'collect:' + row.kind, day, now, ref, id, row.collected_at),
+    env.DB.prepare(`UPDATE inventory SET collected_at = ?
+      WHERE id = ? AND collected_at = ? AND EXISTS (SELECT 1 FROM wallet_ledger WHERE ref = ? AND at = ?)
+      RETURNING ${INV_COLS}`).bind(next, id, row.collected_at, ref, now),
+  ]);
+  if (!led.length || !upd.length) fail('Bu hasat zaten toplandı.', 409);
+  return {gold: await gold(env), item: itemJson(upd[0]), amount, collected_today: today + amount};
+}
+
 async function place(env, player, data) {
   const {id, x, y} = data || {};
   if (!Number.isSafeInteger(id)) fail('Geçersiz eşya.');
@@ -361,7 +425,8 @@ async function place(env, player, data) {
   const row = await env.DB.prepare('SELECT kind, variant FROM inventory WHERE id = ?').bind(id).first();
   if (!row) fail('Eşya bulunamadı.', 404);
   const stmts = [
-    env.DB.prepare('UPDATE inventory SET placed_uid = ? WHERE id = ? AND placed_uid IS NULL RETURNING id').bind(uid, id),
+    env.DB.prepare('UPDATE inventory SET placed_uid = ?, collected_at = ? WHERE id = ? AND placed_uid IS NULL RETURNING id')
+      .bind(uid, at, id),
     // Yalnız bu çağrı yerleştirdiyse yazar (zaten bahçedeki eşyanın konumunu ezmez).
     env.DB.prepare(`INSERT OR REPLACE INTO garden_moves(uid, x, y, at, by_player, kind, variant)
       SELECT ?, ?, ?, ?, ?, kind, variant FROM inventory WHERE id = ? AND placed_uid = ?
@@ -409,6 +474,7 @@ export async function walletRoute(env, player, url, method, data) {
     return {
       gold: await gold(env),
       earned_today: await earnedToday(env, player.id, istanbulDay(Date.now())),
+      collected_today: await collectedToday(env, istanbulDay(Date.now())),
       inventory: inventory.map(itemJson),
       history,
     };
@@ -421,6 +487,7 @@ export async function walletRoute(env, player, url, method, data) {
     if (path === '/shop/stash') return stash(env, player, data);
     if (path === '/shop/upgrade') return upgrade(env, player, data);
     if (path === '/shop/rush') return rush(env, player, data);
+    if (path === '/shop/collect') return collect(env, player, data);
   }
   fail('Bulunamadı.', 404);
 }

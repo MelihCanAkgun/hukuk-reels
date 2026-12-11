@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hukuk_reels/features/shop/shop_catalog.dart';
 import 'package:hukuk_reels/features/shop/shop_contract.dart';
+import 'package:hukuk_reels/features/shop/collectors.dart';
 import 'package:hukuk_reels/features/shop/upgrades.dart';
 import 'package:hukuk_reels/features/shop/wallet_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -112,6 +113,16 @@ class _FakeWallet implements WalletTransport {
     it['upgrade_until'] = null;
     gold -= 1;
     return {'gold': gold, 'item': Map.of(it), 'cost': 1};
+  }
+
+  @override
+  Future<Map<String, dynamic>> collect(int id) async {
+    if (!online) return _down;
+    final it = inv.firstWhere((i) => i['id'] == id);
+    if (it['placed_uid'] == null) return {'error': 'Önce bahçeye koy.'};
+    gold += 6;
+    it['collected_at'] = now;
+    return {'gold': gold, 'item': Map.of(it), 'amount': 6};
   }
 }
 
@@ -262,6 +273,29 @@ void main() {
     expect(await s.upgrade(id), 'Yeterli altın yok.');
     t.online = false;
     expect(await s.upgrade(id), contains('Bağlantı'));
+  });
+
+  test('üretici: birikim hesabı ve toplama', () async {
+    const h = 3600 * 1000;
+    expect(storedAmount('apiary', 1, 0 + h, 4 * h), 6);
+    expect(storedAmount('apiary', 3, h, 100 * h), storeCap('apiary', 3));
+    expect(storeCap('apiary', 3), 32);
+    expect(storedAmount('rock', 1, h, 9 * h), 0);
+    expect(storedAmount('cherry', 1, null, 9 * h), 0);
+    final (s, t, _) = await _make();
+    t.gold = 200;
+    await s.refresh();
+    await s.buy(kShopItems.firstWhere((i) => i.kind == 'apiary'));
+    final id = s.inventory.value.single.id;
+    expect(await s.collect(id), (0, 'Önce bahçeye koy.'));
+    await s.place(id, 10, 20);
+    t.now = 777;
+    final before = s.gold.value;
+    expect(await s.collect(id), (6, null));
+    expect(s.gold.value, before + 6);
+    expect(s.inventory.value.single.collectedAt, 777);
+    t.online = false;
+    expect((await s.collect(id)).$2, contains('Bağlantı'));
   });
 
   test('place / stash / sell kuralları', () async {

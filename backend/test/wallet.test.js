@@ -5,7 +5,8 @@ import {readFileSync} from 'node:fs';
 import worker, {tokenHash} from '../src/worker.js';
 import {EARN_MAX, EARN_DAILY_CAP, SHOP_ITEMS, GROWTH, grownMs, canWater, isGrown,
   seasonOfMonth, istanbulDay, WATER_SPAN_MS, WATER_COOLDOWN_MS, UPGRADABLE, INSTANT_UPGRADE, BUILDERS, MAX_LEVEL,
-  upgradeCost, upgradeMs, rushCost} from '../src/wallet.js';
+  upgradeCost, upgradeMs, rushCost, PRODUCERS, STORE_HOURS, COLLECT_DAILY_CAP, produceRate, storeCap,
+  storedAmount} from '../src/wallet.js';
 
 const tokens = ['a'.repeat(43), 'b'.repeat(43)];
 const testToken = 'c'.repeat(43);
@@ -393,4 +394,70 @@ test('parity: upgrade rules match upgrades.dart', () => {
   assert.deepEqual([upgradeCost(12, 2), upgradeCost(300, 3), upgradeCost(3, 2)], [12, 600, 5]);
   assert.deepEqual([upgradeMs('well', 300, 2), upgradeMs('gazebo', 750, 3), upgradeMs('hedge', 18, 3)].map(x => x / 60000), [300, 720, 0]);
   assert.equal(rushCost(61 * 60000), 11);
+});
+
+test('collect: placed apiary fills over time, level raises rate, daily cap keeps the rest stored', async () => {
+  setNow(BASE);
+  const {db, call} = await setup();
+  db.prepare("INSERT INTO wallet_ledger(player, delta, reason, day, at) VALUES (1, 5000, 'earn:test', '2026-12-09', 0)").run();
+  const buy = async kind => (await call('/shop/buy', {kind, variant: 0})).data.item;
+  const hive = await buy('apiary'), rock = await buy('rock');
+  assert.equal((await call('/shop/collect', {id: hive.id})).status, 409); // çantada
+  assert.equal((await call('/shop/place', {id: hive.id, x: 100, y: 100})).status, 200);
+  assert.equal((await call('/shop/collect', {id: hive.id})).status, 409); // henüz boş
+  assert.equal((await call('/shop/collect', {id: rock.id})).status, 409); // üretmez
+  // 3 saatte 2*3 = 6 altın.
+  setNow(BASE + 3 * H);
+  let r = await call('/shop/collect', {id: hive.id}, {id: 1});
+  assert.equal(r.status, 200);
+  assert.equal(r.data.amount, 6);
+  assert.equal(r.data.item.collected_at, BASE + 3 * H);
+  assert.equal((await call('/shop/collect', {id: hive.id})).status, 409);
+  // Depo 8 saatte dolar; 20 saat beklemek 16'dan fazla vermez.
+  setNow(BASE + 23 * H);
+  r = await call('/shop/collect', {id: hive.id});
+  assert.equal(r.data.amount, storeCap('apiary', 1));
+  assert.equal(r.data.amount, 16);
+  // 3. düzey saatte 4: iki kovan, sınır 60'ta keser, kalan depoda kalır.
+  db.prepare('UPDATE inventory SET level = 3 WHERE id = ?').run(hive.id);
+  const hive2 = await buy('apiary');
+  await call('/shop/place', {id: hive2.id, x: 140, y: 100});
+  db.prepare('UPDATE inventory SET level = 3 WHERE id = ?').run(hive2.id);
+  setNow(BASE + 37 * H); // yeni gün (İstanbul 2026-12-11 01:00)
+  const day2 = (await call('/wallet')).data.collected_today;
+  assert.equal(day2, 0);
+  r = await call('/shop/collect', {id: hive.id});
+  assert.equal(r.data.amount, 32);
+  r = await call('/shop/collect', {id: hive2.id});
+  assert.equal(r.data.amount, COLLECT_DAILY_CAP - 32);
+  assert.equal(r.data.collected_today, COLLECT_DAILY_CAP);
+  // Alınamayan 4 altın depoda: collected_at 1 saat geride.
+  assert.equal(r.data.item.collected_at, BASE + 36 * H);
+  r = await call('/shop/collect', {id: hive2.id});
+  assert.equal(r.status, 409);
+  assert.match(r.data.error, /sınır/);
+  // Ağaç tam boy olmadan meyve vermez.
+  const tree = await buy('fruitTree');
+  await call('/shop/place', {id: tree.id, x: 200, y: 140});
+  setNow(BASE + 60 * H);
+  r = await call('/shop/collect', {id: tree.id});
+  assert.match(r.data.error, /büyüyünce/);
+  assert.equal(storedAmount('cherry', 2, H, 3 * H), Math.floor(2 * produceRate('cherry', 2)));
+});
+
+test('parity: producer rules match collectors.dart', () => {
+  const src = dart('lib/features/shop/collectors.dart');
+  const block = src.match(/kProducers = \{([^}]*)\}/)[1];
+  const d = Object.fromEntries([...block.matchAll(/'(\w+)': \(GardenResource\.(\w+), (\d+)\)/g)]
+    .map(m => [m[1], [m[2], Number(m[3])]]));
+  assert.deepEqual(d, PRODUCERS);
+  assert.equal(STORE_HOURS, Number(src.match(/kStoreHours = (\d+)/)[1]));
+  assert.equal(COLLECT_DAILY_CAP, Number(src.match(/kCollectDailyCap = (\d+)/)[1]));
+});
+
+test('migration 0020 adds collected_at', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE inventory(id INTEGER PRIMARY KEY, kind TEXT)');
+  db.exec(readFileSync(new URL('../migrations/0020_collectors.sql', import.meta.url), 'utf8'));
+  assert.ok(db.prepare('PRAGMA table_info(inventory)').all().some(c => c.name === 'collected_at'));
 });

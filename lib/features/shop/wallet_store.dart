@@ -27,6 +27,7 @@ abstract class WalletTransport {
   Future<Map<String, dynamic>> stash(String uid);
   Future<Map<String, dynamic>> upgrade(int id);
   Future<Map<String, dynamic>> rush(int id);
+  Future<Map<String, dynamic>> collect(int id);
 }
 
 class _BridgeWalletTransport implements WalletTransport {
@@ -58,6 +59,9 @@ class _BridgeWalletTransport implements WalletTransport {
   @override
   Future<Map<String, dynamic>> rush(int id) =>
       walletCall('shopRush', {'id': id});
+  @override
+  Future<Map<String, dynamic>> collect(int id) =>
+      walletCall('shopCollect', {'id': id});
 }
 
 /// Gönderilmeyi bekleyen kazanç (iyimser gösterilir, kimliği sunucuda bir kez
@@ -307,6 +311,7 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
         'placed_uid': i.placedUid,
         'level': i.level,
         'upgrade_until': i.upgradeUntil,
+        'collected_at': i.collectedAt,
       };
 
   static InventoryItem? _itemFromJson(Object? j) {
@@ -323,6 +328,7 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
       placedUid: j['placed_uid'] as String?,
       level: (j['level'] as num?)?.toInt() ?? 1,
       upgradeUntil: (j['upgrade_until'] as num?)?.toInt(),
+      collectedAt: (j['collected_at'] as num?)?.toInt(),
     );
   }
 
@@ -476,6 +482,33 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
   @override
   Future<String?> rush(int inventoryId) =>
       _levelOp(inventoryId, _transport.rush, 'rush');
+
+  @override
+  Future<(int, String?)> collect(int inventoryId) async {
+    try {
+      await _ensureLoaded();
+      final it = _inv.value.where((i) => i.id == inventoryId).firstOrNull;
+      if (it == null) return (0, 'Eşya bulunamadı.');
+      final r = await _transport.collect(inventoryId);
+      if (r['connected'] == false) {
+        return (0, 'Bağlantı yok. İnternet bağlantını kontrol et.');
+      }
+      if (r['error'] != null) return (0, '${r['error']}');
+      final next = _itemFromJson(r['item']);
+      if (next != null) {
+        _inv.value = [
+          for (final i in _inv.value) i.id == inventoryId ? next : i
+        ];
+      }
+      _applyGold(r);
+      final amount = (r['amount'] as num?)?.toInt() ?? 0;
+      if (amount > 0) _addHistory(amount, 'collect:${it.kind}');
+      await _persist();
+      return (amount, null);
+    } catch (_) {
+      return (0, 'Bağlantı yok. İnternet bağlantını kontrol et.');
+    }
+  }
 
   Future<String?> _levelOp(int id,
       Future<Map<String, dynamic>> Function(int) call, String reason) async {

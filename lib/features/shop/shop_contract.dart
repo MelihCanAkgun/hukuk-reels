@@ -82,6 +82,7 @@ class InventoryItem {
     this.placedUid,
     this.level = 1,
     this.upgradeUntil,
+    this.collectedAt,
   });
 
   /// Sunucudaki satır kimliği.
@@ -107,6 +108,9 @@ class InventoryItem {
   /// Süren yükseltmenin bitiş anı (ms); null ise inşaat yok.
   final int? upgradeUntil;
 
+  /// Üreticide birikimin sayıldığı an (ms); bahçeye konunca başlar.
+  final int? collectedAt;
+
   bool upgrading(int nowMs) => upgradeUntil != null && upgradeUntil! > nowMs;
 
   /// Bahçede görünen düzey: inşaat bitene kadar eski düzey.
@@ -116,6 +120,7 @@ class InventoryItem {
     Object? placedUid = _keep,
     int? level,
     Object? upgradeUntil = _keep,
+    Object? collectedAt = _keep,
   }) =>
       InventoryItem(
         id: id,
@@ -130,6 +135,9 @@ class InventoryItem {
         upgradeUntil: identical(upgradeUntil, _keep)
             ? this.upgradeUntil
             : upgradeUntil as int?,
+        collectedAt: identical(collectedAt, _keep)
+            ? this.collectedAt
+            : collectedAt as int?,
       );
 }
 
@@ -187,6 +195,10 @@ abstract class WalletApi {
   /// Eşyayı bir üst düzeye yükseltmeye başlar. Başarıda null, değilse
   /// kullanıcıya gösterilecek neden (altın yok, iki usta da meşgul...).
   Future<String?> upgrade(int inventoryId);
+
+  /// Üreticinin (arı kovanı, meyve ağacı) biriktirdiğini kumbaraya alır.
+  /// Başarıda (alınan altın, null), değilse (0, neden).
+  Future<(int, String?)> collect(int inventoryId);
 
   /// Süren yükseltmeyi altınla hemen bitirir (başarıda null).
   Future<String?> rush(int inventoryId);

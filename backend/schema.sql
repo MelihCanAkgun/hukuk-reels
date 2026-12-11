@@ -306,7 +306,8 @@ CREATE TABLE IF NOT EXISTS inventory (
  placed_uid TEXT UNIQUE,
  level INTEGER NOT NULL DEFAULT 1,
  upgrade_until INTEGER,
- upgrade_by INTEGER
+ upgrade_by INTEGER,
+ collected_at INTEGER
 );
 -- Bahçedeki bitkiler: waterings sulama zamanlarının JSON dizisi (ms).
 CREATE TABLE IF NOT EXISTS garden_plants (
