@@ -4,6 +4,7 @@
 // sürüm numarası (rev) tutulur.
 
 import {listPlants, waterPlant} from './wallet.js';
+import {listObstacles, spawnObstacle, clearObstacle} from './obstacles.js';
 
 const UID_RE = /^[a-z0-9-]{1,48}$/;
 const COORD_MIN = -64;
@@ -50,7 +51,9 @@ export async function gardenRoute(env, player, url, method, data) {
     // Yalnız market eşyaları kind/variant taşır; köy eşyalarının biçimi değişmez.
     for (const m of moves) if (m.kind === null) { delete m.kind; delete m.variant; }
     const plants = await listPlants(env);
-    return {rev: meta.rev, reset_at: meta.reset_at, moves, ...(plants.length ? {plants} : {})};
+    const obstacles = await listObstacles(env);
+    return {rev: meta.rev, reset_at: meta.reset_at, moves, ...(plants.length ? {plants} : {}),
+      ...(obstacles.length ? {obstacles} : {})};
   }
 
   if (path === '/garden/move' && method === 'POST') {
@@ -92,12 +95,15 @@ export async function gardenRoute(env, player, url, method, data) {
       'UPDATE garden_meta SET reset_at = ?, rev = rev + 1 WHERE id = 1 RETURNING rev, reset_at')
       .bind(now).first();
     await env.DB.prepare('DELETE FROM garden_moves').run();
+    await env.DB.prepare('UPDATE garden_obstacles SET cleared_at = ? WHERE cleared_at IS NULL').bind(now).run();
     // Bahçedeki market eşyaları çantaya döner (satın alınanlar kaybolmaz).
     await env.DB.prepare('UPDATE inventory SET placed_uid = NULL WHERE placed_uid IS NOT NULL').run();
     return {rev: next.rev, reset_at: next.reset_at};
   }
 
   if (path === '/garden/water' && method === 'POST') return waterPlant(env, player, data);
+  if (path === '/garden/obstacle/spawn' && method === 'POST') return spawnObstacle(env, player, data);
+  if (path === '/garden/obstacle/clear' && method === 'POST') return clearObstacle(env, player, data);
 
   fail('Bulunamadı.', 404);
 }

@@ -134,7 +134,7 @@ const COORD_MIN = -64, COORD_MAX = 4096;
 const validCoord = v => Number.isSafeInteger(v) && v >= COORD_MIN && v <= COORD_MAX;
 
 // D1'de batch atomiktir; test sürücüsünde sırayla çalışır.
-async function batch(env, stmts) {
+export async function batch(env, stmts) {
   if (env.DB.batch) return (await env.DB.batch(stmts)).map(r => r.results || []);
   const out = [];
   for (const s of stmts) out.push((await s.all()).results);

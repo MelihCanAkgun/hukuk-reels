@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import worker, {tokenHash} from '../src/worker.js';
+import {OBSTACLE_REWARD, OBSTACLE_MAX, OBSTACLE_EVERY_MS} from '../src/obstacles.js';
 import {EARN_MAX, EARN_DAILY_CAP, SHOP_ITEMS, GROWTH, grownMs, canWater, isGrown,
   seasonOfMonth, istanbulDay, WATER_SPAN_MS, WATER_COOLDOWN_MS, UPGRADABLE, INSTANT_UPGRADE, BUILDERS, MAX_LEVEL,
   upgradeCost, upgradeMs, rushCost, PRODUCERS, STORE_HOURS, COLLECT_DAILY_CAP, produceRate, storeCap,
@@ -460,4 +461,43 @@ test('migration 0020 adds collected_at', () => {
   db.exec('CREATE TABLE inventory(id INTEGER PRIMARY KEY, kind TEXT)');
   db.exec(readFileSync(new URL('../migrations/0020_collectors.sql', import.meta.url), 'utf8'));
   assert.ok(db.prepare('PRAGMA table_info(inventory)').all().some(c => c.name === 'collected_at'));
+});
+
+test('obstacles: spawn is rate limited and capped, clearing pays once and shows in /garden', async () => {
+  setNow(BASE);
+  const {call} = await setup();
+  const spawn = (kind, x = 10) => call('/garden/obstacle/spawn', {kind, variant: 1, x, y: 50});
+  assert.equal((await spawn('volcano')).status, 400);
+  let r = await spawn('weeds');
+  assert.equal(r.status, 200);
+  const first = r.data.id;
+  assert.equal((await spawn('stones')).status, 409); // 6 saat dolmadı
+  for (let i = 1; i < OBSTACLE_MAX + 2; i++) {
+    setNow(BASE + i * OBSTACLE_EVERY_MS);
+    r = await spawn('stones', 10 + i);
+    assert.equal(r.status, i < OBSTACLE_MAX ? 200 : 409); // en çok 5
+  }
+  let g = (await call('/garden')).data;
+  assert.equal(g.obstacles.length, OBSTACLE_MAX);
+  assert.deepEqual(g.obstacles[0], {id: first, kind: 'weeds', variant: 1, x: 10, y: 50});
+  const before = (await call('/wallet')).data.gold;
+  r = await call('/garden/obstacle/clear', {id: first}, {id: 1});
+  assert.equal(r.status, 200);
+  assert.equal(r.data.amount, OBSTACLE_REWARD.weeds);
+  assert.equal(r.data.gold, before + OBSTACLE_REWARD.weeds);
+  assert.equal((await call('/garden/obstacle/clear', {id: first})).status, 409);
+  g = (await call('/garden')).data;
+  assert.equal(g.obstacles.length, OBSTACLE_MAX - 1);
+  // Sıfırlama engelleri de kaldırır.
+  await call('/garden/reset', {});
+  assert.equal((await call('/garden')).data.obstacles, undefined);
+});
+
+test('parity: obstacle rules match garden_obstacles.dart', () => {
+  const src = dart('lib/features/garden/garden_obstacles.dart');
+  const block = src.match(/kObstacleRewards = \{([^}]*)\}/)[1];
+  const d = Object.fromEntries([...block.matchAll(/'(\w+)': (\d+)/g)].map(m => [m[1], Number(m[2])]));
+  assert.deepEqual(d, OBSTACLE_REWARD);
+  assert.equal(OBSTACLE_MAX, Number(src.match(/kObstacleMax = (\d+)/)[1]));
+  assert.equal(OBSTACLE_EVERY_MS / 3600000, Number(src.match(/kObstacleEveryHours = (\d+)/)[1]));
 });
