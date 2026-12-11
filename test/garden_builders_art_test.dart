@@ -8,6 +8,9 @@ import 'package:hukuk_reels/features/garden/garden_time.dart';
 import 'preview_sheet.dart';
 
 const _summerDay = GardenTime(GardenSeason.summer, GardenPhase.day, false, .5);
+const _springDay = GardenTime(GardenSeason.spring, GardenPhase.day, false, .5);
+const _autumnDusk =
+    GardenTime(GardenSeason.autumn, GardenPhase.dusk, false, .5);
 const _winterDay = GardenTime(GardenSeason.winter, GardenPhase.day, false, .5);
 const _summerNight =
     GardenTime(GardenSeason.summer, GardenPhase.night, false, .5);
@@ -41,7 +44,7 @@ void main() {
   test('ustalar, kıvılcım ve uyku zZ tam boyutlardadır', () {
     expect((kBuilderW, kBuilderH), (11, 15));
     expect(kBuilderAnchor, (5, 14));
-    expect(kBuilderFrames, 8);
+    expect(kBuilderFrames, 11);
     expect((kSparkW, kSparkH, kSparkFrames), (7, 5, 3));
     expect(kSleepZFrames, 2);
 
@@ -139,6 +142,69 @@ void main() {
     expect(_sig(paintSleepZ(kSleepZFrames)), _sig(paintSleepZ(0)));
   });
 
+  test('şemsiyeli kareler (8-10) ayrıdır, üst satırlarda tente vardır ve iki usta farklıdır',
+      () {
+    for (final who in [0, 1]) {
+      final sigs = {
+        for (final f in [8, 9, 10]) _sig(paintBuilder(f, who, _springDay)),
+      };
+      expect(sigs.length, 3, reason: 'who=$who şemsiye kareleri farklı olmalı');
+
+      int topRow(PixelCanvas c) {
+        for (var y = 0; y < c.height; y++) {
+          for (var x = 0; x < c.width; x++) {
+            if (c.pixel(x, y).a > 0) return y;
+          }
+        }
+        return c.height;
+      }
+
+      // Yürüyüş A (kare 9), bekleme (8) ve yürüyüş B'den (10) 1px yukarıdadır.
+      expect(topRow(paintBuilder(9, who, _springDay)),
+          topRow(paintBuilder(8, who, _springDay)) - 1,
+          reason: 'who=$who yürüyüş A 1px yukarı yaylanmalı');
+      expect(topRow(paintBuilder(10, who, _springDay)),
+          topRow(paintBuilder(8, who, _springDay)),
+          reason: 'who=$who yürüyüş B taban yükseklikte olmalı');
+
+      for (final f in [8, 9, 10]) {
+        final c = paintBuilder(f, who, _springDay);
+        // Üst satırlarda (y=0..4) geniş şemsiye tentesi pikselleri bulunmalı.
+        var topOpaque = 0;
+        var minX = c.width, maxX = -1;
+        for (var y = 0; y <= 4; y++) {
+          for (var x = 0; x < c.width; x++) {
+            if (c.pixel(x, y).a > 0) {
+              topOpaque++;
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+            }
+          }
+        }
+        expect(topOpaque, greaterThanOrEqualTo(20),
+            reason: 'who=$who f=$f üst satırlarda şemsiye tentesi olmalı');
+        expect(maxX - minX + 1, greaterThanOrEqualTo(9),
+            reason: 'who=$who f=$f şemsiye tentesi en az 9px geniş olmalı');
+      }
+    }
+
+    // İki ustanın şemsiyeli kareleri ve özellikle üst tente renkleri farklıdır.
+    for (final f in [8, 9, 10]) {
+      final her = paintBuilder(f, 0, _springDay);
+      final him = paintBuilder(f, 1, _springDay);
+      expect(_sig(her) == _sig(him), isFalse, reason: 'f=$f iki usta farklı');
+
+      var canopyDiff = 0;
+      for (var y = 0; y <= 4; y++) {
+        for (var x = 0; x < her.width; x++) {
+          if (her.pixel(x, y) != him.pixel(x, y)) canopyDiff++;
+        }
+      }
+      expect(canopyDiff, greaterThanOrEqualTo(10),
+          reason: 'f=$f pembe ve mavi şemsiye tentesi farklı olmalı');
+    }
+  });
+
   test('PREVIEW=1: ustalar, kıvılcım ve zZ önizleme sayfaları', () async {
     if (!previewEnabled) return;
     final rows = <List<PixelCanvas>>[
@@ -146,6 +212,12 @@ void main() {
       [for (var f = 0; f < kBuilderFrames; f++) paintBuilder(f, 1, _summerDay)],
       [for (var f = 0; f < kBuilderFrames; f++) paintBuilder(f, 0, _winterDay)],
       [for (var f = 0; f < kBuilderFrames; f++) paintBuilder(f, 1, _winterDay)],
+      [
+        for (final f in [8, 9, 10]) paintBuilder(f, 0, _springDay),
+        for (final f in [8, 9, 10]) paintBuilder(f, 1, _springDay),
+        for (final f in [8, 9, 10]) paintBuilder(f, 0, _autumnDusk),
+        for (final f in [8, 9, 10]) paintBuilder(f, 1, _autumnDusk),
+      ],
       [
         for (var f = 0; f < kSparkFrames; f++) paintHammerSpark(f),
         for (var f = 0; f < kSleepZFrames; f++) paintSleepZ(f),

@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hukuk_reels/features/garden/garden_builders.dart';
+import 'package:hukuk_reels/features/garden/garden_items.dart';
 import 'package:hukuk_reels/features/garden/garden_world.dart';
 
 void main() {
@@ -77,5 +78,51 @@ void main() {
     run(g, day, const [], .1);
     expect(b.state, BuilderState.walk);
     expect(b.site, isNull);
+  });
+
+  test('yağmurda ve tipide evdekiler kulübeye girer; yağmurda şemsiyeyle yürür',
+      () {
+    final g = make();
+    g.rain = .8;
+    run(g, day, const [], .5);
+    expect(g.builders.every((b) => b.inside), isTrue);
+    expect(g.at(g.builders[0].x, g.builders[0].y - 5), isNull);
+    const job = (uid: 'shop-1', x: 260, y: 140, width: 16, player: 1);
+    final frames = <int>{};
+    for (var k = 0; k < 90; k++) {
+      g.update(1 / 30, day, [job]);
+      frames.add(g.builders[0].frame);
+    }
+    expect(g.builders[0].inside, isFalse);
+    expect(frames.intersection({9, 10}), isNotEmpty);
+    expect(frames.intersection({1, 2}), isEmpty);
+    g
+      ..rain = 0
+      ..storm = .7;
+    run(g, day, const [], 30);
+    expect(g.builders.every((b) => b.inside), isTrue);
+    g.storm = 0;
+    run(g, day, const [], .2);
+    expect(g.builders.every((b) => !b.inside), isTrue);
+  });
+
+  test('eve yürürken kulübe taşınırsa usta yeni yere döner', () {
+    final g = make();
+    const job = (uid: 'shop-1', x: 300, y: 200, width: 16, player: 1);
+    run(g, day, [job], 20); // işe varır
+    run(g, day, const [], .1); // iş bitti, eve yürüyor
+    final b = g.builders[0];
+    expect(b.state, BuilderState.walk);
+    final l = GardenLayout(3);
+    final moved = l.withMoves({
+      for (final it in l.items)
+        if (it.kind == 'builderHut')
+          it.uid: GardenMove(it.uid, it.x + 60, it.y + 40, 1)
+    });
+    g.relayout(moved);
+    run(g, day, const [], 30);
+    expect(b.state, BuilderState.home);
+    expect((b.x - (g.hut.x - 15)).abs(), lessThan(1));
+    expect((b.y - g.hut.y).abs(), lessThan(1));
   });
 }

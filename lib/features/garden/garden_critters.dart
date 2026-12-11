@@ -15,7 +15,9 @@ enum CritterKind {
   butterfly,
   firefly,
   duckling,
-  hedgehog
+  hedgehog,
+  frog,
+  koi,
 }
 
 /// Bir canlı. [x],[y] dünya koordinatında ayak noktası; [alt] yerden
@@ -46,17 +48,36 @@ class GardenCritter {
 
   /// Kirpinin dikenlerinde elma taşıması.
   bool carry = false;
+
+  /// Kurbağanın oturduğu nilüfer yaprağı.
+  int spot = 0;
+
+  /// Kurbağanın zıpladığı hedef yaprak.
+  int target = 0;
   double _hopT = 0;
 }
 
 /// Bahçenin yeni canlıları. [onSound] ses ister; [onHearts] iki ördek
 /// birbirine sokulunca kalp çıkarır.
 class GardenCritters {
-  GardenCritters(this.rng, this.onSound, {this.onHearts});
+  GardenCritters(this.rng, this.onSound, {this.onHearts, this.onRipple});
 
   final Random rng;
   final void Function(String name, double x, double y, double gain) onSound;
   final void Function(double x, double y)? onHearts;
+
+  /// Suda halka (balık dalınca, kurbağa yaprağa konunca).
+  final void Function(double x, double y)? onRipple;
+
+  /// Nilüfer yaprakları: x, y (dünya, yaprağın ortası), varyant. Kışın göl
+  /// buz tutar, yapraklar çizilmez.
+  final pads = <(double, double, int)>[];
+
+  /// İlkbahar ve yazda yapraklarda oturan kurbağa.
+  final frogs = <GardenCritter>[];
+
+  /// Kış dışında suyun altında süzülen koi balıkları.
+  final koi = <GardenCritter>[];
 
   GardenLayout? _l;
   final ducks = <GardenCritter>[];
@@ -120,6 +141,21 @@ class GardenCritters {
     }
     flyers.clear();
     ducklings.clear();
+    frogs.clear();
+    koi.clear();
+    _padsFor(l);
+  }
+
+  void _padsFor(GardenLayout l) {
+    pads.clear();
+    const spots = [(-.52, -.18), (.46, .3), (.12, -.5)];
+    for (var i = 0; i < spots.length; i++) {
+      pads.add((
+        l.pond.x + spots[i].$1 * l.pondRx,
+        l.pond.y + spots[i].$2 * l.pondRy + 2,
+        i % 3,
+      ));
+    }
   }
 
   /// Eşyalar taşınınca canlıları sıfırlamadan yeni yerleşime geçer.
@@ -127,6 +163,24 @@ class GardenCritters {
     if (_l == null) return relayout(l);
     _l = l;
     _spots(l);
+    _padsFor(l);
+    // Gölet taşındı ya da küçüldüyse sudakiler de yeni suya geçer.
+    for (final f in frogs) {
+      if (f.state == 4) continue;
+      final p = pads[f.spot.clamp(0, pads.length - 1)];
+      f
+        ..x = p.$1
+        ..y = p.$2;
+    }
+    for (final c in [...ducks, ...ducklings, ...koi]) {
+      if (l.inWater(c.x, c.y)) continue;
+      final p = _pondPoint(l, .4);
+      c
+        ..x = p.x
+        ..y = p.y
+        ..tx = p.x
+        ..ty = p.y;
+    }
   }
 
   void _spots(GardenLayout l) {
@@ -178,6 +232,13 @@ class GardenCritters {
     _couple(dt);
     _seasonYoung(t, l);
     _ducklings(dt, l, t);
+    _seasonPond(t, l);
+    for (final f in frogs) {
+      _frog(f, dt, l, t);
+    }
+    for (final k in koi) {
+      _koi(k, dt, l, t);
+    }
     for (final c in ground) {
       if (c.kind == CritterKind.hedgehog) {
         final near = catVisible &&
@@ -229,7 +290,7 @@ class GardenCritters {
         if (!d.drake && mate != d && rng.nextDouble() < .7) {
           // Dişi çoğunlukla eşinin yanına yüzer.
           p = Point(mate.x + (rng.nextBool() ? 7 : -7), mate.y + 1);
-          if (!l.inPond(p.x, p.y)) p = _pondPoint(l);
+          if (!l.inWater(p.x, p.y)) p = _pondPoint(l);
         } else {
           p = _pondPoint(l);
         }
@@ -294,8 +355,10 @@ class GardenCritters {
     if (ducklings.length > want) ducklings.removeRange(want, ducklings.length);
     final hen = _hen;
     while (ducklings.length < want && hen != null) {
-      ducklings.add(GardenCritter(
-          CritterKind.duckling, hen.x - 5.0 * (ducklings.length + 1), hen.y)
+      // Annesinin ardında; orası su değilse annenin yanında doğar.
+      var x = hen.x - 5.0 * (ducklings.length + 1);
+      if (!l.inWater(x, hen.y)) x = hen.x;
+      ducklings.add(GardenCritter(CritterKind.duckling, x, hen.y)
         ..phase = rng.nextDouble() * 3);
     }
     final hog = t.season == GardenSeason.autumn ||
@@ -331,7 +394,7 @@ class GardenCritters {
       c.alt = max(0, c.alt - dt * 12);
       final back = lead.faceLeft ? 5.0 : -5.0;
       var tx = lead.x + back, ty = lead.y + (c.phase % 4 < 2 ? .5 : -.5);
-      if (!l.inPond(tx, ty)) {
+      if (!l.inWater(tx, ty)) {
         tx = lead.x;
         ty = lead.y;
       }
@@ -357,6 +420,164 @@ class GardenCritters {
       _peepCd = 7 + rng.nextDouble() * 9;
       final c = ducklings[rng.nextInt(ducklings.length)];
       onSound('duckling_peep', c.x, c.y, .5);
+    }
+  }
+
+  // ── Gölet: kurbağa ve koi ──
+
+  void _seasonPond(GardenTime t, GardenLayout l) {
+    final wantFrog = !t.winter &&
+            (t.season == GardenSeason.spring ||
+                t.season == GardenSeason.summer) &&
+            pads.isNotEmpty
+        ? 1
+        : 0;
+    if (frogs.length > wantFrog) frogs.clear();
+    if (frogs.length < wantFrog) {
+      final i = rng.nextInt(pads.length);
+      frogs.add(GardenCritter(CritterKind.frog, pads[i].$1, pads[i].$2)
+        ..spot = i
+        ..timer = 2 + rng.nextDouble() * 3);
+    }
+    final wantKoi = t.winter ? 0 : 2;
+    if (koi.length > wantKoi) koi.clear();
+    while (koi.length < wantKoi) {
+      final p = _pondPoint(l, .5);
+      koi.add(GardenCritter(CritterKind.koi, p.x, p.y, variant: koi.length)
+        ..tx = p.x
+        ..ty = p.y
+        ..timer = 12 + rng.nextDouble() * 20
+        ..speed = 5);
+    }
+  }
+
+  /// Kurbağa: 0 oturur (göz kırpar), 1 vıraklar, 2 sinek yakalar, 3 çömelir,
+  /// 4 havada (yapraktan yaprağa).
+  void _frog(GardenCritter f, double dt, GardenLayout l, GardenTime t) {
+    f.phase += dt;
+    switch (f.state) {
+      case 1:
+        f.frame = (f.phase * 6).floor().isEven ? 1 : 0;
+        if (f.phase > .7) _frogSit(f, 1.5);
+      case 2:
+        f.frame = f.phase < .3 ? 5 : 0;
+        if (f.phase > .45) _frogSit(f, 2);
+      case 3:
+        f.frame = 3;
+        if (f.phase > .28) {
+          f
+            ..state = 4
+            ..phase = 0;
+        }
+      case 4:
+        const dur = .55;
+        final k = min(1.0, f.phase / dur);
+        final from = pads[f.spot], to = pads[f.target];
+        f
+          ..x = from.$1 + (to.$1 - from.$1) * k
+          ..y = from.$2 + (to.$2 - from.$2) * k
+          ..alt = sin(pi * k) * 9
+          ..frame = 4
+          ..faceLeft = to.$1 < from.$1;
+        if (k >= 1) {
+          f
+            ..spot = f.target
+            ..alt = 0;
+          onRipple?.call(f.x, f.y);
+          onSound('water_plop', f.x, f.y, .35);
+          _frogSit(f, 2 + rng.nextDouble() * 3);
+        }
+      default:
+        // Ara sıra göz kırpar.
+        f.frame = (f.phase % 3.3) < .14 ? 2 : 0;
+        f.timer -= dt;
+        if (f.timer > 0) return;
+        final roll = rng.nextDouble();
+        // Akşam ve gece daha çok vıraklar.
+        final croak = t.dark ? .6 : .3;
+        if (roll < croak) {
+          f
+            ..state = 1
+            ..phase = 0;
+          onSound('frog_croak', f.x, f.y, t.dark ? .55 : .4);
+        } else if (roll < croak + .25 && !t.dark) {
+          f
+            ..state = 2
+            ..phase = 0;
+        } else {
+          _frogJump(f);
+        }
+    }
+  }
+
+  void _frogSit(GardenCritter f, double wait) {
+    f
+      ..state = 0
+      ..phase = 0
+      ..frame = 0
+      ..timer = wait + rng.nextDouble() * 3;
+  }
+
+  void _frogJump(GardenCritter f) {
+    if (pads.length < 2) return _frogSit(f, 3);
+    var to = rng.nextInt(pads.length - 1);
+    if (to >= f.spot) to++;
+    f
+      ..target = to
+      ..state = 3
+      ..phase = 0;
+  }
+
+  /// Koi: 0 su altında süzülür, 2 sudan sıçrar, 3 suya düşüş halkası.
+  void _koi(GardenCritter k, double dt, GardenLayout l, GardenTime t) {
+    k.phase += dt;
+    switch (k.state) {
+      case 2:
+        const dur = .7;
+        final a = min(1.0, k.phase / dur);
+        k
+          ..alt = sin(pi * a) * 10
+          ..x += (k.faceLeft ? -9 : 9) * dt
+          ..frame = 2;
+        if (a >= 1) {
+          k
+            ..alt = 0
+            ..state = 3
+            ..phase = 0
+            ..frame = 3;
+          onRipple?.call(k.x, k.y);
+          onSound('fish_splash', k.x, k.y, .5);
+        }
+      case 3:
+        k.frame = 3;
+        if (k.phase > .35) {
+          final p = _pondPoint(l, .5);
+          k
+            ..state = 0
+            ..timer = 15 + rng.nextDouble() * 30
+            ..tx = p.x
+            ..ty = p.y
+            ..speed = 5;
+        }
+      default:
+        k.frame = (k.phase * (k.speed > 8 ? 7 : 3)).floor() % 2;
+        if (_moveTo(k, dt)) {
+          final p = _pondPoint(l, .5);
+          k
+            ..tx = p.x
+            ..ty = p.y
+            ..speed = 4 + rng.nextDouble() * 3;
+        }
+        k.timer -= dt;
+        if (k.timer > 0) return;
+        // Gündüz ara sıra sudan sıçrar (sıçrayışın sonu da gölde kalsın).
+        if (!t.dark && l.inWater(k.x + (k.faceLeft ? -7 : 7), k.y)) {
+          k
+            ..state = 2
+            ..phase = 0;
+        } else {
+          k.timer = 5;
+        }
     }
   }
 
@@ -692,6 +913,28 @@ class GardenCritters {
         return true;
       }
     }
+    for (final f in frogs) {
+      if ((f.x - x).abs() < 6 && y > f.y - f.alt - 8 && y < f.y + 3) {
+        if (f.state <= 2) {
+          onSound('frog_croak', f.x, f.y, .8);
+          _frogJump(f);
+        }
+        return true;
+      }
+    }
+    for (final k in koi) {
+      if (k.state == 0 && (k.x - x).abs() < 7 && (k.y - y).abs() < 5) {
+        // Ürken balık hızla uzaklaşır.
+        final p = _pondPoint(l, .55);
+        k
+          ..tx = p.x
+          ..ty = p.y
+          ..speed = 18;
+        onRipple?.call(x, y);
+        onSound('water_plop', x, y, .5);
+        return true;
+      }
+    }
     for (final c in ducklings) {
       if ((c.x - x).abs() < 6 && y > c.y - 8 && y < c.y + 3) {
         c.alt = 3;
@@ -722,7 +965,7 @@ class GardenCritters {
           ..ty = mate.y
           ..state = _winter ? 3 : 1
           ..speed = _winter ? 15 : 6;
-        if (!l.inPond(d.tx, d.ty)) {
+        if (!l.inWater(d.tx, d.ty)) {
           d
             ..tx = d.x
             ..ty = d.y;

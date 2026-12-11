@@ -168,6 +168,8 @@ void main() {
     ('ilkbahar_yagmur', DateTime(2027, 4, 10, 12, 45), false),
     ('ilkbahar_gokkusagi', DateTime(2027, 4, 10, 13, 35), false),
     ('sonbahar_yagmur', DateTime(2027, 10, 4, 10), false),
+    ('kis_tipi', DateTime(2026, 12, 10, 15, 55), false),
+    ('yaz_golet', DateTime(2027, 7, 3, 18), false),
     ('kis_gece_yatay', DateTime(2026, 12, 9, 22, 10), true),
     ('dunya_yaz', DateTime(2027, 7, 3, 11), null),
     ('dunya_kis', DateTime(2026, 12, 9, 17, 30), null),

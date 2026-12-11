@@ -9,11 +9,20 @@ void main() {
     }
   }
 
-  test('kışın yağmur yok', () {
+  test('kışın yağmur ve gökkuşağı yok; ara sıra tipi olur', () {
+    var storms = 0, total = 0;
     for (final d in minutes(DateTime(2026, 12, 1), 20)) {
+      total++;
       final w = GardenWeather.at(d, GardenSeason.winter, day: true);
       expect(w.rain, 0);
       expect(w.rainbow, 0);
+      expect(w.storm, inInclusiveRange(0, 1));
+      if (w.storm > .05) storms++;
+    }
+    expect(storms / total, inInclusiveRange(.03, .3));
+    // Başka mevsimde tipi olmaz.
+    for (final d in minutes(DateTime(2027, 4, 1), 5)) {
+      expect(GardenWeather.at(d, GardenSeason.spring, day: true).storm, 0);
     }
   });
 
@@ -50,6 +59,15 @@ void main() {
         expect((r - last).abs(), lessThan(.95));
       }
       last = r;
+    }
+  });
+
+  test('farklı saat dilimindeki iki telefon aynı anda aynı havayı görür', () {
+    for (var m = 0; m < 3 * 24 * 60; m += 7) {
+      final utc = DateTime.utc(2027, 4, 9).add(Duration(minutes: m));
+      final a = GardenWeather.at(utc, GardenSeason.spring, day: true);
+      final b = GardenWeather.at(utc.toLocal(), GardenSeason.spring, day: true);
+      expect(a.rain, b.rain);
     }
   });
 }

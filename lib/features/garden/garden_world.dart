@@ -7,6 +7,7 @@ import '../../core/utils/pixel_canvas.dart';
 import 'garden_cat_art.dart';
 import 'garden_builders_art.dart';
 import 'garden_critters_land.dart';
+import 'garden_critters_pond.dart';
 import 'garden_critters_water.dart';
 import 'garden_critters_young.dart';
 import 'garden_decor_any.dart';
@@ -191,6 +192,14 @@ class GardenLayout {
   Point<int> get pond => Point(village.pond.x, ground + village.pond.y);
   int get pondRx => village.pondRx;
   int get pondRy => village.pondRy;
+
+  /// Suyun içinde mi (taş kenar hariç; ördekler ve balıklar için). Çizimdeki
+  /// su elipsinden (pondRx-2.6, pondRy-2) bir parça içeride.
+  bool inWater(double x, double y) {
+    final rx = max(3.0, pondRx - 4.0), ry = max(2.0, pondRy - 3.0);
+    final dx = (x - pond.x) / rx, dy = (y - pond.y - 1) / ry;
+    return dx * dx + dy * dy < 1;
+  }
 
   /// Kedinin gölete girmemesi için: [x],[y] (dünya) gölet elipsinin içinde mi?
   bool inPond(double x, double y) {
@@ -1141,6 +1150,13 @@ class GardenArt {
         'duckling$f': paintDuckling(f, t).toImage(),
       for (var f = 0; f < kHedgehogFrames; f++)
         'hedgehog$f': paintHedgehog(f, t).toImage(),
+      // Gölet (garden_critters_pond.dart).
+      for (var f = 0; f < kFrogFrames; f++) 'frog$f': paintFrog(f, t).toImage(),
+      for (var v = 0; v < kLilyVariants; v++)
+        'lily$v': paintLilyPad(v, t).toImage(),
+      for (var v = 0; v < kKoiVariants; v++)
+        for (var f = 0; f < kKoiFrames; f++)
+          'koi$v:$f': paintKoi(f, v, t).toImage(),
       // Ustalar (garden_builders.dart).
       for (var w = 0; w < 2; w++)
         for (var f = 0; f < kBuilderFrames; f++)

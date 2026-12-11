@@ -34,6 +34,7 @@ import 'garden_builders.dart';
 import 'garden_builders_art.dart';
 import 'garden_critters.dart';
 import 'garden_critters_land.dart';
+import 'garden_critters_pond.dart';
 import 'garden_critters_water.dart';
 import 'garden_critters_young.dart';
 import 'garden_life.dart';
@@ -101,6 +102,7 @@ class _GardenScreenState extends State<GardenScreen>
     (name, x, y, gain) => _audio.play(name,
         x: x, y: y, gain: gain, rate: _audio.vary(), duck: false),
     onHearts: (x, y) => _fx.hearts(x, y, 2),
+    onRipple: (x, y) => _fx.ripple(x, y),
   );
   late final _builders = GardenBuilders(_rng)
     ..onHammer = (b, x, y) {
@@ -115,20 +117,19 @@ class _GardenScreenState extends State<GardenScreen>
   /// Süren inşaatlar, ustalara iş olarak (en çok [kUpgradeBuilders]).
   List<BuilderJob> _builderJobs() {
     if (_building.isEmpty) return const [];
-    final now = _nowMs;
+    // Süresi dolan iş de _upgradeTick kutlayana dek listede kalır; yoksa
+    // usta sevinmeden eve yürürdü.
     return [
       for (final e in _building.entries)
-        if (e.value > now)
-          if (_layout.itemByUid(e.key) case final it?)
-            (
-              uid: e.key,
-              x: it.x,
-              y: _layout.worldY(it.y),
-              width: it.spec.fw,
-              player: _invByUid[e.key]?.upgradeBy ??
-                  _invByUid[e.key]?.boughtBy ??
-                  1,
-            ),
+        if (_layout.itemByUid(e.key) case final it?)
+          (
+            uid: e.key,
+            x: it.x,
+            y: _layout.worldY(it.y),
+            width: it.spec.fw,
+            player:
+                _invByUid[e.key]?.upgradeBy ?? _invByUid[e.key]?.boughtBy ?? 1,
+          ),
     ];
   }
 
@@ -636,6 +637,11 @@ class _GardenScreenState extends State<GardenScreen>
       _armed = null;
       _upBusy = true;
     });
+    // Beklerken _upgradeTick kutlamış olabilir: önce inşaatta olanlar.
+    final wasBuilding = {
+      for (final u in uids)
+        if (_building.containsKey(u)) u
+    };
     String? err;
     var ok = 0;
     for (final i in invs) {
@@ -661,8 +667,7 @@ class _GardenScreenState extends State<GardenScreen>
         if (inv.upgrading(now)) {
           _sfx('knock_house', wx, wy - 6);
           _fx.puff(wx, wy - 4);
-        } else {
-          _building.remove(u);
+        } else if (_building.remove(u) != null || !wasBuilding.contains(u)) {
           _builders.finish(u);
           _sfx('build_done', wx, wy - 8);
           _fx.burst(
@@ -727,7 +732,7 @@ class _GardenScreenState extends State<GardenScreen>
     final cost =
         row.fold<int>(0, (a, r) => a + upgradeCost(r.price, r.level + 1));
     final dur = upgradeDuration(i.kind, i.price, i.level + 1);
-    final key = 'u:${it.uid}:${rowOn ? _selRow.length : 1}';
+    final key = 'u:${it.uid}:${row.length}';
     final armed = _armed == key;
     final busy = _busyBuilders >= kUpgradeBuilders && dur > Duration.zero;
     return [
@@ -934,7 +939,9 @@ class _GardenScreenState extends State<GardenScreen>
   void _onSyncChanged() {
     if (!mounted) return;
     final sync = _sync;
-    if (sync is GardenSync && sync.rev != _seenRev) {
+    // Sıfırlarken rev bir an null olur: o ara tazeleme sunucu sıfırlamadan
+    // önceki envanteri getirirdi.
+    if (sync is GardenSync && sync.rev != null && sync.rev != _seenRev) {
       // Öteki oyuncunun yükseltmesi, alışverişi ya da yerleştirmesi. (Önbellek
       // yokken ilk yükleme: açılıştaki tazeleme yeter.)
       if (_seenRev != null) WalletStore.instance.refresh();
@@ -1031,11 +1038,18 @@ class _GardenScreenState extends State<GardenScreen>
     final w = GardenWeather.at(widget.clock(), _time.season, day: !_time.dark);
     _weather = w;
     _audio.rain = w.rain;
+    _audio.storm = w.storm;
     _critters.rain = w.rain;
+    _fx.storm = w.storm;
+    _builders
+      ..rain = w.rain
+      ..storm = w.storm;
     if (w.raining && !prev.raining) {
       final v = _audio.view;
       _audio.play('rain_patter', x: v.center.dx, y: v.center.dy, duck: false);
       if (_elapsed > 3) _say('Yağmur başladı; bahçe serinliyor.');
+    } else if (w.storm > .05 && prev.storm <= .05 && _elapsed > 3) {
+      _say('Tipi başladı; kar savruluyor. Ustalar kulübede.');
     } else if (w.rainbow > 0 && prev.rainbow == 0 && _elapsed > 3) {
       _say('Yağmur dindi, gökyüzünde gökkuşağı var!');
     }
@@ -1288,11 +1302,11 @@ class _GardenScreenState extends State<GardenScreen>
 
   void _pointerDown(PointerDownEvent e) {
     _pointers.add(e.pointer);
+    // Sürükleme sürerken ikinci parmak (avuç, yakınlaştırma denemesi) yok
+    // sayılır; yoksa ilk parmak kalkınca sürükleme hiç bitmezdi.
+    if (_pointers.length > 1 && _edit.isDragging) return;
     _suppressTap = false;
     if (_pointers.length > 1) {
-      // Sürükleme sürerken ikinci parmak (avuç, yakınlaştırma denemesi) yok
-      // sayılır; yoksa ilk parmak kalkınca sürükleme hiç bitmezdi.
-      if (_edit.isDragging) return;
       _lpTimer?.cancel();
       _lpTimer = null;
       _pressPointer = null;
@@ -1526,16 +1540,22 @@ class _GardenScreenState extends State<GardenScreen>
   }
 
   /// Üreticinin tepesindeki baloncuğa dokunuldu mu.
+  /// Dokunulan hasat balonu; üst üste binenlerden öndeki (ayağı aşağıda).
   GardenItem? _bubbleAt(Offset world) {
+    GardenItem? best;
+    var bestY = double.negativeInfinity;
     for (final it in _layout.items) {
       if (!kProducers.containsKey(it.kind) || !_bubbleOn(it.uid)) continue;
       final vf = _edit.visualVillageFoot(it);
       final s = it.spec;
       final top = _layout.ground + vf.dy - s.ay;
       final r = Rect.fromLTWH(vf.dx - s.ax + s.w / 2 - 9, top - 19, 18, 20);
-      if (r.contains(world)) return it;
+      if (r.contains(world) && vf.dy > bestY) {
+        best = it;
+        bestY = vf.dy;
+      }
     }
-    return null;
+    return best;
   }
 
   GardenItem? _findMovableAt(Offset world) {
@@ -1568,6 +1588,8 @@ class _GardenScreenState extends State<GardenScreen>
   }
 
   void _finishDrag() {
+    // Kalan parmak kamerayı sürerse eski çapadan sıçramasın.
+    _gPointers = 0;
     final res = _edit.endDrag();
     if (res == null) return;
     final wy = _layout.worldY(res.y).toDouble();
@@ -2993,6 +3015,25 @@ class _GardenPainter extends CustomPainter {
       _drawGhostFootprint(canvas, l);
     }
 
+    // Gölet: su altındaki koi ve nilüfer yaprakları (kışın göl buzlu).
+    final crit = s._critters;
+    if (!art.time.winter) {
+      for (final k in crit.koi) {
+        if (k.state != 0) continue;
+        final img = props['koi${k.variant}:${k.frame}'];
+        if (img == null) continue;
+        _image(canvas, img, (k.x - kKoiW ~/ 2).roundToDouble(),
+            (k.y - kKoiH ~/ 2).roundToDouble(),
+            flip: k.faceLeft);
+      }
+      for (final p in crit.pads) {
+        final img = props['lily${p.$3}'];
+        if (img == null) continue;
+        _image(canvas, img, (p.$1 - kLilyW ~/ 2).roundToDouble(),
+            (p.$2 - kLilyH ~/ 2).roundToDouble());
+      }
+    }
+
     // Derinlik: her şey ayak hizasına göre sıralanır (eşitlikte ekleme sırası).
     final drawList = <(double, int, VoidCallback)>[];
     void add(num y, VoidCallback f) =>
@@ -3070,6 +3111,17 @@ class _GardenPainter extends CustomPainter {
           d.y,
           () => _critter(
               canvas, 'duck${d.drake ? 1 : 0}:${d.frame}', d, kDuckAnchor));
+    }
+    for (final f in cr.frogs) {
+      add(f.y + 1, () => _critter(canvas, 'frog${f.frame}', f, kFrogAnchor));
+    }
+    for (final k in cr.koi) {
+      if (k.state == 0) continue;
+      // Sudan sıçrayan balık ve düştüğü yerdeki halka.
+      add(
+          k.y,
+          () => _critter(canvas, 'koi${k.variant}:${k.frame}', k,
+              (kKoiW ~/ 2, kKoiH - 1)));
     }
     for (final d in cr.ducklings) {
       add(d.y,
@@ -3227,12 +3279,22 @@ class _GardenPainter extends CustomPainter {
     if (weather.rain > 0) {
       _drawRain(canvas, s._audio.view, fx.t, weather.rain, art.time.winter);
     }
+    if (weather.storm > 0) {
+      _drawStorm(canvas, s._audio.view, fx.t, weather.storm);
+    }
   }
 
   // ── Hava: yağmur ve gökkuşağı ──
   static final _rainBuf = Float32List(_rainMax * 4);
   static final _splashBuf = Float32List(_rainMax ~/ 5 * 6);
   static const _rainMax = 700;
+
+  /// Hava çizimleri her karede yeni boya almasın (CanvasKit'te çöp yükü).
+  static final _tintPaint = Paint();
+  static final _bowPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2
+    ..isAntiAlias = false;
   static final _rainPaint = Paint()
     ..isAntiAlias = false
     ..strokeWidth = 1
@@ -3248,7 +3310,7 @@ class _GardenPainter extends CustomPainter {
     if (v.isEmpty) return;
     // Bulutlu gök: hafif koyulaşma.
     canvas.drawRect(
-        v.inflate(4), Paint()..color = Color.fromRGBO(38, 50, 78, .18 * k));
+        v.inflate(4), _tintPaint..color = Color.fromRGBO(38, 50, 78, .18 * k));
     final w = v.width + 24, h = v.height + 24;
     final n = min(_rainMax, (v.width * v.height / 60 * k).round());
     final buf = _rainBuf;
@@ -3287,6 +3349,37 @@ class _GardenPainter extends CustomPainter {
         ui.PointMode.points, Float32List.sublistView(sb, 0, c), _rainPaint);
   }
 
+  /// Tipi: serin gri bir gölge (bulutlu gök) ve rüzgârla yana savrulan
+  /// kısa kar çizgileri; beyaz zeminde de seçilsinler diye mavimsi kenarlı.
+  void _drawStorm(Canvas canvas, Rect v, double t, double k) {
+    if (v.isEmpty) return;
+    canvas.drawRect(
+        v.inflate(4), _tintPaint..color = Color.fromRGBO(70, 86, 120, .16 * k));
+    final w = v.width + 30, h = v.height + 24;
+    final n = min(_rainMax, (v.width * v.height / 85 * k).round());
+    final buf = _rainBuf;
+    for (var i = 0; i < n; i++) {
+      final speed = 70 + _h(i + .3) * 50;
+      final y = (_h(i + .7) * h + t * speed) % h;
+      final x = (_h(i + .1) * w + t * speed * 2.4) % w;
+      final x0 = v.left - 15 + x, y0 = v.top - 12 + y;
+      final len = 2 + _h(i + 5.5) * 3;
+      buf[i * 4] = x0;
+      buf[i * 4 + 1] = y0;
+      buf[i * 4 + 2] = x0 + len;
+      buf[i * 4 + 3] = y0 + len * .4;
+    }
+    final lines = Float32List.sublistView(buf, 0, n * 4);
+    // Önce koyu gölge (1 aşağı), sonra beyaz çizgi.
+    canvas.save();
+    canvas.translate(0, 1);
+    _rainPaint.color = Color.fromRGBO(120, 140, 175, .35 * k);
+    canvas.drawRawPoints(ui.PointMode.lines, lines, _rainPaint);
+    canvas.restore();
+    _rainPaint.color = Color.fromRGBO(255, 255, 255, .55 + .35 * k);
+    canvas.drawRawPoints(ui.PointMode.lines, lines, _rainPaint);
+  }
+
   static const _bowColors = [
     Color(0xFFFF5A5A),
     Color(0xFFFFA14A),
@@ -3305,10 +3398,7 @@ class _GardenPainter extends CustomPainter {
     final cx = view.isEmpty ? l.w / 2 : view.center.dx;
     final c = Offset(cx, l.horizon + 34.0);
     final rx = vw * .42, ry = 64.0;
-    final p = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2
-      ..isAntiAlias = false;
+    final p = _bowPaint;
     for (var k = 0; k < _bowColors.length; k++) {
       p.color = _bowColors[k].withValues(alpha: .34 * a);
       canvas.drawOval(
@@ -3336,7 +3426,10 @@ class _GardenPainter extends CustomPainter {
   }
 
   void _builder(Canvas canvas, GardenBuilder b) {
-    final img = art.props['builder${b.who}:${b.frame}'];
+    if (b.inside) return;
+    // Şemsiyeli kareler henüz pişmediyse şemsiyesiz karşılıkları.
+    final img = art.props['builder${b.who}:${b.frame}'] ??
+        art.props['builder${b.who}:${b.frame >= 8 ? b.frame - 8 : 0}'];
     if (img == null) return;
     final x = b.x.roundToDouble(), y = b.y.roundToDouble();
     canvas.drawRect(Rect.fromLTWH(x - 3, y, 7, 1), _shadow);
@@ -3389,6 +3482,9 @@ class _GardenFx {
   final Random rng;
   GardenLayout? _l;
   double t = 0, _zTimer = 0, _smokeTimer = 0, _boost = 0;
+
+  /// Tipi şiddeti (garden_weather.dart): kar hızlanır ve yana savrulur.
+  double storm = 0;
   List<Point<int>> _stars = const [], _lights = const [];
   List<int> _lightGroup = const [];
   List<Point<int>> _titleWire = const [];
@@ -3571,9 +3667,10 @@ class _GardenFx {
       final n = time.winter ? _fall.length : min(_fall.length, 28);
       for (var i = 0; i < n; i++) {
         final p = _fall[i];
-        final slow = time.winter ? 1.0 : .6;
+        final slow = time.winter ? 1.0 + storm * 1.8 : .6;
         p[1] += p[2] * dt * slow;
-        p[0] += sin(t * 1.3 + p[3]) * 3 * dt;
+        p[0] += sin(t * 1.3 + p[3]) * 3 * dt + storm * (24 + p[2] * 2) * dt;
+        if (p[0] > l.w) p[0] -= l.w;
         if (p[1] > l.h) {
           p[1] = 0;
           p[0] = rng.nextDouble() * l.w;
@@ -3829,7 +3926,7 @@ class _GardenFx {
       final n = time.winter ? _fall.length : min(_fall.length, 28);
       for (var i = 0; i < n; i++) {
         _dot(_fall[i][0], _fall[i][1]);
-        if (time.season == GardenSeason.autumn) {
+        if (time.season == GardenSeason.autumn || (storm > .3 && i.isEven)) {
           _dot(_fall[i][0] + 1, _fall[i][1]);
         }
       }

@@ -26,12 +26,16 @@ class GardenBuilder {
   bool faceLeft = false;
 
   /// garden_builders_art.dart kareleri: 0 duruş, 1-2 yürüyüş, 3-4 çekiç,
-  /// 5 çay molası, 6 sevinç, 7 uyku.
+  /// 5 çay molası, 6 sevinç, 7 uyku, 8 şemsiyeyle duruş, 9-10 şemsiyeyle
+  /// yürüyüş.
   int frame = 0;
   double phase = 0, timer = 0;
 
   /// Sevinç bitince işine dönecek (dokunma sonrası).
   bool resume = false;
+
+  /// Kötü havada kulübenin içinde (görünmez, dokunulmaz).
+  bool inside = false;
 
   bool get sleeping => frame == 7;
 }
@@ -54,8 +58,18 @@ class GardenBuilders {
   Point<int>? _hut;
   double _clock = 0;
 
+  /// Yağmur ve tipi şiddeti (0..1, garden_weather.dart).
+  double rain = 0, storm = 0;
+
+  bool get _wet => rain > .05;
+  bool get _shelter => _wet || storm > .05;
+
   /// Kulübenin önü (ustaların dinlendiği yer); kulübe yoksa evin önü.
-  Point<int> get hut => _hut ?? const Point(140, 60);
+  Point<int> get hut => _hut ?? _cottage;
+  Point<int> _cottage = const Point(140, 140);
+
+  /// Kulübe yoksa sığınacak yer de yok: ustalar yağmurda dışarıda kalır.
+  bool get _canShelter => _hut != null;
 
   static const walkSpeed = 22.0;
 
@@ -68,6 +82,7 @@ class GardenBuilders {
       }
     }
     _hut = h == null ? null : Point(h.x, l.worldY(h.y) + 4);
+    _cottage = Point(l.village.cottageX + 19, l.ground + 10);
     for (final b in builders) {
       if (reset || (b.x == 0 && b.y == 0)) {
         final p = _homeSpot(b);
@@ -77,8 +92,10 @@ class GardenBuilders {
           ..tx = p.x
           ..ty = p.y
           ..state = BuilderState.home;
-      } else if (b.state == BuilderState.home) {
-        // Kulübe taşındıysa ustalar da yeni yerine geçer (yürüyerek).
+      } else if (b.state == BuilderState.home ||
+          (b.state == BuilderState.walk && b.site == null)) {
+        // Kulübe taşındıysa ustalar (eve dönmekte olanlar da) yeni yerine
+        // geçer, yürüyerek.
         final p = _homeSpot(b);
         if ((b.x - p.x).abs() + (b.y - p.y).abs() > 2) _walkTo(b, p, null);
       }
@@ -96,6 +113,7 @@ class GardenBuilders {
 
   void _walkTo(GardenBuilder b, Point<double> p, String? site) {
     b
+      ..inside = false
       ..tx = p.x
       ..ty = p.y
       ..site = site
@@ -197,7 +215,7 @@ class GardenBuilders {
       ..x += dx / d * step
       ..y += dy / d * step
       ..faceLeft = dx < 0
-      ..frame = (b.phase * 6).floor().isEven ? 1 : 2;
+      ..frame = (b.phase * 6).floor().isEven ? (_wet ? 9 : 1) : (_wet ? 10 : 2);
   }
 
   void _work(GardenBuilder b, double dt, List<BuilderJob> jobs) {
@@ -216,8 +234,9 @@ class GardenBuilders {
     b.faceLeft = job.x < b.x;
     b.timer -= dt;
     if (b.timer < 0) {
-      // Kısa soluklanma: çekici omzuna alıp bekler.
-      b.frame = 0;
+      // Kısa soluklanma: çekici omzuna alıp bekler (yağmurda şemsiyesini
+      // açar).
+      b.frame = _wet ? 8 : 0;
       if (b.timer < -1.6) b.timer = 4 + rng.nextDouble() * 5;
       return;
     }
@@ -234,6 +253,15 @@ class GardenBuilders {
   }
 
   void _rest(GardenBuilder b, double dt, GardenTime t) {
+    // Yağmurda ve tipide kulübeye girerler.
+    b.inside = _shelter && _canShelter;
+    if (b.inside) return;
+    if (_wet) {
+      b
+        ..faceLeft = b.who == 1
+        ..frame = 8; // kulübe yok: şemsiyesini açıp bekler
+      return;
+    }
     b.faceLeft = b.who == 1; // birbirlerine dönük otururlar
     if (t.night) {
       b.frame = 7;
@@ -247,6 +275,7 @@ class GardenBuilders {
   /// [x],[y] dünya noktasına yakın usta (dokunma için).
   GardenBuilder? at(double x, double y) {
     for (final b in builders) {
+      if (b.inside) continue;
       if ((b.x - x).abs() <= 7 && y <= b.y + 2 && y >= b.y - 16) return b;
     }
     return null;

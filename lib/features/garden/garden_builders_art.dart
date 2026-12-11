@@ -18,7 +18,7 @@ import 'garden_time.dart';
 /// Usta sprite boyutu (11×15), ayak/tabure temas noktası (5, 14) ve kare sayısı.
 const int kBuilderW = 11, kBuilderH = 15;
 const (int, int) kBuilderAnchor = (5, 14);
-const int kBuilderFrames = 8;
+const int kBuilderFrames = 11;
 
 /// Çekiç vuruş kıvılcımı boyutu (7×5) ve kare sayısı.
 const int kSparkW = 7, kSparkH = 5;
@@ -58,6 +58,13 @@ const _tea = Color(0xFFB8521E);
 
 const _steamHi = Color(0xE0FFFFFF);
 const _steam = Color(0xB89EB4CC);
+
+// Şemsiye beyaz şeritleri ve koyu sap/tutacak tonları.
+const _umbWHi = Color(0xFFFFFFFF);
+const _umbW = Color(0xFFF2ECE6);
+const _umbWDk = Color(0xFFD6CEC8);
+const _umbPole = Color(0xFF464A58);
+const _umbGrip = Color(0xFF5A341C);
 
 /// Çiftin iki ustası için kişisel renk paleti (who 0: kadın, who 1: erkek).
 class _BuilderPal {
@@ -161,6 +168,9 @@ int _mod(int n, int m) => ((n % m) + m) % m;
 /// - 5: minik taburede oturarak dumanı tüten çay kupası tutma
 /// - 6: kutlama / sevinç (iki kol havada, bir elde çekiç)
 /// - 7: taburede oturarak başı düşmüş uyuklama (gözler kapalı)
+/// - 8: yağmurda açık şemsiye tutarak ayakta bekleme
+/// - 9: şemsiyeli yürüyüş A (1px yukarı yaylanma, adım önde)
+/// - 10: şemsiyeli yürüyüş B (bacak değişimi, adım değişmiş)
 ///
 /// Kışın ([GardenTime.winter]) baret rengiyle uyumlu 1px örgü atkı eklenir.
 PixelCanvas paintBuilder(int frame, int who, GardenTime t) {
@@ -184,8 +194,14 @@ PixelCanvas paintBuilder(int frame, int who, GardenTime t) {
       _paintSitTea(px, pal, winter);
     case 6:
       _paintCheer(px, pal, winter);
-    default:
+    case 7:
       _paintSleep(px, pal, winter);
+    case 8:
+      _paintUmbrellaStand(px, pal, winter);
+    case 9:
+      _paintUmbrellaWalkA(px, pal, winter);
+    default:
+      _paintUmbrellaWalkB(px, pal, winter);
   }
 
   return px.c;
@@ -698,4 +714,166 @@ void _paintSleep(GPx px, _BuilderPal pal, bool winter) {
 
   px.outline(_k);
   _drawStoolLegs(px);
+}
+
+// ── Şemsiyeli 3 usta karesi (8..10) ──
+
+/// Baret rengiyle uyumlu, beyaz şeritli 9px (dış hatla 11px) kubbeli şemsiye
+/// tentesi çizer ([topY] ilk dolu satır; üst dış hat `topY - 1`, alt dış hat
+/// `topY + 3` satırına düşer).
+void _drawUmbrellaCanopy(GPx px, _BuilderPal pal, int topY) {
+  // Yuvarlak üst kubbe tepesi (3px: x=4..6 -> kavisli şemsiye silueti).
+  px.p(4, topY, _umbWHi);
+  px.p(5, topY, pal.hatLt);
+  px.p(6, topY, _umbW);
+
+  // Orta kubbe satırı (7px: x=2..8).
+  px.p(2, topY + 1, pal.hatHi);
+  px.p(3, topY + 1, pal.hatLt);
+  px.p(4, topY + 1, _umbWHi);
+  px.p(5, topY + 1, pal.hat);
+  px.p(6, topY + 1, _umbW);
+  px.p(7, topY + 1, pal.hat);
+  px.p(8, topY + 1, pal.hatDk);
+
+  // Geniş alt etek satırı (9px: x=1..9; şeritler dışa doğru açılarak iner).
+  px.p(1, topY + 2, pal.hatLt);
+  px.p(2, topY + 2, pal.hat);
+  px.p(3, topY + 2, _umbW);
+  px.p(4, topY + 2, pal.hat);
+  px.p(5, topY + 2, pal.hat);
+  px.p(6, topY + 2, pal.hatDk);
+  px.p(7, topY + 2, _umbWDk);
+  px.p(8, topY + 2, pal.hatDk);
+  px.p(9, topY + 2, pal.hatDk);
+}
+
+/// Şemsiye altına sığan kompakt chibi baş + baret (5×4: [hx]..[hx+4], [hy]..[hy+3]).
+void _drawCompactHead(GPx px, _BuilderPal pal, int hx, int hy) {
+  // Baret kubbesi (3px).
+  px.p(hx + 1, hy, pal.hatHi);
+  px.p(hx + 2, hy, pal.hatLt);
+  px.p(hx + 3, hy, pal.hat);
+
+  // Baret siperi (5px).
+  px.p(hx, hy + 1, pal.hatLt);
+  px.p(hx + 1, hy + 1, pal.hatHi);
+  px.p(hx + 2, hy + 1, pal.hat);
+  px.p(hx + 3, hy + 1, pal.hat);
+  px.p(hx + 4, hy + 1, pal.hatDk);
+
+  // Göz satırı (3/4 sağa bakış).
+  px.p(hx, hy + 2, pal.hair);
+  px.p(hx + 1, hy + 2, _skinHi);
+  px.p(hx + 2, hy + 2, _eye);
+  px.p(hx + 3, hy + 2, _skin);
+  px.p(hx + 4, hy + 2, _eye);
+
+  // Yanak ve çene satırı.
+  px.p(hx, hy + 3, pal.isHer ? pal.hairDk : _skinDk);
+  px.p(hx + 1, hy + 3, pal.blush);
+  px.p(hx + 2, hy + 3, _skin);
+  px.p(hx + 3, hy + 3, _skin);
+  px.p(hx + 4, hy + 3, _skinDk);
+}
+
+/// Şemsiye altında kompakt 3×2 tulumlu gövde ve kışlık atkı.
+void _drawCompactTorso(GPx px, _BuilderPal pal, int tx, int ty, bool winter) {
+  px.p(tx, ty, pal.ovHi);
+  px.p(tx + 1, ty, _btn);
+  px.p(tx + 2, ty, pal.ovDk);
+  px.p(tx, ty + 1, pal.ov);
+  px.p(tx + 1, ty + 1, pal.ov);
+  px.p(tx + 2, ty + 1, pal.ovDk);
+
+  if (winter) {
+    _drawScarf(px, pal, tx, ty, 4, tailX: tx - 1, tailY: ty + 1);
+  }
+}
+
+/// Dış hattan sonra çizilen ince 1px koyu şemsiye sapı ve kıvrık J tutacağı.
+void _drawUmbrellaHandle(GPx px, int shaftX, int topY, int handY) {
+  for (var y = topY; y <= handY; y++) {
+    px.p(shaftX, y, _umbPole);
+  }
+  px.p(shaftX, handY + 1, _umbGrip);
+  px.p(shaftX, handY + 2, _k);
+  px.p(shaftX + 1, handY + 2, _umbGrip);
+}
+
+/// Kare 8: Yağmurda başın üstünde açık şemsiye tutarak ayakta bekleme.
+void _paintUmbrellaStand(GPx px, _BuilderPal pal, bool winter) {
+  // Serbest sol kol gövde yanında sakin.
+  px.p(2, 10, pal.shirtHi);
+  px.p(2, 11, _skin);
+
+  // Ayakta duruş bacakları (x=3 ve x=5..6; dış hat y=14).
+  px.p(3, 12, pal.ovDk);
+  px.p(3, 13, pal.bootDk);
+  px.p(5, 12, pal.ov);
+  px.p(5, 13, pal.boot);
+  px.p(6, 13, pal.bootDk);
+
+  // Şemsiye sapını kavrayan ön kol.
+  px.p(6, 10, pal.shirtHi);
+  px.p(7, 10, _skin);
+
+  _drawCompactTorso(px, pal, 3, 10, winter);
+  _drawCompactHead(px, pal, 2, 6);
+  _drawUmbrellaCanopy(px, pal, 2);
+
+  px.outline(_k);
+  _drawUmbrellaHandle(px, 8, 6, 10);
+}
+
+/// Kare 9: Şemsiyeli yürüyüş A — 1px yukarı yaylanma, arka ayak yerde, ön adım havada.
+void _paintUmbrellaWalkA(GPx px, _BuilderPal pal, bool winter) {
+  // Serbest kol geriye salınmış.
+  px.p(2, 9, pal.shirtDk);
+  px.p(1, 10, _skinDk);
+
+  // Arka (yakın/parlak) bacak yere basar (y=11..13 -> dış hat y=14).
+  px.p(2, 11, pal.ovHi);
+  px.p(2, 12, pal.ov);
+  px.p(2, 13, pal.boot);
+  px.p(3, 13, pal.bootDk);
+  // Ön (uzak/koyu) bacak öne adım atıyor (havada, dış hat y=13; sap tutacağından temiz ayrılır).
+  px.p(5, 11, pal.ovDk);
+  px.p(6, 11, pal.ovDp);
+  px.p(6, 12, pal.bootDk);
+
+  // Şemsiye tutan ön kol (1px yukarıda).
+  px.p(6, 9, pal.shirtHi);
+  px.p(7, 9, _skin);
+
+  _drawCompactTorso(px, pal, 3, 9, winter);
+  _drawCompactHead(px, pal, 2, 5);
+  _drawUmbrellaCanopy(px, pal, 1);
+
+  px.outline(_k);
+  _drawUmbrellaHandle(px, 8, 5, 9);
+}
+
+/// Kare 10: Şemsiyeli yürüyüş B — gövde tabanda, bacaklar ters değişmiş.
+void _paintUmbrellaWalkB(GPx px, _BuilderPal pal, bool winter) {
+  // Serbest kol hafif öne salınmış.
+  px.p(2, 10, pal.shirtHi);
+
+  // Bacak değişimi: arka (uzak/koyu) ayak havada geride, ön (yakın) ayak yerde.
+  px.p(2, 12, pal.ovDk);
+  px.p(1, 12, pal.bootDk);
+  px.p(5, 12, pal.ovHi);
+  px.p(5, 13, pal.boot);
+  px.p(6, 13, pal.bootDk);
+
+  // Şemsiye tutan ön kol.
+  px.p(6, 10, pal.shirtHi);
+  px.p(7, 10, _skin);
+
+  _drawCompactTorso(px, pal, 3, 10, winter);
+  _drawCompactHead(px, pal, 2, 6);
+  _drawUmbrellaCanopy(px, pal, 2);
+
+  px.outline(_k);
+  _drawUmbrellaHandle(px, 8, 6, 10);
 }

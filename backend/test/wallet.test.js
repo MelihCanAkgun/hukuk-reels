@@ -457,13 +457,20 @@ test('parity: producer rules match collectors.dart', () => {
   assert.equal(COLLECT_DAILY_CAP, Number(src.match(/kCollectDailyCap = (\d+)/)[1]));
 });
 
-test('migration 0020 adds collected_at', () => {
+test('migration 0020 adds collected_at, 0022 backfills placed producers', () => {
   const db = new DatabaseSync(':memory:');
   db.exec('CREATE TABLE inventory(id INTEGER PRIMARY KEY, kind TEXT, placed_uid TEXT)');
   db.exec(`INSERT INTO inventory(id, kind, placed_uid) VALUES
     (1, 'apiary', 'shop-1'), (2, 'apiary', NULL), (3, 'lamp', 'shop-3'), (4, 'cherry', 'shop-4')`);
   db.exec(readFileSync(new URL('../migrations/0020_collectors.sql', import.meta.url), 'utf8'));
   assert.ok(db.prepare('PRAGMA table_info(inventory)').all().some(c => c.name === 'collected_at'));
+  // 0020 zaten uygulanmış veritabanında da 0022 çalışır; ikinci kez zararsız.
+  const backfill = readFileSync(new URL('../migrations/0022_collectors_backfill.sql', import.meta.url), 'utf8');
+  db.exec(backfill);
+  db.exec('UPDATE inventory SET collected_at = 5 WHERE id = 1');
+  db.exec(backfill);
+  assert.equal(db.prepare('SELECT collected_at c FROM inventory WHERE id = 1').get().c, 5);
+  db.exec('UPDATE inventory SET collected_at = 1800000000000 WHERE id = 1');
   // Önceden bahçeye konmuş üreticiler yayın anından birikmeye başlar.
   const at = Object.fromEntries(db.prepare('SELECT id, collected_at FROM inventory').all()
     .map(r => [r.id, r.collected_at]));
