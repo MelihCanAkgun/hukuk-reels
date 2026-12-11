@@ -1,17 +1,40 @@
-// Clash of Clans usulü seçim çubuğu: bahçede dokunulan eşyanın adı, düzeyi
-// ve eylem düğmeleri ekranın altında belirir.
+// Clash of Clans usulü kompakt seçim çubuğu: bahçede dokunulan eşyanın adı,
+// düzeyi ve eylem düğmeleri ekranın altında tek ince satırda belirir.
+
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../../core/widgets/pressable.dart';
 
 const _font = 'PixelifySans';
-const _paper = Color(0xFFFFF4DE), _ink = Color(0xFF2E2018);
+const _paper = Color(0xFFFFF4DE);
+const _ink = Color(0xFF2E2018);
+const _border = Color(0xFF7A4A2E);
+const _btnBg = Color(0xFFF0DDB8);
+const _accentBg = Color(0xFFFFCB45);
+const _armedBg = Color(0xFFE8613C);
+const _armedBorder = Color(0xFF8C1D0A);
+const _armedGlow = Color(0xFFFFDE7A);
+const _armedFg = Color(0xFFFFF8EC);
+const _chipBg = Color(0xFFEBD4A8);
+const _chipBorder = Color(0xFFA67444);
+const _chipInk = Color(0xFF5A341A);
+const _closeBg = Color(0xFFECD8B2);
+const _progressTrack = Color(0xFFE3CFA8);
+const _progressFill = Color(0xFF6BBF4E);
 
 /// Çubuktaki bir düğme.
 class GardenSelectAction {
-  const GardenSelectAction(this.icon, this.label, this.onTap,
-      {this.accent = false, this.enabled = true, this.badge});
+  const GardenSelectAction(
+    this.icon,
+    this.label,
+    this.onTap, {
+    this.accent = false,
+    this.enabled = true,
+    this.badge,
+    this.armed = false,
+  });
 
   final IconData icon;
   final String label;
@@ -23,6 +46,9 @@ class GardenSelectAction {
 
   /// Düğmenin altındaki küçük ek yazı (fiyat, süre).
   final String? badge;
+
+  /// İkinci onay dokunuşunu bekleyen durum (ör. harcama onayı).
+  final bool armed;
 }
 
 class GardenSelectBar extends StatelessWidget {
@@ -50,81 +76,133 @@ class GardenSelectBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 6, 10),
+      padding: const EdgeInsets.fromLTRB(9, 2, 4, 3),
       decoration: BoxDecoration(
         color: _paper,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFF7A4A2E), width: 2),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: _border, width: 2),
         boxShadow: const [
           BoxShadow(
-              color: Color(0x66000000), blurRadius: 10, offset: Offset(0, 3))
+            color: Color(0x452E2018),
+            blurRadius: 0,
+            offset: Offset(0, 2),
+          ),
+          BoxShadow(
+            color: Color(0x3D000000),
+            blurRadius: 8,
+            offset: Offset(0, 3),
+          ),
         ],
       ),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Row(children: [
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
           Expanded(
-            child: Text.rich(
-              TextSpan(children: [
-                TextSpan(text: title),
-                if (level != null)
-                  TextSpan(
-                    text: '  ${level!}. düzey',
-                    style:
-                        const TextStyle(fontSize: 13, color: Color(0xFF8A5A34)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 1),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: _font,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: _ink,
+                            height: 1.15,
+                          ),
+                        ),
+                      ),
+                      if (level != null) ...[
+                        const SizedBox(width: 5),
+                        _LevelChip(level!),
+                      ],
+                    ],
                   ),
-              ]),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                  fontFamily: _font, fontSize: 17, color: _ink, height: 1.1),
-            ),
-          ),
-          Semantics(
-            button: true,
-            label: 'Seçimi kapat',
-            child: Pressable(
-              onTap: onClose,
-              child: const Padding(
-                padding: EdgeInsets.all(4),
-                child: Icon(Icons.close_rounded, size: 20, color: _ink),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 1),
+                    Text(
+                      subtitle!,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: _font,
+                        fontSize: 10,
+                        color: _ink.withValues(alpha: 0.6),
+                        height: 1.1,
+                      ),
+                    ),
+                  ],
+                  if (progress != null) ...[
+                    SizedBox(height: subtitle != null ? 3 : 4),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 2),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(1.5),
+                        child: LinearProgressIndicator(
+                          value: progress!.clamp(0.0, 1.0),
+                          minHeight: 3,
+                          backgroundColor: _progressTrack,
+                          color: _progressFill,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
           ),
-        ]),
-        if (subtitle != null)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(subtitle!,
-                style: TextStyle(
-                    fontFamily: _font,
-                    fontSize: 12,
-                    color: _ink.withValues(alpha: .65))),
-          ),
-        if (progress != null) ...[
-          const SizedBox(height: 6),
-          Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(3),
-              child: LinearProgressIndicator(
-                value: progress!.clamp(0.0, 1.0),
-                minHeight: 7,
-                backgroundColor: const Color(0xFFE3CFA8),
-                color: const Color(0xFF6BBF4E),
-              ),
-            ),
-          ),
-        ],
-        if (actions.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Row(children: [
-            for (final a in actions) ...[
-              Expanded(child: _ActionButton(a)),
-              const SizedBox(width: 6),
+          if (actions.isNotEmpty) ...[
+            const SizedBox(width: 5),
+            for (var i = 0; i < actions.length; i++) ...[
+              if (i > 0) const SizedBox(width: 3),
+              _ActionButton(actions[i]),
             ],
-          ]),
+          ],
+          const SizedBox(width: 4),
+          _CloseButton(onClose: onClose),
         ],
-      ]),
+      ),
+    );
+  }
+}
+
+class _LevelChip extends StatelessWidget {
+  const _LevelChip(this.level);
+
+  final int level;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(4, 1.5, 4, 1),
+      decoration: BoxDecoration(
+        color: _chipBg,
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: _chipBorder, width: 1),
+      ),
+      child: Text(
+        'Dz $level',
+        maxLines: 1,
+        softWrap: false,
+        style: const TextStyle(
+          fontFamily: _font,
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          color: _chipInk,
+          height: 1.05,
+        ),
+      ),
     );
   }
 }
@@ -136,40 +214,147 @@ class _ActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = a.accent ? const Color(0xFFFFCB45) : const Color(0xFFF0DDB8);
+    final armedActive = a.armed && a.enabled;
+    final bg = a.armed
+        ? _armedBg
+        : a.accent
+            ? _accentBg
+            : _btnBg;
+    final fg = a.armed ? _armedFg : _ink;
+    final caption = a.armed ? a.label : (a.badge ?? a.label);
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final pulseDuration =
+        reduced ? Duration.zero : const Duration(milliseconds: 700);
+    final colorDuration =
+        reduced ? Duration.zero : const Duration(milliseconds: 140);
+
     return Opacity(
-      opacity: a.enabled ? 1 : .45,
+      opacity: a.enabled ? 1 : 0.45,
       child: Semantics(
         button: true,
         enabled: a.enabled,
         label: a.badge == null ? a.label : '${a.label}, ${a.badge}',
         excludeSemantics: true,
+        onTap: a.enabled ? a.onTap : null,
         child: Pressable(
           onTap: a.enabled ? a.onTap : null,
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-            decoration: BoxDecoration(
-              color: bg,
-              borderRadius: BorderRadius.circular(7),
-              border: Border.all(color: const Color(0xFF7A4A2E), width: 1.5),
-            ),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Icon(a.icon, size: 20, color: _ink),
-              const SizedBox(height: 2),
-              Text(a.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                      fontFamily: _font, fontSize: 12, color: _ink)),
-              if (a.badge != null)
-                Text(a.badge!,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: 0, end: armedActive ? 1 : 0),
+            duration: pulseDuration,
+            builder: (context, t, child) {
+              final pulse = armedActive
+                  ? math.sin(t * math.pi * 3).abs() * (1 - t * 0.45)
+                  : 0.0;
+              final borderCol = a.armed
+                  ? Color.lerp(_armedBorder, _armedGlow, pulse * 0.75)!
+                  : _border;
+              return Transform.scale(
+                scale: 1 + 0.03 * pulse,
+                child: AnimatedContainer(
+                  duration: colorDuration,
+                  width: 46,
+                  height: 39,
+                  padding: const EdgeInsets.fromLTRB(1.5, 0, 1.5, 2),
+                  decoration: BoxDecoration(
+                    color: bg,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: borderCol, width: 1.5),
+                    boxShadow: armedActive
+                        ? [
+                            const BoxShadow(
+                              color: Color(0x457D2212),
+                              blurRadius: 0,
+                              offset: Offset(0, 1),
+                            ),
+                            BoxShadow(
+                              color: _armedBg.withValues(
+                                alpha: 0.38 + 0.3 * pulse,
+                              ),
+                              blurRadius: 3 + 2.5 * pulse,
+                              spreadRadius: 0.5 * pulse,
+                            ),
+                          ]
+                        : a.enabled
+                            ? const [
+                                BoxShadow(
+                                  color: Color(0x307A4A2E),
+                                  blurRadius: 0,
+                                  offset: Offset(0, 1),
+                                ),
+                              ]
+                            : null,
+                  ),
+                  child: child,
+                ),
+              );
+            },
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(a.icon, size: 18, color: fg),
+                const SizedBox(height: 1),
+                SizedBox(
+                  width: double.infinity,
+                  child: Text(
+                    caption,
                     maxLines: 1,
+                    softWrap: false,
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                        fontFamily: _font,
-                        fontSize: 11,
-                        color: _ink.withValues(alpha: .7))),
-            ]),
+                      fontFamily: _font,
+                      fontSize: 9,
+                      letterSpacing: -0.15,
+                      fontWeight: a.armed ? FontWeight.w700 : FontWeight.w400,
+                      color: fg,
+                      height: 1.05,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CloseButton extends StatelessWidget {
+  const _CloseButton({required this.onClose});
+
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Seçimi kapat',
+      excludeSemantics: true,
+      onTap: onClose,
+      child: Pressable(
+        onTap: onClose,
+        child: Container(
+          width: 28,
+          height: 28,
+          decoration: BoxDecoration(
+            color: _closeBg,
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(
+              color: _border.withValues(alpha: 0.45),
+              width: 1,
+            ),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x247A4A2E),
+                blurRadius: 0,
+                offset: Offset(0, 1),
+              ),
+            ],
+          ),
+          alignment: Alignment.center,
+          child: const Icon(Icons.close_rounded, size: 16, color: _ink),
         ),
       ),
     );

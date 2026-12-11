@@ -15,6 +15,8 @@ import '../shop/bag_sheet.dart';
 import '../shop/earn.dart';
 import '../shop/gold_pill.dart';
 import '../shop/shop_catalog.dart';
+import 'garden_decor_badges.dart';
+import 'garden_upgrades_panel.dart';
 import '../shop/shop_contract.dart';
 import '../shop/shop_screen.dart';
 import '../shop/collectors.dart';
@@ -741,6 +743,92 @@ class _GardenScreenState extends State<GardenScreen>
   /// Onaylanınca yükseltilecek (ya da hızlandırılacak) eşyalar. Sıra
   /// seçiliyse yalnız seçili parçayla aynı düzeydekiler: düğmede gösterilen
   /// fiyat neyse harcanan da o.
+  /// "Yükseltmeler" paneli açık mı (açıkken eşyaların üstünde ok döner).
+  bool _upOpen = false;
+
+  /// Yükseltilebilecek eşyalar: sürenler önce, sonra alınabilir olanlar
+  /// ucuzdan pahalıya. Çit ve çalı (anında) tür ve düzeye göre tek satır.
+  List<(UpgradeSuggestion, List<String>)> _suggestions() {
+    final now = _nowMs;
+    final gold = WalletStore.instance.gold.value;
+    final free = _busyBuilders < kUpgradeBuilders;
+    final grouped = <String, List<GardenItem>>{};
+    final out = <(UpgradeSuggestion, List<String>, int)>[];
+    for (final it in _layout.items) {
+      if (!kUpgradableKinds.contains(it.kind)) continue;
+      final i = _upInv(it.uid);
+      if (i == null) continue;
+      final up = i.upgrading(now);
+      if (!up && i.level >= kMaxItemLevel) continue;
+      if (!up && kInstantUpgradeKinds.contains(i.kind)) {
+        (grouped['${i.kind}:${i.level}'] ??= []).add(it);
+        continue;
+      }
+      final cost = upgradeCost(i.price, i.level + 1);
+      final ok = cost <= gold && free;
+      out.add((
+        UpgradeSuggestion(
+          uid: it.uid,
+          label: it.spec.label,
+          level: up ? i.level - 1 : i.level,
+          cost: cost,
+          duration: upgradeDuration(i.kind, i.price, i.level + 1),
+          thumb: _art?.itemSprite(it),
+          upgrading: up,
+          left: up ? Duration(milliseconds: i.upgradeUntil! - now) : null,
+        ),
+        [it.uid],
+        up ? -1 : (ok ? cost : 100000 + cost),
+      ));
+    }
+    for (final g in grouped.values) {
+      final first = g.first, i = _upInv(first.uid)!;
+      final cost = upgradeCost(i.price, i.level + 1);
+      out.add((
+        UpgradeSuggestion(
+          uid: first.uid,
+          label: g.length > 1
+              ? '${first.spec.label} ×${g.length}'
+              : first.spec.label,
+          level: i.level,
+          cost: cost,
+          duration: Duration.zero,
+          thumb: _art?.itemSprite(first),
+        ),
+        [for (final it in g) it.uid],
+        cost <= gold ? cost : 100000 + cost,
+      ));
+    }
+    out.sort((a, b) => a.$3.compareTo(b.$3));
+    return [for (final o in out) (o.$1, o.$2)];
+  }
+
+  /// Şu an yükseltilebilecek (sürmeyen, en üst düzeyde olmayan) eşyalar.
+  Iterable<String> get _arrowUids sync* {
+    final now = _nowMs;
+    for (final it in _layout.items) {
+      if (!kUpgradableKinds.contains(it.kind)) continue;
+      final i = _upInv(it.uid);
+      if (i == null || i.upgrading(now) || i.level >= kMaxItemLevel) continue;
+      yield it.uid;
+    }
+  }
+
+  /// Panelde bir satıra dokunuldu: kamera eşyaya gider, eşya seçilir.
+  void _pickSuggestion(String uid) {
+    final it = _layout.itemByUid(uid);
+    if (it == null) return;
+    final w = Offset(it.x.toDouble(), _layout.worldY(it.y) - it.spec.ay / 2);
+    setState(() {
+      _upOpen = false;
+      _fling = Offset.zero;
+      _pan =
+          _clamp(Offset(_view.width / 2, _view.height / 2 - 20) - w * _u, _u);
+    });
+    _select(uid);
+    _repaint.value++;
+  }
+
   List<InventoryItem> _upgradeTargets(String sel, {required bool rush}) {
     final i = _upInv(sel);
     if (i == null) return const [];
@@ -836,7 +924,11 @@ class _GardenScreenState extends State<GardenScreen>
         GardenSelectAction(Icons.bolt_rounded, armed ? 'Onayla' : 'Hızlandır',
             () {
           unawaited(_upgradeSelected(rush: true));
-        }, accent: true, enabled: !_upBusy, badge: '${rushCost(left)} altın'),
+        },
+            accent: true,
+            armed: armed,
+            enabled: !_upBusy,
+            badge: '${rushCost(left)} altın'),
       ];
     }
     if (i.level >= kMaxItemLevel) return const [];
@@ -854,7 +946,8 @@ class _GardenScreenState extends State<GardenScreen>
       },
           accent: true,
           enabled: !_upBusy && !busy && WalletStore.instance.gold.value >= cost,
-          badge: '$cost altın · ${formatUpgradeTime(dur)}'),
+          armed: armed,
+          badge: '$cost altın'),
     ];
   }
 
@@ -2636,13 +2729,9 @@ class _GardenScreenState extends State<GardenScreen>
       height: l.h.toDouble(),
       child: Stack(children: [
         Positioned.fill(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapUp: (d) => _tap(d.localPosition),
-            child: art == null
-                ? ColoredBox(color: gardenSkyColor(_time))
-                : CustomPaint(painter: _GardenPainter(this, art)),
-          ),
+          child: art == null
+              ? ColoredBox(color: gardenSkyColor(_time))
+              : CustomPaint(painter: _GardenPainter(this, art)),
         ),
         if (art != null)
           for (var i = 0; i < min(_gifts.length, l.gifts); i++)
@@ -2664,6 +2753,11 @@ class _GardenScreenState extends State<GardenScreen>
               onPointerSignal: _wheel,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
+                // Dokunuş ekran koordinatında yakalanır: sahne kamera
+                // dönüşümünün altında ekran boyutlu bir kutuda durduğundan
+                // yatay ekranda alttaki eşyalar sahnenin isabet testinden
+                // düşüyordu.
+                onTapUp: (d) => _tap(_screenToWorld(d.localPosition)),
                 onScaleStart: _scaleStart,
                 onScaleUpdate: _scaleUpdate,
                 onScaleEnd: _scaleEnd,
@@ -2705,6 +2799,28 @@ class _GardenScreenState extends State<GardenScreen>
             right: 10,
             top: mq.padding.top + 8,
             child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Pressable(
+                semanticLabel: 'Yükseltmeler',
+                onTap: () => setState(() {
+                  _upOpen = !_upOpen;
+                  if (_upOpen) _select(null);
+                }),
+                child: Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: _upOpen
+                        ? const Color(0xFFFFCB45)
+                        : const Color(0xFFB07A4C),
+                    border:
+                        Border.all(color: const Color(0xFF7A4A2E), width: 2),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: const Icon(Icons.construction_rounded,
+                      color: _ink, size: 20),
+                ),
+              ),
+              const SizedBox(width: 6),
               GoldPill(onTap: _openShop),
               const SizedBox(width: 6),
               Pressable(
@@ -2749,6 +2865,23 @@ class _GardenScreenState extends State<GardenScreen>
             ]),
           ),
           _toast(mq),
+          if (_upOpen)
+            Positioned(
+              right: 10,
+              top: mq.padding.top + 52,
+              bottom: mq.padding.bottom + 10,
+              child: Align(
+                alignment: Alignment.topRight,
+                child: GardenUpgradesPanel(
+                  items: [for (final s in _suggestions()) s.$1],
+                  gold: WalletStore.instance.gold.value,
+                  freeBuilders: max(0, kUpgradeBuilders - _busyBuilders),
+                  totalBuilders: kUpgradeBuilders,
+                  onPick: _pickSuggestion,
+                  onClose: () => setState(() => _upOpen = false),
+                ),
+              ),
+            ),
           if (_selBar() case final bar?)
             Positioned(
               left: 10,
@@ -3280,6 +3413,21 @@ class _GardenPainter extends CustomPainter {
       if (img != null) {
         _image(canvas, img, (p[0] - kSparkW ~/ 2).roundToDouble(),
             (p[1] - kSparkH ~/ 2).roundToDouble());
+      }
+    }
+
+    // Yükseltmeler paneli açıkken yükseltilebilir eşyaların üstünde ok.
+    if (s._upOpen) {
+      final f = (fx.t * 2.5).floor() % kUpArrowFrames;
+      final img = art.props['uparrow$f'];
+      if (img != null) {
+        for (final sg in s._arrowUids) {
+          final it = l.itemByUid(sg);
+          if (it == null) continue;
+          final r = l.itemRect(it);
+          _image(canvas, img, (r.center.dx - kUpArrowW / 2).roundToDouble(),
+              (r.top - kUpArrowH - 2).roundToDouble());
+        }
       }
     }
 

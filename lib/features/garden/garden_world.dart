@@ -6,6 +6,7 @@ import 'package:flutter/painting.dart';
 import '../../core/utils/pixel_canvas.dart';
 import 'garden_cat_art.dart';
 import 'garden_builders_art.dart';
+import 'garden_decor_badges.dart';
 import 'garden_critters_land.dart';
 import 'garden_critters_pond.dart';
 import 'garden_critters_water.dart';
@@ -1164,6 +1165,8 @@ class GardenArt {
       for (var f = 0; f < kSparkFrames; f++)
         'spark$f': paintHammerSpark(f).toImage(),
       for (var f = 0; f < kSleepZFrames; f++) 'zz$f': paintSleepZ(f).toImage(),
+      for (var f = 0; f < kUpArrowFrames; f++)
+        'uparrow$f': paintUpArrow(f).toImage(),
     };
     for (final it in l.items) {
       if (it.kind == 'snowman' && !t.winter) continue;
