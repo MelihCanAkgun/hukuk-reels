@@ -1,8 +1,8 @@
 {
-  "source_commit": "78fc83843abf132db73cff9b34d168b24481283f",
-  "built_at": "2026-12-11T12:17:58Z",
+  "source_commit": "2d3a214f0f7c9187bcf9f5198a8d5acf7024f450",
+  "built_at": "2026-12-11T12:36:37Z",
   "checks": "flutter analyze (no errors); flutter test; release build with base-href /hukuk-reels/",
-  "change": "Aşk Bahçesi: inceleme düzeltmeleri — sunucu köy eşyası tablosu (village.js), sahiplenilen ağaçtan meyve, bedava eşyanın satış değeri, sahiplenme/cüzdan yarışları, panel sayacı ve ipuçları",
+  "change": "Aşk Bahçesi: yükseltme önizlemesi (yeni görünüm ve artan özellikler), panelde süren inşaatlar ve önerilen yükseltmeler bölümleri, çekiçte sayı rozeti; taşınan çitin saydam zinciri yeni yere geçer; Dz yerine Seviye",
   "pubspec_lock_sha256": "b6af5c71d9f0c982b4aef7ec780d562b3e4eb39fc4f5ce3ae80938c482319f8f",
-  "app_build": "c0038ffb41d23fd2"
+  "app_build": "beb585cfb3c823c1"
 }
