@@ -30,6 +30,9 @@ import 'garden_extras.dart' show kHiveSpot;
 import 'garden_gifts.dart';
 import 'garden_growth.dart';
 import 'garden_items.dart';
+import 'garden_critters.dart';
+import 'garden_critters_land.dart';
+import 'garden_critters_water.dart';
 import 'garden_life.dart';
 import 'garden_shop_kinds.dart';
 import 'garden_sync.dart';
@@ -89,6 +92,12 @@ class _GardenScreenState extends State<GardenScreen>
   late GardenTime _time = GardenTime.at(widget.clock());
   late final _fx = _GardenFx(_rng);
   late final _audio = GardenAudio(_rng);
+  late final _critters = GardenCritters(
+    _rng,
+    (name, x, y, gain) => _audio.play(name,
+        x: x, y: y, gain: gain, rate: _audio.vary(), duck: false),
+    onHearts: (x, y) => _fx.hearts(x, y, 2),
+  );
   late final _life = GardenLife(
     _rng,
     (name, x, y, gain) => _audio.play(
@@ -273,8 +282,9 @@ class _GardenScreenState extends State<GardenScreen>
   // ── Çit zinciri (Clash of Clans duvarı gibi) ──────────────────────────
   // Çantadan bir çit konunca ya da bahçedeki market çitine dokununca, iki
   // yanında yanıp sönen saydam çit belirir; ona dokunmak çantadaki aynı
-  // çitten birini oraya koyar ve zincir yeni çitten sürer. Çantada o çit
-  // kalmayınca ya da başka bir yere dokununca biter.
+  // çitten birini oraya koyar ve zincir yeni çitten sürer. Saydam çitler
+  // sıranın iki ucunda durur; boş yere dokunmak ya da kaydırmak zinciri
+  // bozmaz. Çantada o çit kalmayınca ya da başka bir nesneye dokununca biter.
   static const _chainKinds = {'picketFence', 'hedge'};
   ({String kind, int variant, int x, int y})? _chain;
   var _chainBusy = false;
@@ -298,17 +308,42 @@ class _GardenScreenState extends State<GardenScreen>
     final probe =
         GardenItem('shop-ghost', c.kind, c.x, c.y, variant: c.variant);
     final step = probe.spec.fw;
+    // Zincirin bulunduğu sıranın iki ucu (yeni çit henüz eşitlenmediyse
+    // yalnız kendisi).
+    var left = c.x, right = c.x;
+    for (final it in _layout.items) {
+      if (it.kind == c.kind && it.x == c.x && it.y == c.y) {
+        for (final r in _rowOf(it)) {
+          left = min(left, r.x);
+          right = max(right, r.x);
+        }
+        break;
+      }
+    }
     return [
-      for (final dx in [step, -step])
-        if (canPlaceGardenItem(
-            probe, c.x + dx, c.y, _layout.village, _layout.items,
+      for (final x in [right + step, left - step])
+        if (canPlaceGardenItem(probe, x, c.y, _layout.village, _layout.items,
             winter: _time.winter))
-          probe.moved(c.x + dx, c.y),
+          probe.moved(x, c.y),
     ];
   }
 
-  Rect _chainRect(GardenItem g) => Rect.fromLTWH(g.x - g.spec.ax - 2.0,
-      _layout.ground + g.y - g.spec.ay - 2.0, g.spec.w + 4.0, g.spec.h + 4.0);
+  Rect _chainRect(GardenItem g) => Rect.fromLTWH(g.x - g.spec.ax - 4.0,
+      _layout.ground + g.y - g.spec.ay - 5.0, g.spec.w + 8.0, g.spec.h + 9.0);
+
+  /// Dokunuş zinciri bitirir mi: yalnız başka bir nesneye (başka tür eşya,
+  /// kedi, engel, hediye tabelası) dokununca. Boş zemin zinciri bozmaz.
+  bool _chainBreaks(Offset p) {
+    final c = _chain;
+    if (c == null) return false;
+    final hit = _findMovableAt(p);
+    if (hit != null) return hit.kind != c.kind;
+    if (_cat.hits(p.dx, p.dy) || _obstacleAt(p) != null) return true;
+    for (var i = 0; i < _gifts.length; i++) {
+      if (_layout.plaque(i).inflate(1).contains(p)) return true;
+    }
+    return false;
+  }
 
   Future<void> _extendChain(GardenItem ghost) async {
     final c = _chain;
@@ -652,6 +687,7 @@ class _GardenScreenState extends State<GardenScreen>
     _hintSeen = true;
     _fx.relayout(_layout);
     _life.relayout(_layout);
+    _critters.relayout(_layout);
     _audio.load();
     _sync.changes.addListener(_onSyncChanged);
     _sync.startPolling();
@@ -828,6 +864,7 @@ class _GardenScreenState extends State<GardenScreen>
     _ensureSprites();
     _cat.updateLayout(_layout);
     _life.updateLayout(_layout);
+    _critters.updateLayout(_layout);
     _fx.updateLayout(_layout);
     _spots = _buildSpots(_layout, _time);
     if (catHopped) {
@@ -859,6 +896,7 @@ class _GardenScreenState extends State<GardenScreen>
     _edit.update(dt);
     _fx.update(dt, _time, cat);
     _life.update(dt, _time, cat.x, cat.y, catVisible: cat.visible);
+    _critters.update(dt, _time, cat.x, cat.y, catVisible: cat.visible);
     _audio.update(dt, _time, _layout, active: _route?.isCurrent ?? true);
     // Kedinin adımları: patiler yere değdiği karelerde, çok kısık.
     final pose = cat.pose;
@@ -1446,10 +1484,12 @@ class _GardenScreenState extends State<GardenScreen>
           return;
         }
       }
-      if (!_chainBusy) _chain = null; // başka yere dokunuldu: zincir biter
+      // Başka bir nesneye dokunuldu: zincir biter (boş zemin bozmaz).
+      if (!_chainBusy && _chainBreaks(p)) _chain = null;
     }
     final l = _layout, cat = _cat;
     if (_life.tap(p.dx, p.dy)) return;
+    if (_critters.tap(p.dx, p.dy)) return;
     var best = double.negativeInfinity;
     VoidCallback? act;
     void consider(double depth, VoidCallback f) {
@@ -2777,6 +2817,24 @@ class _GardenPainter extends CustomPainter {
     for (final b in life.birds) {
       if (b.state == 0) add(b.y, () => _bird(canvas, b));
     }
+    final cr = s._critters;
+    for (final d in cr.ducks) {
+      add(
+          d.y,
+          () => _critter(
+              canvas, 'duck${d.drake ? 1 : 0}:${d.frame}', d, kDuckAnchor));
+    }
+    for (final g in cr.ground) {
+      final bunny = g.kind == CritterKind.bunny;
+      add(
+          g.y,
+          () => _critter(
+              canvas,
+              bunny ? 'bunny${g.frame}' : 'squirrel${g.frame}',
+              g,
+              bunny ? kBunnyAnchor : kSquirrelAnchor,
+              shadow: true));
+    }
 
     drawList.sort((a, b) {
       final c = a.$1.compareTo(b.$1);
@@ -2889,7 +2947,39 @@ class _GardenPainter extends CustomPainter {
         );
       }
     }
+    // Kelebekler ve ateş böcekleri (uçanlar, her şeyin üstünde).
+    for (final f in cr.flyers) {
+      final key = f.kind == CritterKind.butterfly
+          ? 'bfly${f.variant}:${f.frame}'
+          : 'ffly${f.frame}';
+      final img = props[key];
+      if (img == null) continue;
+      if (f.kind == CritterKind.butterfly) {
+        canvas.drawRect(
+            Rect.fromLTWH(f.x.roundToDouble() - 1, f.y.roundToDouble(), 2, 1),
+            _shadow);
+      }
+      _image(canvas, img, (f.x - img.width / 2).roundToDouble(),
+          (f.y - f.alt - img.height / 2).roundToDouble(),
+          flip: f.faceLeft);
+    }
     fx.paint(canvas, art.time);
+  }
+
+  /// Yerdeki ya da gölet üstündeki canlı: ayak noktası [anchor] hizasında.
+  void _critter(Canvas canvas, String key, GardenCritter c, (int, int) anchor,
+      {bool shadow = false}) {
+    final img = art.props[key];
+    if (img == null) return;
+    final x = c.x.roundToDouble(), y = c.y.roundToDouble();
+    if (shadow) {
+      final w = c.alt > 1 ? 4.0 : 6.0;
+      canvas.drawRect(Rect.fromLTWH(x - w / 2, y, w, 1), _shadow);
+    }
+    // Sola bakarken ayna: çapa x'i sprite genişliğine göre yansır.
+    final ax = c.faceLeft ? img.width - 1 - anchor.$1 : anchor.$1;
+    _image(canvas, img, x - ax, y - anchor.$2 - c.alt.roundToDouble(),
+        flip: c.faceLeft);
   }
 
   void _bird(Canvas canvas, GardenBird b) {

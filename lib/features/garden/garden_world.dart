@@ -5,6 +5,8 @@ import 'package:flutter/painting.dart';
 
 import '../../core/utils/pixel_canvas.dart';
 import 'garden_cat_art.dart';
+import 'garden_critters_land.dart';
+import 'garden_critters_water.dart';
 import 'garden_decor_any.dart';
 import 'garden_decor_growth.dart';
 import 'garden_extras.dart';
@@ -1119,6 +1121,20 @@ class GardenArt {
       for (var f = 0; f < 2; f++) 'bee$f': paintBee(f).toImage(),
       for (var f = 0; f < 5; f++) 'bird$f': paintBird(f, t).toImage(),
       for (var f = 0; f < 2; f++) 'water$f': paintWaterIcon(f).toImage(),
+      // Yeni canlılar (garden_critters.dart).
+      for (var f = 0; f < kDuckFrames; f++) ...{
+        'duck1:$f': paintDuck(f, t, drake: true).toImage(),
+        'duck0:$f': paintDuck(f, t, drake: false).toImage(),
+      },
+      for (var f = 0; f < kBunnyFrames; f++)
+        'bunny$f': paintBunny(f, t).toImage(),
+      for (var f = 0; f < kSquirrelFrames; f++)
+        'squirrel$f': paintSquirrel(f, t).toImage(),
+      for (var v = 0; v < kButterflyVariants; v++)
+        for (var f = 0; f < kButterflyFrames; f++)
+          'bfly$v:$f': paintButterfly(f, v).toImage(),
+      for (var f = 0; f < kFireflyFrames; f++)
+        'ffly$f': paintFirefly(f).toImage(),
     };
     for (final it in l.items) {
       if (it.kind == 'snowman' && !t.winter) continue;
