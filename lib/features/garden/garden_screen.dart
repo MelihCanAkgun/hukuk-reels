@@ -16,14 +16,12 @@ import '../shop/gold_pill.dart';
 import '../shop/shop_contract.dart';
 import '../shop/shop_screen.dart';
 import '../shop/collectors.dart';
-import 'garden_obstacles.dart';
 import '../shop/upgrades.dart';
 import '../shop/wallet_store.dart';
 import 'garden_audio.dart';
 import 'garden_cat.dart';
 import 'garden_decor_levels.dart' show paintLevelOverlay;
-import 'garden_decor_obstacles.dart'
-    show paintScaffold, paintCollectBubble, kObstacleVariants;
+import 'garden_decor_obstacles.dart' show paintScaffold, paintCollectBubble;
 import 'garden_edit.dart';
 import 'garden_select_bar.dart';
 import 'garden_extras.dart' show kHiveSpot;
@@ -803,7 +801,7 @@ class _GardenScreenState extends State<GardenScreen>
     _audio.load();
     _sync.changes.addListener(_onSyncChanged);
     _sync.startPolling();
-    unawaited(_sync.refresh().then((_) => _maybeSpawnObstacle()));
+    unawaited(_sync.refresh());
     _load();
     _refreshPlants();
     if (_sync case final GardenSync g) {
@@ -1493,53 +1491,6 @@ class _GardenScreenState extends State<GardenScreen>
     _say('${it.spec.label} temizlendi: +$n altın');
   }
 
-  bool _spawnTried = false;
-
-  /// Bahçe açılınca, boş bir yere ara sıra engel çıkar (sunucu 6 saatte bir,
-  /// en çok 5 tanesine izin verir; burada yalnız yer seçilir).
-  Future<void> _maybeSpawnObstacle() async {
-    final sync = _sync;
-    if (_spawnTried || !mounted || sync is! GardenSync) return;
-    _spawnTried = true;
-    if (sync.obstacles.length >= kObstacleMax) return;
-    final rnd = Random();
-    final kinds = kObstacleRewards.keys.toList();
-    final v = _layout.village;
-    for (var tries = 0; tries < 120; tries++) {
-      final kind = kinds[rnd.nextInt(kinds.length)];
-      final x = 12 + rnd.nextInt(max(1, v.w - 24));
-      final y = 12 + rnd.nextInt(max(1, v.h - 24));
-      final probe = GardenItem('obs-probe', kind, x, y);
-      if (!canPlaceGardenItem(probe, x, y, v, _layout.items,
-          winter: _time.winter, anyKind: true)) {
-        continue;
-      }
-      // Kapı önü, hediye tarhlarının dibi ve tabelaları olmaz.
-      final fp = probe.footprint;
-      final around =
-          Rectangle(fp.left - 4, fp.top - 4, fp.width + 8, fp.height + 8);
-      final door = v.cottageRect;
-      if (rectsOverlap(
-              around,
-              Rectangle(door.left - 6, door.top, door.width + 12,
-                  door.height + 18)) ||
-          _coversPlaque(probe) ||
-          _layout.items.any(
-              (o) => o.kind == 'bed' && rectsOverlap(around, o.footprint))) {
-        continue;
-      }
-      // Ağaç gibi uzun bir eşyanın görüntüsünün arkasında kalmasın: yoksa
-      // dokunuş o eşyaya gider ve engel temizlenemez.
-      final pr = _layout.itemRect(probe);
-      if (_layout.items.any((o) => _layout.itemRect(o).overlaps(pr))) {
-        continue;
-      }
-      await sync.spawnObstacle(kind, rnd.nextInt(kObstacleVariants), x, y);
-      return;
-    }
-  }
-
-  /// Üreticinin tepesindeki baloncuğa dokunuldu mu.
   /// Dokunulan hasat balonu; üst üste binenlerden öndeki (ayağı aşağıda).
   GardenItem? _bubbleAt(Offset world) {
     GardenItem? best;
