@@ -1,8 +1,8 @@
 {
-  "source_commit": "b08c2605b423a8516ceb7f1ddecf71a956984552",
-  "built_at": "2026-12-09T16:55:01Z",
+  "source_commit": "9e879dfc9a4d209a78f508fbcadbcdacd932f54b",
+  "built_at": "2026-12-11T10:32:35Z",
   "checks": "flutter analyze (no errors); flutter test; release build with base-href /hukuk-reels/",
-  "change": "Test yardımcısı: önizleme sayfası yazıcısı (bahçe çizim testleri kullanıyor)",
+  "change": "Aşk Bahçesi: bahçede kendiliğinden engel çıkması kaldırıldı",
   "pubspec_lock_sha256": "b6af5c71d9f0c982b4aef7ec780d562b3e4eb39fc4f5ce3ae80938c482319f8f",
-  "app_build": "ebd34baea236ccae"
+  "app_build": "49c452a30bb01a4b"
 }
