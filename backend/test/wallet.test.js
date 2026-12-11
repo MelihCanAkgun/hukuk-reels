@@ -335,6 +335,7 @@ test('upgrade: costs gold, uses one of two builders, finishes by time; fences ar
   assert.equal(r.data.cost, 300);
   assert.equal(r.data.item.level, 2);
   assert.equal(r.data.item.upgrade_until, BASE + 300 * 60000);
+  assert.equal(r.data.item.upgrade_by, 1); // ustası çalışan oyuncu
   assert.equal((await call('/shop/upgrade', {id: well.id})).status, 409); // zaten sürüyor
   assert.equal((await call('/shop/upgrade', {id: lamp.id}, {id: 1})).status, 200); // ikinci usta
   r = await call('/shop/upgrade', {id: bench.id});
@@ -458,9 +459,17 @@ test('parity: producer rules match collectors.dart', () => {
 
 test('migration 0020 adds collected_at', () => {
   const db = new DatabaseSync(':memory:');
-  db.exec('CREATE TABLE inventory(id INTEGER PRIMARY KEY, kind TEXT)');
+  db.exec('CREATE TABLE inventory(id INTEGER PRIMARY KEY, kind TEXT, placed_uid TEXT)');
+  db.exec(`INSERT INTO inventory(id, kind, placed_uid) VALUES
+    (1, 'apiary', 'shop-1'), (2, 'apiary', NULL), (3, 'lamp', 'shop-3'), (4, 'cherry', 'shop-4')`);
   db.exec(readFileSync(new URL('../migrations/0020_collectors.sql', import.meta.url), 'utf8'));
   assert.ok(db.prepare('PRAGMA table_info(inventory)').all().some(c => c.name === 'collected_at'));
+  // Önceden bahçeye konmuş üreticiler yayın anından birikmeye başlar.
+  const at = Object.fromEntries(db.prepare('SELECT id, collected_at FROM inventory').all()
+    .map(r => [r.id, r.collected_at]));
+  assert.ok(at[1] > 1.7e12 && at[4] > 1.7e12);
+  assert.equal(at[2], null); // çantada
+  assert.equal(at[3], null); // üretici değil
 });
 
 test('obstacles: spawn is rate limited and capped, clearing pays once and shows in /garden', async () => {
@@ -500,4 +509,19 @@ test('parity: obstacle rules match garden_obstacles.dart', () => {
   assert.deepEqual(d, OBSTACLE_REWARD);
   assert.equal(OBSTACLE_MAX, Number(src.match(/kObstacleMax = (\d+)/)[1]));
   assert.equal(OBSTACLE_EVERY_MS / 3600000, Number(src.match(/kObstacleEveryHours = (\d+)/)[1]));
+});
+
+test('satılan eşyanın kimliği yeniden verilince yeni eşya yükseltilebilir', async () => {
+  setNow(BASE);
+  const {db, call} = await setup();
+  db.prepare("INSERT INTO wallet_ledger(player, delta, reason, day, at, ref) VALUES (1, 5000, 'earn:test', '2026-12-09', 0, 'seed')").run();
+  const old = (await call('/shop/buy', {kind: 'lamp', variant: 0})).data.item;
+  assert.equal((await call('/shop/upgrade', {id: old.id})).status, 200);
+  assert.equal((await call('/shop/rush', {id: old.id})).status, 200);
+  assert.equal((await call('/shop/sell', {id: old.id})).status, 200);
+  setNow(BASE + 1000);
+  const fresh = (await call('/shop/buy', {kind: 'lamp', variant: 0})).data.item;
+  assert.equal(fresh.id, old.id); // SQLite en büyük kimliği yeniden verir
+  assert.equal((await call('/shop/upgrade', {id: fresh.id})).status, 200);
+  assert.equal((await call('/shop/rush', {id: fresh.id})).status, 200);
 });

@@ -165,6 +165,8 @@ List<GardenPath> _buildPaths(int mainX, int fieldRows, int extraY) {
 List<GardenItem> _buildFrontYard(int mainX) => [
       // İlk ekranda görünen ana ögeler.
       const GardenItem('cat-house', 'catHouse', 184, 44),
+      // Ustaların kulübesi: inşaat yokken ikisi burada dinlenir.
+      const GardenItem('builder-hut', 'builderHut', 140, 40),
       const GardenItem('big-pine', 'bigPine', 278, 46),
       const GardenItem('snowman', 'snowman', 264, 74),
       GardenItem('front-arch', 'gardenArch', mainX, 92),

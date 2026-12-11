@@ -153,8 +153,8 @@ async function earnedToday(env, player, day) {
 }
 const itemJson = r => ({id: r.id, kind: r.kind, variant: r.variant, price: r.price, bought_by: r.bought_by, at: r.at,
   placed_uid: r.placed_uid, level: r.level || 1, upgrade_until: r.upgrade_until || null,
-  collected_at: r.collected_at || null});
-const INV_COLS = 'id, kind, variant, price, bought_by, at, placed_uid, level, upgrade_until, collected_at';
+  upgrade_by: r.upgrade_until ? (r.upgrade_by || null) : null, collected_at: r.collected_at || null});
+const INV_COLS = 'id, kind, variant, price, bought_by, at, placed_uid, level, upgrade_until, upgrade_by, collected_at';
 
 // ---- Yükseltmeler (Clash of Clans usulü) ----
 /** Yükseltilebilen türler (istemcideki kUpgradableKinds ile aynı). */
@@ -330,7 +330,9 @@ async function upgrade(env, player, data) {
   const to = level + 1, cost = upgradeCost(row.price, to), ms = upgradeMs(row.kind, row.price, to);
   const until = ms ? now + ms : null;
   // Aynı düzey iki kez ödenmez (ref tekil); usta sayısı ve altın tek koşulda.
-  const ref = `up-${id}-${to}`;
+  // ref'te alış anı da var: satılan eşyanın kimliği (SQLite rowid) yeni bir
+  // alışta yeniden verilirse eski kayıt yeni eşyayı kilitlemesin.
+  const ref = `up-${id}-${row.at}-${to}`;
   const [led, upd] = await batch(env, [
     env.DB.prepare(`INSERT OR IGNORE INTO wallet_ledger(player, delta, reason, day, at, ref)
       SELECT ?1, ?2, ?3, ?4, ?5, ?6
@@ -360,7 +362,7 @@ async function rush(env, player, data) {
   if (!row) fail('Eşya bulunamadı.', 404);
   const now = Date.now();
   if (!row.upgrade_until || row.upgrade_until <= now) fail('Süren bir yükseltme yok.', 409);
-  const cost = rushCost(row.upgrade_until - now), ref = `rush-${id}-${row.level}`;
+  const cost = rushCost(row.upgrade_until - now), ref = `rush-${id}-${row.at}-${row.level}`;
   const [led, upd] = await batch(env, [
     env.DB.prepare(`INSERT OR IGNORE INTO wallet_ledger(player, delta, reason, day, at, ref)
       SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE (SELECT COALESCE(SUM(delta), 0) FROM wallet_ledger) >= ?7
@@ -402,16 +404,28 @@ async function collect(env, player, data) {
   // Sınır yüzünden alınamayan kısım depoda kalır: collected_at yalnız alınan kadar ilerler.
   const next = amount === stored ? now
     : Math.round(now - (stored - amount) / produceRate(row.kind, level) * HOUR);
-  const ref = `col-${id}-${row.collected_at}`;
+  const ref = `col-${id}-${row.at}-${row.collected_at}`;
+  // Günlük sınır SQL'de de denetlenir: iki partner aynı anda iki ayrı
+  // üreticiden toplasa bile gün toplamı sınırı aşmaz.
   const [led, upd] = await batch(env, [
     env.DB.prepare(`INSERT OR IGNORE INTO wallet_ledger(player, delta, reason, day, at, ref)
-      SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE EXISTS (SELECT 1 FROM inventory WHERE id = ?7 AND collected_at = ?8)
-      RETURNING id`).bind(player.id, amount, 'collect:' + row.kind, day, now, ref, id, row.collected_at),
+      SELECT ?1, ?2, ?3, ?4, ?5, ?6
+      WHERE EXISTS (SELECT 1 FROM inventory WHERE id = ?7 AND collected_at = ?8 AND placed_uid IS NOT NULL)
+      AND (SELECT COALESCE(SUM(delta), 0) FROM wallet_ledger WHERE day = ?4 AND reason LIKE 'collect:%') + ?2 <= ?9
+      RETURNING id`).bind(player.id, amount, 'collect:' + row.kind, day, now, ref, id, row.collected_at,
+      COLLECT_DAILY_CAP),
     env.DB.prepare(`UPDATE inventory SET collected_at = ?
       WHERE id = ? AND collected_at = ? AND EXISTS (SELECT 1 FROM wallet_ledger WHERE ref = ? AND at = ?)
       RETURNING ${INV_COLS}`).bind(next, id, row.collected_at, ref, now),
   ]);
-  if (!led.length || !upd.length) fail('Bu hasat zaten toplandı.', 409);
+  if (!led.length || !upd.length) {
+    if (await collectedToday(env, day) + amount > COLLECT_DAILY_CAP) {
+      fail('Bugünkü hasat sınırı doldu. Yarın yine gel.', 409);
+    }
+    fail('Bu hasat zaten toplandı.', 409);
+  }
+  // Partnerin ekranı da baloncuğu kaldırsın (bahçe sürümü artar).
+  await bumpRev(env);
   return {gold: await gold(env), item: itemJson(upd[0]), amount, collected_today: today + amount};
 }
 

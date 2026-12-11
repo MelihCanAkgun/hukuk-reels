@@ -14,7 +14,8 @@ export const OBSTACLE_MAX = 5;
 export const OBSTACLE_EVERY_MS = 6 * 3600 * 1000;
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), {status}); };
-const validCoord = v => Number.isSafeInteger(v) && v >= -64 && v <= 4096;
+// Köyün içi (genişlik 464; yükseklik hediye sırasıyla uzar).
+const validCoord = (v, max) => Number.isSafeInteger(v) && v >= 0 && v <= max;
 
 export async function listObstacles(env) {
   const {results} = await env.DB.prepare(
@@ -26,7 +27,7 @@ export async function spawnObstacle(env, player, data) {
   const {kind, variant, x, y} = data || {};
   if (!Object.hasOwn(OBSTACLE_REWARD, kind)) fail('Geçersiz engel.');
   if (!Number.isSafeInteger(variant) || variant < 0 || variant >= OBSTACLE_VARIANTS) fail('Geçersiz engel.');
-  if (!validCoord(x) || !validCoord(y)) fail('Geçersiz konum.');
+  if (!validCoord(x, 640) || !validCoord(y, 4096)) fail('Geçersiz konum.');
   const now = Date.now();
   const row = await env.DB.prepare(`INSERT INTO garden_obstacles(kind, variant, x, y, spawned_at)
     SELECT ?1, ?2, ?3, ?4, ?5
@@ -50,8 +51,10 @@ export async function clearObstacle(env, player, data) {
     env.DB.prepare(`UPDATE garden_obstacles SET cleared_at = ?, cleared_by = ?
       WHERE id = ? AND cleared_at IS NULL RETURNING id`).bind(now, player.id, id),
     env.DB.prepare(`INSERT OR IGNORE INTO wallet_ledger(player, delta, reason, day, at, ref)
-      SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM garden_obstacles WHERE id = ? AND cleared_at = ?)
-      RETURNING id`).bind(player.id, reward, 'clear:' + row.kind, istanbulDay(now), now, `obs-${id}`, id, now),
+      SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS
+        (SELECT 1 FROM garden_obstacles WHERE id = ? AND cleared_at = ? AND cleared_by = ?)
+      RETURNING id`).bind(player.id, reward, 'clear:' + row.kind, istanbulDay(now), now, `obs-${id}`, id, now,
+      player.id),
   ]);
   if (!upd.length || !led.length) fail('Bu engel zaten temizlendi.', 409);
   await bumpRev(env);

@@ -19,6 +19,7 @@ PixelCanvas paintAnyKind(String kind, int variant, GardenTime t,
   if (stage != null && sp != null && stage < sp.stages - 1) {
     return paintGrowthStage(kind, variant, stage, t, wilted: wilted);
   }
+  if (kind == 'builderHut') return paintBuilderHut(t);
   if (kObstacleGardenKinds.containsKey(kind)) {
     return paintObstacle(kind, variant % kObstacleVariants, t);
   }

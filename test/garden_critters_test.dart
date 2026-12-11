@@ -57,10 +57,10 @@ void main() {
     final c = make(l);
     c.update(.1, _summerDay, -500, -500);
     expect(c.flyers.every((f) => f.kind == CritterKind.butterfly), isTrue);
-    expect(c.flyers.length, 3);
+    expect(c.flyers.length, 5);
     c.update(.1, _summerNight, -500, -500);
     expect(c.flyers.every((f) => f.kind == CritterKind.firefly), isTrue);
-    expect(c.flyers.length, 7);
+    expect(c.flyers.length, 8);
     c.update(.1, _winterDay, -500, -500);
     expect(c.flyers, isEmpty);
   });

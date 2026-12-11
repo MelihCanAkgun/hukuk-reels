@@ -3,7 +3,7 @@
 // öncesindeki eski taşımalar yok sayılır. Ucuz yoklama için tek satırlık
 // sürüm numarası (rev) tutulur.
 
-import {listPlants, waterPlant} from './wallet.js';
+import {batch, listPlants, waterPlant} from './wallet.js';
 import {listObstacles, spawnObstacle, clearObstacle} from './obstacles.js';
 
 const UID_RE = /^[a-z0-9-]{1,48}$/;
@@ -91,13 +91,17 @@ export async function gardenRoute(env, player, url, method, data) {
   if (path === '/garden/reset' && method === 'POST') {
     await ensureMeta(env);
     const now = Date.now();
-    const next = await env.DB.prepare(
-      'UPDATE garden_meta SET reset_at = ?, rev = rev + 1 WHERE id = 1 RETURNING rev, reset_at')
-      .bind(now).first();
-    await env.DB.prepare('DELETE FROM garden_moves').run();
-    await env.DB.prepare('UPDATE garden_obstacles SET cleared_at = ? WHERE cleared_at IS NULL').bind(now).run();
-    // Bahçedeki market eşyaları çantaya döner (satın alınanlar kaybolmaz).
-    await env.DB.prepare('UPDATE inventory SET placed_uid = NULL WHERE placed_uid IS NOT NULL').run();
+    // Hepsi tek işlemde; sürüm en son artar ki araya giren bir okuma yarım
+    // sıfırlanmış bahçeyi yeni sürümle önbelleğe almasın.
+    const out = await batch(env, [
+      env.DB.prepare('DELETE FROM garden_moves'),
+      env.DB.prepare('UPDATE garden_obstacles SET cleared_at = ? WHERE cleared_at IS NULL').bind(now),
+      // Bahçedeki market eşyaları çantaya döner (satın alınanlar kaybolmaz).
+      env.DB.prepare('UPDATE inventory SET placed_uid = NULL WHERE placed_uid IS NOT NULL'),
+      env.DB.prepare('UPDATE garden_meta SET reset_at = ?, rev = rev + 1 WHERE id = 1 RETURNING rev, reset_at')
+        .bind(now),
+    ]);
+    const next = out[3][0];
     return {rev: next.rev, reset_at: next.reset_at};
   }
 

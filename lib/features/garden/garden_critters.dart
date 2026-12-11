@@ -8,7 +8,15 @@ import 'dart:math';
 
 import 'garden_world.dart';
 
-enum CritterKind { duck, bunny, squirrel, butterfly, firefly }
+enum CritterKind {
+  duck,
+  bunny,
+  squirrel,
+  butterfly,
+  firefly,
+  duckling,
+  hedgehog
+}
 
 /// Bir canlı. [x],[y] dünya koordinatında ayak noktası; [alt] yerden
 /// yükseklik (zıplama, uçuş).
@@ -35,6 +43,9 @@ class GardenCritter {
 
   /// Tavşanın kaçıyor olması (daha hızlı ve uzun sıçrar).
   bool fleeing = false;
+
+  /// Kirpinin dikenlerinde elma taşıması.
+  bool carry = false;
   double _hopT = 0;
 }
 
@@ -51,8 +62,19 @@ class GardenCritters {
   final ducks = <GardenCritter>[];
   final ground = <GardenCritter>[]; // tavşan ve sincap
   final flyers = <GardenCritter>[]; // kelebekler ve ateş böcekleri
+
+  /// Anne ördeğin ardında sıra olan yavrular (ilkbahar ve yaz).
+  final ducklings = <GardenCritter>[];
+  double _peepCd = 6;
   List<Point<int>> _trees = const [], _flowers = const [];
   bool _winter = false;
+  GardenSeason _season = GardenSeason.spring;
+
+  /// Yağmur şiddeti (0..1); yağarken kelebekler saklanır.
+  double rain = 0;
+
+  static const _fruitKinds = {'fruitTree', 'cherry', 'oak'};
+  List<Point<int>> _fruit = const [];
 
   static const _treeKinds = {
     'oak',
@@ -97,6 +119,7 @@ class GardenCritters {
         ..timer = 2 + rng.nextDouble() * 2);
     }
     flyers.clear();
+    ducklings.clear();
   }
 
   /// Eşyalar taşınınca canlıları sıfırlamadan yeni yerleşime geçer.
@@ -111,11 +134,20 @@ class GardenCritters {
       for (final it in l.items)
         if (_treeKinds.contains(it.kind)) Point(it.x, l.worldY(it.y) + 2),
     ];
-    _flowers = [
+    _fruit = [
       for (final it in l.items)
-        if (_flowerKinds.contains(it.kind))
-          Point(it.x, l.worldY(it.y) - it.spec.h ~/ 2),
+        if (_fruitKinds.contains(it.kind)) Point(it.x, l.worldY(it.y) + 3),
     ];
+    // Mevsiminde açan çiçekler (arıların da gittiği yerler); yoksa çiçekli
+    // eşyalar.
+    final bloom = l.beeFlowers(_season);
+    _flowers = bloom.isNotEmpty
+        ? [for (final p in bloom) Point(p.x, p.y - 4)]
+        : [
+            for (final it in l.items)
+              if (_flowerKinds.contains(it.kind))
+                Point(it.x, l.worldY(it.y) - it.spec.h ~/ 2),
+          ];
   }
 
   Point<double> _pondPoint(GardenLayout l, [double k = .62]) {
@@ -136,11 +168,26 @@ class GardenCritters {
     final l = _l;
     if (l == null) return;
     _winter = t.winter;
+    if (t.season != _season) {
+      _season = t.season;
+      _spots(l);
+    }
     for (final d in ducks) {
       _duck(d, dt, l);
     }
     _couple(dt);
+    _seasonYoung(t, l);
+    _ducklings(dt, l, t);
     for (final c in ground) {
+      if (c.kind == CritterKind.hedgehog) {
+        final near = catVisible &&
+            (c.x - catX).abs() < 22 &&
+            (c.y - catY).abs() < 12 &&
+            c.state != 3;
+        if (near) _curl(c);
+        _hedgehog(c, dt, l);
+        continue;
+      }
       final near = catVisible &&
           (c.x - catX).abs() < 26 &&
           (c.y - catY).abs() < 16 &&
@@ -232,6 +279,161 @@ class GardenCritters {
       onHearts?.call((a.x + b.x) / 2, min(a.y, b.y) - 10);
       onSound('duck_quack', a.x, a.y, .45);
       _heartCd = 14 + rng.nextDouble() * 10;
+    }
+  }
+
+  // ── Ördek yavruları ──
+
+  /// Mevsime göre yavru sayısı ve kirpinin olup olmadığı.
+  void _seasonYoung(GardenTime t, GardenLayout l) {
+    final want = switch (t.season) {
+      GardenSeason.spring => 3,
+      GardenSeason.summer => 2,
+      _ => 0,
+    };
+    if (ducklings.length > want) ducklings.removeRange(want, ducklings.length);
+    final hen = _hen;
+    while (ducklings.length < want && hen != null) {
+      ducklings.add(GardenCritter(
+          CritterKind.duckling, hen.x - 5.0 * (ducklings.length + 1), hen.y)
+        ..phase = rng.nextDouble() * 3);
+    }
+    final hog = t.season == GardenSeason.autumn ||
+        (t.season == GardenSeason.summer && t.dark);
+    final has = ground.any((c) => c.kind == CritterKind.hedgehog);
+    if (hog && !has) {
+      final pts = _fruit.isNotEmpty ? _fruit : l.wander;
+      if (pts.isNotEmpty) {
+        final p = pts[rng.nextInt(pts.length)];
+        ground.add(
+            GardenCritter(CritterKind.hedgehog, p.x + 8.0, p.y.toDouble())
+              ..timer = 1 + rng.nextDouble() * 2);
+      }
+    } else if (!hog && has) {
+      ground.removeWhere((c) => c.kind == CritterKind.hedgehog);
+    }
+  }
+
+  GardenCritter? get _hen {
+    for (final d in ducks) {
+      if (!d.drake) return d;
+    }
+    return null;
+  }
+
+  /// Yavrular sırayla bir öncekinin (ilki annenin) ardından yüzer.
+  void _ducklings(double dt, GardenLayout l, GardenTime t) {
+    final hen = _hen;
+    if (hen == null) return;
+    var lead = hen;
+    for (final c in ducklings) {
+      c.phase += dt;
+      c.alt = max(0, c.alt - dt * 12);
+      final back = lead.faceLeft ? 5.0 : -5.0;
+      var tx = lead.x + back, ty = lead.y + (c.phase % 4 < 2 ? .5 : -.5);
+      if (!l.inPond(tx, ty)) {
+        tx = lead.x;
+        ty = lead.y;
+      }
+      final dx = tx - c.x, dy = ty - c.y;
+      final d = sqrt(dx * dx + dy * dy);
+      if (d > .8) {
+        c
+          ..speed = min(16.0, 3 + d * 1.6)
+          ..tx = tx
+          ..ty = ty;
+        _moveTo(c, dt);
+        c.frame = (c.phase * 3.2).floor() % 2;
+      } else {
+        c
+          ..faceLeft = lead.faceLeft
+          ..frame = (c.phase * 1.2).floor() % 2;
+      }
+      lead = c;
+    }
+    if (ducklings.isEmpty || t.dark) return;
+    _peepCd -= dt;
+    if (_peepCd <= 0) {
+      _peepCd = 7 + rng.nextDouble() * 9;
+      final c = ducklings[rng.nextInt(ducklings.length)];
+      onSound('duckling_peep', c.x, c.y, .5);
+    }
+  }
+
+  // ── Kirpi ──
+
+  void _curl(GardenCritter c) {
+    c
+      ..state = 3
+      ..frame = 3
+      ..timer = 3 + rng.nextDouble() * 2;
+  }
+
+  void _hedgehog(GardenCritter c, double dt, GardenLayout l) {
+    c.phase += dt;
+    switch (c.state) {
+      case 1:
+        // Tıpış tıpış yürür; elma taşıyorsa dikenlerinde.
+        final step = (c.phase * 3.4).floor() % 2;
+        c.frame = c.carry ? 4 : step;
+        c.alt = c.carry && step == 1 ? 1 : 0;
+        if (_moveTo(c, dt)) {
+          c.alt = 0;
+          final atFruit = _fruit
+              .any((p) => (p.x - c.x).abs() < 14 && (p.y - c.y).abs() < 8);
+          if (atFruit || c.carry) {
+            // Ağaç dibinde düşen meyveyi yer ya da taşıdığını bırakır.
+            c
+              ..state = 2
+              ..frame = 5
+              ..timer = 2 + rng.nextDouble() * 2;
+          } else {
+            c
+              ..state = 0
+              ..frame = 2
+              ..timer = 1.5 + rng.nextDouble() * 2;
+            if (rng.nextDouble() < .4) {
+              onSound('hedgehog_sniff', c.x, c.y, .45);
+            }
+          }
+        }
+      case 2:
+        c.frame = (c.phase * 2).floor() % 3 == 0 ? 2 : 5;
+        c.timer -= dt;
+        if (c.timer <= 0) {
+          // Sonbaharda ağaçtan bazen bir elma alıp götürür.
+          c.carry = !c.carry && _season == GardenSeason.autumn
+              ? rng.nextDouble() < .55
+              : false;
+          c
+            ..state = 0
+            ..timer = .6;
+        }
+      case 3:
+        c.frame = 3;
+        c.timer -= dt;
+        if (c.timer <= 0) {
+          c
+            ..state = 0
+            ..frame = 2
+            ..timer = 1;
+          onSound('hedgehog_sniff', c.x, c.y, .4);
+        }
+      default:
+        // Burnunu kaldırıp koklar (burun seğirmesi: 2↔0).
+        c.frame = (c.phase * 5).floor() % 4 == 0 ? 0 : 2;
+        c.timer -= dt;
+        if (c.timer > 0) return;
+        final pts = !c.carry && _fruit.isNotEmpty && rng.nextDouble() < .5
+            ? _fruit
+            : l.wander;
+        final p = _nearSpot(pts, c.x, c.y, 80);
+        if (p == null) return;
+        c
+          ..tx = p.x + (rng.nextBool() ? 7.0 : -7.0)
+          ..ty = p.y.toDouble()
+          ..speed = 5.5
+          ..state = 1;
     }
   }
 
@@ -384,36 +586,46 @@ class GardenCritters {
   // ── Kelebek, ateş böceği ──
 
   void _seasonFlyers(GardenTime t, GardenLayout l) {
-    final wantB = !t.winter &&
-            !t.dark &&
-            (t.season == GardenSeason.spring || t.season == GardenSeason.summer)
-        ? 3
-        : 0;
-    final wantF = t.season == GardenSeason.summer && t.night ? 7 : 0;
-    final haveB = flyers.where((f) => f.kind == CritterKind.butterfly).length;
-    final haveF = flyers.length - haveB;
-    if (haveB == wantB && haveF == wantF) return;
-    flyers.removeWhere((f) =>
-        (f.kind == CritterKind.butterfly && wantB == 0) ||
-        (f.kind == CritterKind.firefly && wantF == 0));
+    final wantB = t.winter || t.dark || rain > .05
+        ? 0
+        : switch (t.season) {
+            GardenSeason.summer => 5,
+            GardenSeason.spring => 4,
+            _ => 2,
+          };
+    final wantF = t.winter || !t.dark
+        ? 0
+        : switch (t.season) {
+            GardenSeason.summer => 8,
+            GardenSeason.spring => 4,
+            _ => 3,
+          };
+    _fit(CritterKind.butterfly, wantB, l);
+    _fit(CritterKind.firefly, wantF, l);
+  }
+
+  /// [kind] türünden tam [want] tane uçan canlı bırakır (fazlası gider,
+  /// eksiği çiçeklere ya da çayıra doğar).
+  void _fit(CritterKind kind, int want, GardenLayout l) {
+    var have = 0;
+    flyers.removeWhere((f) => f.kind == kind && ++have > want);
     final w = l.wander;
     if (w.isEmpty) return;
-    for (var i = haveB == wantB ? wantB : 0; i < wantB; i++) {
-      final p = _flowers.isNotEmpty
-          ? _flowers[rng.nextInt(_flowers.length)]
-          : w[rng.nextInt(w.length)];
-      flyers.add(GardenCritter(
-          CritterKind.butterfly, p.x.toDouble(), p.y.toDouble(),
-          variant: i % 3)
-        ..alt = 8
-        ..phase = rng.nextDouble() * 6);
-    }
-    for (var i = haveF == wantF ? wantF : 0; i < wantF; i++) {
-      final p = w[rng.nextInt(w.length)];
-      flyers.add(
-          GardenCritter(CritterKind.firefly, p.x.toDouble(), p.y.toDouble())
-            ..alt = 6 + rng.nextDouble() * 10
-            ..phase = rng.nextDouble() * 6);
+    for (var i = have; i < want; i++) {
+      if (kind == CritterKind.butterfly) {
+        final p = _flowers.isNotEmpty
+            ? _flowers[rng.nextInt(_flowers.length)]
+            : w[rng.nextInt(w.length)];
+        flyers.add(
+            GardenCritter(kind, p.x.toDouble(), p.y.toDouble(), variant: i % 3)
+              ..alt = 8
+              ..phase = rng.nextDouble() * 6);
+      } else {
+        final p = w[rng.nextInt(w.length)];
+        flyers.add(GardenCritter(kind, p.x.toDouble(), p.y.toDouble())
+          ..alt = 6 + rng.nextDouble() * 10
+          ..phase = rng.nextDouble() * 6);
+      }
     }
   }
 
@@ -480,9 +692,20 @@ class GardenCritters {
         return true;
       }
     }
+    for (final c in ducklings) {
+      if ((c.x - x).abs() < 6 && y > c.y - 8 && y < c.y + 3) {
+        c.alt = 3;
+        onSound('duckling_peep', c.x, c.y, .9);
+        onHearts?.call(c.x, c.y - 8);
+        return true;
+      }
+    }
     for (final c in ground) {
       if ((c.x - x).abs() < 8 && y > c.y - c.alt - 13 && y < c.y + 3) {
-        if (c.kind == CritterKind.bunny) {
+        if (c.kind == CritterKind.hedgehog) {
+          _curl(c);
+          onSound('hedgehog_sniff', c.x, c.y, .8);
+        } else if (c.kind == CritterKind.bunny) {
           _flee(c, l, x, y);
         } else {
           _scurry(c, l, x);

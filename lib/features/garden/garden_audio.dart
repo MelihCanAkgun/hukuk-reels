@@ -53,6 +53,11 @@ class GardenAudio {
     'owl_hoot': .28,
     'gift_sparkle': .36,
     'heart_pop': .36,
+    'rain_patter': .3,
+    'hammer_tap': .2,
+    'build_done': .36,
+    'duckling_peep': .28,
+    'hedgehog_sniff': .3,
     'well_bucket': .45,
     'chimney_puff': .36,
     'door_bell': .38,
@@ -67,10 +72,15 @@ class GardenAudio {
     'amb_water',
     'amb_fire',
     'amb_bees',
+    'amb_rain',
   ];
 
   /// Kameranın gördüğü dünya dikdörtgeni (birim).
   Rect view = Rect.zero;
+
+  /// Yağmur şiddeti 0..1 (garden_weather.dart); yağmur sesi ve sessizleşen
+  /// kuşlar için.
+  double rain = 0;
 
   void load() => SfxService.instance.loadGarden([...mix.keys, ...ambients]);
 
@@ -163,8 +173,10 @@ class GardenAudio {
       };
       if (t.winter) g['amb_snow'] = .24;
       if (!t.winter && !dark) {
-        g['amb_birds'] = t.season == GardenSeason.autumn ? .2 : .32;
+        g['amb_birds'] =
+            (t.season == GardenSeason.autumn ? .2 : .32) * (1 - .8 * rain);
       }
+      if (rain > 0) g['amb_rain'] = .34 * rain;
       if (!t.winter && dark) {
         g['amb_crickets'] = t.season == GardenSeason.autumn ? .14 : .26;
       }

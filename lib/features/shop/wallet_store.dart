@@ -311,6 +311,7 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
         'placed_uid': i.placedUid,
         'level': i.level,
         'upgrade_until': i.upgradeUntil,
+        'upgrade_by': i.upgradeBy,
         'collected_at': i.collectedAt,
       };
 
@@ -328,6 +329,7 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
       placedUid: j['placed_uid'] as String?,
       level: (j['level'] as num?)?.toInt() ?? 1,
       upgradeUntil: (j['upgrade_until'] as num?)?.toInt(),
+      upgradeBy: (j['upgrade_by'] as num?)?.toInt(),
       collectedAt: (j['collected_at'] as num?)?.toInt(),
     );
   }
@@ -503,7 +505,11 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
       if (r['connected'] == false) {
         return (0, 'Bağlantı yok. İnternet bağlantını kontrol et.');
       }
-      if (r['error'] != null) return (0, '${r['error']}');
+      if (r['error'] != null) {
+        // Partner az önce toplamış olabilir: eski baloncuk takılı kalmasın.
+        unawaited(refresh());
+        return (0, '${r['error']}');
+      }
       final next = _itemFromJson(r['item']);
       if (next != null) {
         _inv.value = [
@@ -523,14 +529,20 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
   Future<String?> _levelOp(int id,
       Future<Map<String, dynamic>> Function(int) call, String reason) async {
     try {
-      await _ensureLoaded();
+      // Bekleyen kazançlar önce gönderilir: bakiyede görünen altın sunucuda
+      // da olsun (yoksa "Yeterli altın yok" çıkabilirdi).
+      await _prepare();
       final it = _inv.value.where((i) => i.id == id).firstOrNull;
       if (it == null) return 'Eşya bulunamadı.';
       final r = await call(id);
       if (r['connected'] == false) {
         return 'Bağlantı yok. İnternet bağlantını kontrol et.';
       }
-      if (r['error'] != null) return '${r['error']}';
+      if (r['error'] != null) {
+        // Partner aynı eşyayı az önce yükseltmiş/hızlandırmış olabilir.
+        unawaited(refresh());
+        return '${r['error']}';
+      }
       final next = _itemFromJson(r['item']);
       if (next != null) {
         _inv.value = [for (final i in _inv.value) i.id == id ? next : i];
@@ -553,9 +565,15 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
       if (it == null || it.placed) return false;
       final r = await _transport.place(inventoryId, x, y);
       if (_failed(r)) return false;
+      // Sunucu üreticinin birikimini yerleştirme anından başlatır.
+      final at = (r['at'] as num?)?.toInt();
       _inv.value = [
         for (final i in _inv.value)
-          i.id == inventoryId ? _with(i, 'shop-$inventoryId') : i
+          i.id == inventoryId
+              ? i.copyWith(
+                  placedUid: 'shop-$inventoryId',
+                  collectedAt: at ?? i.collectedAt)
+              : i
       ];
       await _persist();
       await GardenSync.instance.refresh();

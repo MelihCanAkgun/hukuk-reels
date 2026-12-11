@@ -147,6 +147,8 @@ const Map<String, GardenKind> kGardenKinds = {
       fw: 4, fh: 3, sound: 'bush_rustle', label: 'Korkuluk'),
   'picnic': GardenKind('picnic', 30, 14,
       fw: 28, fh: 10, sound: 'heart_pop', label: 'Piknik örtüsü'),
+  'builderHut': GardenKind('builderHut', 18, 20,
+      fw: 16, fh: 6, sound: 'knock_door', label: 'Usta kulübesi'),
   'toolShed': GardenKind('toolShed', 32, 32,
       fw: 30, fh: 12, sound: 'knock_door', label: 'Alet kulübesi'),
   'planter': GardenKind('planter', 20, 12,

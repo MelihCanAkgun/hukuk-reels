@@ -82,6 +82,7 @@ class InventoryItem {
     this.placedUid,
     this.level = 1,
     this.upgradeUntil,
+    this.upgradeBy,
     this.collectedAt,
   });
 
@@ -108,6 +109,9 @@ class InventoryItem {
   /// Süren yükseltmenin bitiş anı (ms); null ise inşaat yok.
   final int? upgradeUntil;
 
+  /// Yükseltmeyi başlatan oyuncu (1 ya da 2): o oyuncunun ustası çalışır.
+  final int? upgradeBy;
+
   /// Üreticide birikimin sayıldığı an (ms); bahçeye konunca başlar.
   final int? collectedAt;
 
@@ -120,6 +124,7 @@ class InventoryItem {
     Object? placedUid = _keep,
     int? level,
     Object? upgradeUntil = _keep,
+    Object? upgradeBy = _keep,
     Object? collectedAt = _keep,
   }) =>
       InventoryItem(
@@ -135,6 +140,8 @@ class InventoryItem {
         upgradeUntil: identical(upgradeUntil, _keep)
             ? this.upgradeUntil
             : upgradeUntil as int?,
+        upgradeBy:
+            identical(upgradeBy, _keep) ? this.upgradeBy : upgradeBy as int?,
         collectedAt: identical(collectedAt, _keep)
             ? this.collectedAt
             : collectedAt as int?,

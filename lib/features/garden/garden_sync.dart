@@ -401,6 +401,7 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
     _moves.clear();
     _pending.clear();
     _pieces = {};
+    _obstacles = const [];
     _rev = null;
     _notify();
     await _ensureLoaded();
@@ -421,6 +422,7 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
           _pending.removeWhere((_, m) => m.at <= _resetAt);
           if (_moves.length != before) _notify();
         }
+        _obstacles = const [];
         await _persist();
       }
     } catch (_) {
