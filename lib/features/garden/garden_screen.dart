@@ -263,7 +263,7 @@ class _GardenScreenState extends State<GardenScreen>
           ? 'Dikildi! Her gün sulamayı unutma.'
           : _chain != null
               ? 'Yerleştirildi! Yanındaki saydam çite dokunup uzat.'
-              : 'Yerleştirildi! Basılı tutup taşıyabilirsin.');
+              : 'Yerleştirildi! Dokunup sürükleyerek taşıyabilirsin.');
       unawaited(_sync.refresh());
     } else {
       _say('Yerleştirilemedi. İnternet bağlantını kontrol et.');
@@ -2350,7 +2350,7 @@ class _GardenScreenState extends State<GardenScreen>
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: const Text(
-                      'Eşyaları basılı tutup taşıyabilirsin',
+                      'Eşyaya dokun, sürükleyerek taşı',
                       style: TextStyle(
                         fontFamily: 'PixelifySans',
                         fontSize: 13,

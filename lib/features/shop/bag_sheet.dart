@@ -101,7 +101,7 @@ Future<void> showBag(BuildContext outer,
                             '${g.length > 1 ? ' ×${g.length}' : ''}',
                             style: const TextStyle(
                                 fontFamily: _font, color: _ink)),
-                        subtitle: Text('Bahçede basılı tutup taşıyabilirsin',
+                        subtitle: Text('Bahçede dokunup sürükleyerek taşıyabilirsin',
                             style: TextStyle(
                                 fontFamily: _font,
                                 color: _ink.withValues(alpha: .6))),

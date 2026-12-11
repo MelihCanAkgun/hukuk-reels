@@ -4,8 +4,23 @@
     {
       "name": "web-preview",
       "runtimeExecutable": "python3",
-      "runtimeArgs": ["-m", "http.server", "8099", "--directory", "build/web"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8099",
+        "--directory",
+        "build/web"
+      ],
       "port": 8099
+    },
+    {
+      "name": "local-api",
+      "runtimeExecutable": "zsh",
+      "runtimeArgs": [
+        "/private/tmp/claude-501/s/665019647011/scratchpad/localsrv/start-api.sh"
+      ],
+      "port": 8787,
+      "url": "https://localhost:8787"
     }
   ]
 }
