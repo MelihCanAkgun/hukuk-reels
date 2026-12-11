@@ -251,7 +251,8 @@ class _GardenScreenState extends State<GardenScreen>
               y = cy + (r * sin(ang)).round();
           if (canPlaceGardenItem(probe, x, y, _layout.village, _layout.items,
                   winter: _time.winter) &&
-              (!strict || clear(x, y))) {
+              (!strict || clear(x, y)) &&
+              !_coversPlaque(probe.moved(x, y))) {
             spot = (x, y);
           }
         }
@@ -323,9 +324,20 @@ class _GardenScreenState extends State<GardenScreen>
     return [
       for (final x in [right + step, left - step])
         if (canPlaceGardenItem(probe, x, c.y, _layout.village, _layout.items,
-            winter: _time.winter))
+                winter: _time.winter) &&
+            !_coversPlaque(probe.moved(x, c.y)))
           probe.moved(x, c.y),
     ];
+  }
+
+  /// Eşyanın resmi bir hediye tabelasının üstüne biniyor mu (tabela ayak
+  /// izine girmediği için yerleştirme denetimi bunu görmez).
+  bool _coversPlaque(GardenItem g) {
+    final r = _layout.itemRect(g).deflate(1);
+    for (var i = 0; i < _gifts.length; i++) {
+      if (_layout.plaque(i).overlaps(r)) return true;
+    }
+    return false;
   }
 
   Rect _chainRect(GardenItem g) => Rect.fromLTWH(g.x - g.spec.ax - 4.0,
