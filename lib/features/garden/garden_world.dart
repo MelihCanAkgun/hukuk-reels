@@ -1080,6 +1080,28 @@ class GardenArt {
     return !_disposed;
   }
 
+  /// Ek sprite'ları (yükseltme süsleri, iskele, toplama baloncuğu, engeller)
+  /// [time] ile pişirip [props] içine ekler; anahtar zaten varsa atlanır.
+  /// Bir şey eklendiyse true.
+  Future<bool> ensureExtras(
+      Map<String, PixelCanvas Function(GardenTime t)> wanted) async {
+    final jobs = <String, Future<ui.Image>>{
+      for (final e in wanted.entries)
+        if (!props.containsKey(e.key)) e.key: e.value(time).toImage(),
+    };
+    if (jobs.isEmpty) return false;
+    for (final e in jobs.entries) {
+      final img = await e.value;
+      if (_disposed) {
+        img.dispose();
+        continue;
+      }
+      props[e.key]?.dispose();
+      props[e.key] = img;
+    }
+    return !_disposed;
+  }
+
   static Future<GardenArt> load(GardenLayout l, GardenTime t) async {
     final bg = paintGardenBackground(l, t).toImage();
     final plants = {

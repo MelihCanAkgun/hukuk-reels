@@ -187,12 +187,17 @@ class GardenDropResult {
     required this.y,
     required this.valid,
     required this.moved,
+    this.followers = const [],
   });
 
   final GardenItem item;
   final int x, y;
   final bool valid;
   final bool moved;
+
+  /// Sıra seçiliyken eşyayla birlikte taşınan öteki parçalar (eski hâlleri);
+  /// hepsi aynı (x - item.x, y - item.y) kadar kayar.
+  final List<GardenItem> followers;
 }
 
 class _ItemGlide {
@@ -216,6 +221,7 @@ class _ItemGlide {
 /// ve bırakma sıçraması.
 class GardenEditController {
   GardenItem? _dragging;
+  List<GardenItem> _followers = const [];
   double _grabDx = 0, _grabDy = 0;
   int _ghostX = 0, _ghostY = 0;
   bool _ghostValid = false;
@@ -228,6 +234,49 @@ class GardenEditController {
 
   bool get isDragging => _dragging != null;
   GardenItem? get dragging => _dragging;
+
+  /// Sürüklenen eşyayla birlikte giden sıra parçaları.
+  List<GardenItem> get followers => _followers;
+  int get ghostDx => _ghostX - (_dragging?.x ?? _ghostX);
+  int get ghostDy => _ghostY - (_dragging?.y ?? _ghostY);
+
+  /// [uid] şu an elde mi (sürüklenen eşya ya da sıra parçası)?
+  bool isLifted(String uid) =>
+      _dragging?.uid == uid || _followers.any((f) => f.uid == uid);
+
+  /// Elde olan her parçanın hayalet ayak izi.
+  List<Rectangle<int>> get ghostFootprints => [
+        if (_dragging != null) _dragging!.moved(_ghostX, _ghostY).footprint,
+        for (final f in _followers)
+          f.moved(f.x + ghostDx, f.y + ghostDy).footprint,
+      ];
+
+  bool _validAt(GardenVillage village, List<GardenItem> items, bool winter) {
+    final lead = _dragging;
+    if (lead == null) return false;
+    if (_followers.isEmpty) {
+      return canPlaceGardenItem(lead, _ghostX, _ghostY, village, items,
+          winter: winter);
+    }
+    final group = {lead.uid, for (final f in _followers) f.uid};
+    final rest = [
+      for (final o in items)
+        if (!group.contains(o.uid)) o
+    ];
+    final dx = ghostDx, dy = ghostDy;
+    if (!canPlaceGardenItem(lead, _ghostX, _ghostY, village, rest,
+        winter: winter)) {
+      return false;
+    }
+    for (final f in _followers) {
+      if (!canPlaceGardenItem(f, f.x + dx, f.y + dy, village, rest,
+          winter: winter)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   int get ghostX => _ghostX;
   int get ghostY => _ghostY;
   bool get ghostValid => _ghostValid;
@@ -250,18 +299,24 @@ class GardenEditController {
     GardenVillage village,
     List<GardenItem> items, {
     bool winter = true,
+    List<GardenItem> followers = const [],
   }) {
     if (!item.spec.movable) return false;
     _dragging = item;
+    _followers = [
+      for (final f in followers)
+        if (f.uid != item.uid && f.spec.movable) f
+    ];
     _grabDx = item.x - fingerVillage.dx;
     _grabDy = item.y - fingerVillage.dy;
     _ghostX = item.x;
     _ghostY = item.y;
-    _ghostValid = canPlaceGardenItem(item, _ghostX, _ghostY, village, items,
-        winter: winter);
+    _ghostValid = _validAt(village, items, winter);
     _dragElapsed = 0;
-    _glides.remove(item.uid);
-    _bounces.remove(item.uid);
+    for (final it in [item, ..._followers]) {
+      _glides.remove(it.uid);
+      _bounces.remove(it.uid);
+    }
     return true;
   }
 
@@ -276,14 +331,7 @@ class GardenEditController {
     if (item == null) return;
     _ghostX = snapToGardenGrid(fingerVillage.dx + _grabDx);
     _ghostY = snapToGardenGrid(fingerVillage.dy + _grabDy);
-    _ghostValid = canPlaceGardenItem(
-      item,
-      _ghostX,
-      _ghostY,
-      village,
-      items,
-      winter: winter,
-    );
+    _ghostValid = _validAt(village, items, winter);
   }
 
   /// Sürüklemeyi bitirir: geçerliyse sıçrama başlatır, değilse 0.25 sn'de
@@ -292,22 +340,18 @@ class GardenEditController {
     final item = _dragging;
     if (item == null) return null;
     final nx = _ghostX, ny = _ghostY, valid = _ghostValid;
-    final moved = valid && (nx != item.x || ny != item.y);
+    final dx = nx - item.x, dy = ny - item.y;
+    final moved = valid && (dx != 0 || dy != 0);
+    final followers = _followers;
     _dragging = null;
+    _followers = const [];
     _dragElapsed = 0;
-    if (!valid) {
-      if (nx != item.x || ny != item.y) {
-        startGlide(
-          item.uid,
-          nx.toDouble(),
-          ny.toDouble(),
-          item.x.toDouble(),
-          item.y.toDouble(),
-          duration: kEditReturnDuration,
-        );
+    for (final it in [item, ...followers]) {
+      if (!valid) {
+        _glideBack(it, dx, dy);
+      } else {
+        triggerBounce(it.uid);
       }
-    } else {
-      triggerBounce(item.uid);
     }
     return GardenDropResult(
       item: item,
@@ -315,6 +359,19 @@ class GardenEditController {
       y: ny,
       valid: valid,
       moved: moved,
+      followers: followers,
+    );
+  }
+
+  void _glideBack(GardenItem it, int dx, int dy) {
+    if (dx == 0 && dy == 0) return;
+    startGlide(
+      it.uid,
+      (it.x + dx).toDouble(),
+      (it.y + dy).toDouble(),
+      it.x.toDouble(),
+      it.y.toDouble(),
+      duration: kEditReturnDuration,
     );
   }
 
@@ -322,18 +379,13 @@ class GardenEditController {
   void cancelDrag() {
     final item = _dragging;
     if (item == null) return;
-    final nx = _ghostX, ny = _ghostY;
+    final dx = _ghostX - item.x, dy = _ghostY - item.y;
+    final followers = _followers;
     _dragging = null;
+    _followers = const [];
     _dragElapsed = 0;
-    if (nx != item.x || ny != item.y) {
-      startGlide(
-        item.uid,
-        nx.toDouble(),
-        ny.toDouble(),
-        item.x.toDouble(),
-        item.y.toDouble(),
-        duration: kEditReturnDuration,
-      );
+    for (final it in [item, ...followers]) {
+      _glideBack(it, dx, dy);
     }
   }
 

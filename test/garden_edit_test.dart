@@ -157,6 +157,34 @@ void main() {
       expect(canPlaceGardenItem(lamp, 100, 120, v, items), isTrue);
     });
 
+    test('çit sırası birlikte taşınır; bir parça çakışırsa hepsi geri döner',
+        () {
+      final v = _testVillage();
+      final f1 = GardenItem('f1', 'picketFence', 30, 40);
+      final f2 = GardenItem('f2', 'picketFence', 54, 40);
+      final f3 = GardenItem('f3', 'picketFence', 78, 40);
+      final items = [...v.items, f1, f2, f3];
+      final edit = GardenEditController();
+      expect(
+          edit.startDrag(f2, const Offset(54, 38), v, items,
+              followers: [f1, f3]),
+          isTrue);
+      expect(edit.isLifted('f1') && edit.isLifted('f3'), isTrue);
+      // 10 birim yukarı: üç parça da boş çimende.
+      edit.updateDrag(const Offset(54, 28), v, items);
+      expect(edit.ghostValid, isTrue);
+      expect(edit.ghostFootprints, hasLength(3));
+      // Sağdaki parça yola (x=100) değecek kadar sağa: bütün sıra geçersiz.
+      edit.updateDrag(const Offset(66, 38), v, items);
+      expect(edit.ghostValid, isFalse);
+      edit.updateDrag(const Offset(54, 28), v, items);
+      final res = edit.endDrag()!;
+      expect(res.valid && res.moved, isTrue);
+      expect(res.followers.map((f) => f.uid), ['f1', 'f3']);
+      expect((res.x - f2.x, res.y - f2.y), (0, -10));
+      expect(edit.isLifted('f1'), isFalse);
+    });
+
     test('sürükleme, geçerli bırakma ve geçersiz bırakmada geri kayma', () {
       final v = _testVillage();
       final items = v.items;

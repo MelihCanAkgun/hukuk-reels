@@ -80,6 +80,8 @@ class InventoryItem {
     required this.boughtBy,
     required this.at,
     this.placedUid,
+    this.level = 1,
+    this.upgradeUntil,
   });
 
   /// Sunucudaki satır kimliği.
@@ -98,7 +100,40 @@ class InventoryItem {
   final String? placedUid;
 
   bool get placed => placedUid != null;
+
+  /// Sunucudaki düzey (yükseltme sürüyorsa hedef düzey).
+  final int level;
+
+  /// Süren yükseltmenin bitiş anı (ms); null ise inşaat yok.
+  final int? upgradeUntil;
+
+  bool upgrading(int nowMs) => upgradeUntil != null && upgradeUntil! > nowMs;
+
+  /// Bahçede görünen düzey: inşaat bitene kadar eski düzey.
+  int shownLevel(int nowMs) => upgrading(nowMs) ? level - 1 : level;
+
+  InventoryItem copyWith({
+    Object? placedUid = _keep,
+    int? level,
+    Object? upgradeUntil = _keep,
+  }) =>
+      InventoryItem(
+        id: id,
+        kind: kind,
+        variant: variant,
+        price: price,
+        boughtBy: boughtBy,
+        at: at,
+        placedUid:
+            identical(placedUid, _keep) ? this.placedUid : placedUid as String?,
+        level: level ?? this.level,
+        upgradeUntil: identical(upgradeUntil, _keep)
+            ? this.upgradeUntil
+            : upgradeUntil as int?,
+      );
 }
+
+const _keep = Object();
 
 /// Kumbara hareketi (geçmiş listesi için).
 @immutable
@@ -148,6 +183,13 @@ abstract class WalletApi {
 
   /// Bahçedeki satın alınmış eşyayı çantaya geri alır.
   Future<bool> stash(String uid);
+
+  /// Eşyayı bir üst düzeye yükseltmeye başlar. Başarıda null, değilse
+  /// kullanıcıya gösterilecek neden (altın yok, iki usta da meşgul...).
+  Future<String?> upgrade(int inventoryId);
+
+  /// Süren yükseltmeyi altınla hemen bitirir (başarıda null).
+  Future<String?> rush(int inventoryId);
 
   Future<void> refresh();
 }

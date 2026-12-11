@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/services/social_bridge.dart';
 import '../garden/garden_sync.dart';
 import 'shop_contract.dart';
+import 'upgrades.dart';
 
 /// Sunucu iletişim katmanı (testlerde sahte taşıyıcı verilebilir). Yanıtlar
 /// köprüyle aynı: hata `{error, status}`, oturum yoksa `{connected: false}`.
@@ -24,6 +25,8 @@ abstract class WalletTransport {
   Future<Map<String, dynamic>> sell(int id);
   Future<Map<String, dynamic>> place(int id, int x, int y);
   Future<Map<String, dynamic>> stash(String uid);
+  Future<Map<String, dynamic>> upgrade(int id);
+  Future<Map<String, dynamic>> rush(int id);
 }
 
 class _BridgeWalletTransport implements WalletTransport {
@@ -49,6 +52,12 @@ class _BridgeWalletTransport implements WalletTransport {
   @override
   Future<Map<String, dynamic>> stash(String uid) =>
       walletCall('shopStash', {'uid': uid});
+  @override
+  Future<Map<String, dynamic>> upgrade(int id) =>
+      walletCall('shopUpgrade', {'id': id});
+  @override
+  Future<Map<String, dynamic>> rush(int id) =>
+      walletCall('shopRush', {'id': id});
 }
 
 /// Gönderilmeyi bekleyen kazanç (iyimser gösterilir, kimliği sunucuda bir kez
@@ -296,6 +305,8 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
         'bought_by': i.boughtBy,
         'at': i.at,
         'placed_uid': i.placedUid,
+        'level': i.level,
+        'upgrade_until': i.upgradeUntil,
       };
 
   static InventoryItem? _itemFromJson(Object? j) {
@@ -310,6 +321,8 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
       boughtBy: (j['bought_by'] as num?)?.toInt() ?? 0,
       at: (j['at'] as num?)?.toInt() ?? 0,
       placedUid: j['placed_uid'] as String?,
+      level: (j['level'] as num?)?.toInt() ?? 1,
+      upgradeUntil: (j['upgrade_until'] as num?)?.toInt(),
     );
   }
 
@@ -443,7 +456,8 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
       ];
       _applyGold(r);
       _addHistory(
-          (r['refund'] as num?)?.toInt() ?? (it.price * kSellBack).round(),
+          (r['refund'] as num?)?.toInt() ??
+              (investedIn(it.price, it.level) * kSellBack).round(),
           'sell:${it.kind}');
       await _persist();
       return true;
@@ -452,14 +466,41 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
     }
   }
 
-  InventoryItem _with(InventoryItem i, String? uid) => InventoryItem(
-      id: i.id,
-      kind: i.kind,
-      variant: i.variant,
-      price: i.price,
-      boughtBy: i.boughtBy,
-      at: i.at,
-      placedUid: uid);
+  InventoryItem _with(InventoryItem i, String? uid) =>
+      i.copyWith(placedUid: uid);
+
+  @override
+  Future<String?> upgrade(int inventoryId) =>
+      _levelOp(inventoryId, _transport.upgrade, 'upgrade');
+
+  @override
+  Future<String?> rush(int inventoryId) =>
+      _levelOp(inventoryId, _transport.rush, 'rush');
+
+  Future<String?> _levelOp(int id,
+      Future<Map<String, dynamic>> Function(int) call, String reason) async {
+    try {
+      await _ensureLoaded();
+      final it = _inv.value.where((i) => i.id == id).firstOrNull;
+      if (it == null) return 'Eşya bulunamadı.';
+      final r = await call(id);
+      if (r['connected'] == false) {
+        return 'Bağlantı yok. İnternet bağlantını kontrol et.';
+      }
+      if (r['error'] != null) return '${r['error']}';
+      final next = _itemFromJson(r['item']);
+      if (next != null) {
+        _inv.value = [for (final i in _inv.value) i.id == id ? next : i];
+      }
+      _applyGold(r);
+      final cost = (r['cost'] as num?)?.toInt() ?? 0;
+      if (cost > 0) _addHistory(-cost, '$reason:${it.kind}');
+      await _persist();
+      return null;
+    } catch (_) {
+      return 'Bağlantı yok. İnternet bağlantını kontrol et.';
+    }
+  }
 
   @override
   Future<bool> place(int inventoryId, int x, int y) async {

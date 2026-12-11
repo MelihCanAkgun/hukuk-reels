@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hukuk_reels/features/shop/shop_catalog.dart';
 import 'package:hukuk_reels/features/shop/shop_contract.dart';
+import 'package:hukuk_reels/features/shop/upgrades.dart';
 import 'package:hukuk_reels/features/shop/wallet_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -87,6 +88,30 @@ class _FakeWallet implements WalletTransport {
     if (!online) return _down;
     inv.firstWhere((i) => i['placed_uid'] == uid)['placed_uid'] = null;
     return {'ok': true};
+  }
+
+  int now = 0;
+
+  @override
+  Future<Map<String, dynamic>> upgrade(int id) async {
+    if (!online) return _down;
+    final it = inv.firstWhere((i) => i['id'] == id);
+    final to = ((it['level'] as int?) ?? 1) + 1;
+    final cost = upgradeCost(it['price'] as int, to);
+    if (gold < cost) return {'error': 'Yeterli altın yok.'};
+    gold -= cost;
+    it['level'] = to;
+    it['upgrade_until'] = now + 60000;
+    return {'gold': gold, 'item': Map.of(it), 'cost': cost};
+  }
+
+  @override
+  Future<Map<String, dynamic>> rush(int id) async {
+    if (!online) return _down;
+    final it = inv.firstWhere((i) => i['id'] == id);
+    it['upgrade_until'] = null;
+    gold -= 1;
+    return {'gold': gold, 'item': Map.of(it), 'cost': 1};
   }
 }
 
@@ -203,6 +228,40 @@ void main() {
     expect(s.inventory.value.map((i) => i.id).toSet().length, 4);
     expect(s.history.value.first.delta, -rock.price * 4);
     expect(await s.buy(rock, count: 0), isFalse);
+  });
+
+  test('yükseltme formülleri sunucuyla aynı örnek sonuçları verir', () {
+    expect([upgradeCost(12, 2), upgradeCost(300, 3), upgradeCost(3, 2)],
+        [12, 600, 5]);
+    expect([
+      upgradeDuration('well', 300, 2).inMinutes,
+      upgradeDuration('gazebo', 750, 3).inMinutes,
+      upgradeDuration('hedge', 18, 3).inMinutes,
+    ], [
+      300,
+      720,
+      0
+    ]);
+    expect(rushCost(61 * 60000), 11);
+    expect(investedIn(300, 3), 1200);
+  });
+
+  test('yükseltme: düzey, inşaat süresi, hızlandırma ve hata nedeni', () async {
+    final (s, t, _) = await _make();
+    t.gold = 30;
+    await s.refresh();
+    await s.buy(rock);
+    final id = s.inventory.value.single.id;
+    expect(await s.upgrade(id), isNull);
+    final it = s.inventory.value.single;
+    expect((it.level, it.shownLevel(0), it.upgrading(0)), (2, 1, true));
+    expect(it.shownLevel(60001), 2);
+    expect(s.gold.value, 30 - rock.price - upgradeCost(rock.price, 2));
+    expect(await s.rush(id), isNull);
+    expect(s.inventory.value.single.upgrading(0), isFalse);
+    expect(await s.upgrade(id), 'Yeterli altın yok.');
+    t.online = false;
+    expect(await s.upgrade(id), contains('Bağlantı'));
   });
 
   test('place / stash / sell kuralları', () async {

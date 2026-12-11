@@ -8,16 +8,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../../core/services/sfx_service.dart';
+import '../../core/utils/pixel_canvas.dart';
 import '../../core/widgets/pressable.dart';
 import '../shop/bag_sheet.dart';
 import '../shop/earn.dart';
 import '../shop/gold_pill.dart';
 import '../shop/shop_contract.dart';
 import '../shop/shop_screen.dart';
+import '../shop/upgrades.dart';
 import '../shop/wallet_store.dart';
 import 'garden_audio.dart';
 import 'garden_cat.dart';
+import 'garden_decor_levels.dart' show paintLevelOverlay;
+import 'garden_decor_obstacles.dart' show paintScaffold;
 import 'garden_edit.dart';
+import 'garden_select_bar.dart';
 import 'garden_extras.dart' show kHiveSpot;
 import 'garden_gifts.dart';
 import 'garden_growth.dart';
@@ -146,6 +151,7 @@ class _GardenScreenState extends State<GardenScreen>
     ]).then((added) {
       if (added && mounted && _art == art) _repaint.value++;
     });
+    _ensureExtras();
   }
 
   Future<void> _waterPlant(GardenItem it) async {
@@ -334,6 +340,206 @@ class _GardenScreenState extends State<GardenScreen>
   GardenArt? _art;
   List<_Spot> _spots = const [];
   Timer? _clockTimer;
+  Timer? _upTimer;
+
+  // ---- Yükseltmeler (Clash of Clans usulü) ----
+  /// Bahçedeki market eşyaları: uid → çanta kaydı (düzey, inşaat).
+  Map<String, InventoryItem> _invByUid = const {};
+
+  /// Bitişi kutlanmamış inşaatlar (uid → bitiş anı).
+  final Map<String, int> _building = {};
+
+  /// "Yükselt"e bir kez basıldı; ikinci basış onaylar (yanlışlıkla harcama
+  /// olmasın).
+  String? _armed;
+  bool _upBusy = false;
+
+  void _onInventory() {
+    final now = _nowMs;
+    _invByUid = {
+      for (final i in WalletStore.instance.inventory.value)
+        if (i.placedUid != null) i.placedUid!: i
+    };
+    for (final i in _invByUid.values) {
+      if (i.upgrading(now)) _building[i.placedUid!] = i.upgradeUntil!;
+    }
+    _ensureExtras();
+    if (mounted) setState(() {});
+  }
+
+  /// Seçili eşyanın görünen düzeyi ve (inşaat sürüyorsa) 0..1 ilerlemesi.
+  (int level, double? progress)? _levelLook(String uid) {
+    final i = _invByUid[uid];
+    if (i == null || !kUpgradableKinds.contains(i.kind)) return null;
+    final now = _nowMs;
+    if (!i.upgrading(now)) return (i.level, null);
+    // Not: `1 << 40` JavaScript derlemesinde 0 olur; clamp yerine max.
+    final total =
+        max(1, upgradeDuration(i.kind, i.price, i.level).inMilliseconds);
+    return (i.level - 1, 1 - (i.upgradeUntil! - now) / total);
+  }
+
+  /// Düzey süsleri ve inşaat iskelelerini arka planda pişirir.
+  void _ensureExtras() {
+    final art = _art;
+    if (art == null) return;
+    final wanted = <String, PixelCanvas Function(GardenTime)>{};
+    for (final i in _invByUid.values) {
+      if (!kUpgradableKinds.contains(i.kind)) continue;
+      final k = gardenKind(i.kind);
+      if (k == null) continue;
+      final lv = i.shownLevel(_nowMs);
+      for (final l in {lv, i.level}) {
+        if (l >= 2) {
+          wanted['lvl:${i.kind}#${i.variant}@$l'] =
+              (t) => paintLevelOverlay(i.kind, i.variant, l, t);
+        }
+      }
+      if (i.upgrading(_nowMs)) {
+        for (var f = 0; f < 4; f++) {
+          wanted['scaf:${k.w}x${k.h}:$f'] = (_) => paintScaffold(k.w, k.h, f);
+        }
+      }
+    }
+    art.ensureExtras(wanted).then((added) {
+      if (added && mounted && _art == art) _repaint.value++;
+    });
+  }
+
+  /// Saniyede bir: biten inşaatı kutlar, seçim çubuğundaki süreyi günceller.
+  void _upgradeTick() {
+    if (!mounted) return;
+    final now = _nowMs;
+    final done = [
+      for (final e in _building.entries)
+        if (e.value <= now) e.key
+    ];
+    for (final uid in done) {
+      _building.remove(uid);
+      final it = _layout.itemByUid(uid);
+      final inv = _invByUid[uid];
+      if (it == null || inv == null) continue;
+      final wx = it.x.toDouble(), wy = _layout.worldY(it.y).toDouble();
+      _sfx('gift_sparkle', wx, wy - 8);
+      _fx.burst(wx, wy - 12, 16,
+          const [Color(0xFFFFD86A), Color(0xFFFFFFFF), Color(0xFFF28AB0)],
+          spread: 12, up: -10);
+      _fx.hearts(wx, wy - 18, 3);
+      _edit.triggerBounce(uid);
+      _say('${it.spec.label} ${inv.level}. düzeye yükseldi!');
+    }
+    if (done.isNotEmpty) _ensureExtras();
+    final sel = _sel;
+    if (done.isNotEmpty || (sel != null && _building.containsKey(sel))) {
+      setState(() {});
+    }
+  }
+
+  /// Seçili eşya (ya da seçili çit sırası) için yükseltme / hızlandırma.
+  Future<void> _upgradeSelected({required bool rush}) async {
+    final sel = _sel;
+    if (sel == null || _upBusy) return;
+    final uids = _selRow.length > 1 ? _selRow.toList() : [sel];
+    final invs = [
+      for (final u in uids)
+        if (_invByUid[u] case final i?) i
+    ];
+    if (invs.isEmpty) return;
+    final key = '${rush ? 'r' : 'u'}:$sel:${uids.length}';
+    if (_armed != key) {
+      setState(() => _armed = key);
+      _sfx('fence_tap', 0, 0, gain: .6, rate: 1.3);
+      return;
+    }
+    setState(() {
+      _armed = null;
+      _upBusy = true;
+    });
+    String? err;
+    var ok = 0;
+    for (final i in invs) {
+      final e = rush
+          ? await WalletStore.instance.rush(i.id)
+          : await WalletStore.instance.upgrade(i.id);
+      if (e == null) {
+        ok++;
+      } else {
+        err ??= e;
+      }
+    }
+    if (!mounted) return;
+    setState(() => _upBusy = false);
+    if (ok > 0) {
+      final now = _nowMs;
+      for (final u in uids) {
+        final it = _layout.itemByUid(u);
+        final inv = _invByUid[u];
+        if (it == null || inv == null) continue;
+        final wx = it.x.toDouble(), wy = _layout.worldY(it.y).toDouble();
+        _edit.triggerBounce(u);
+        if (inv.upgrading(now)) {
+          _sfx('knock_house', wx, wy - 6);
+          _fx.puff(wx, wy - 4);
+        } else {
+          _building.remove(u);
+          _sfx('gift_sparkle', wx, wy - 8);
+          _fx.burst(
+              wx, wy - 10, 10, const [Color(0xFFFFD86A), Color(0xFFFFFFFF)],
+              spread: 9, up: -8);
+        }
+      }
+      final first = _invByUid[sel];
+      if (first != null && first.upgrading(now)) {
+        _say(
+            'İnşaat başladı: ${formatUpgradeTime(Duration(milliseconds: first.upgradeUntil! - now))} sürecek.');
+      } else if (first != null) {
+        _say(ok > 1
+            ? '$ok parça ${first.level}. düzeye yükseldi!'
+            : '${gardenKind(first.kind)?.label ?? 'Eşya'} ${first.level}. düzeye yükseldi!');
+      }
+    }
+    if (err != null && ok < invs.length) _say(err);
+  }
+
+  /// Çubuktaki yükseltme düğmeleri.
+  List<GardenSelectAction> _upgradeActions(GardenItem it, bool rowOn) {
+    final i = _invByUid[it.uid];
+    if (i == null || !kUpgradableKinds.contains(i.kind)) return const [];
+    final now = _nowMs;
+    if (i.upgrading(now)) {
+      final left = i.upgradeUntil! - now;
+      final armed = _armed == 'r:${it.uid}:1';
+      return [
+        GardenSelectAction(Icons.bolt_rounded, armed ? 'Onayla' : 'Hızlandır',
+            () {
+          unawaited(_upgradeSelected(rush: true));
+        }, accent: true, enabled: !_upBusy, badge: '${rushCost(left)} altın'),
+      ];
+    }
+    if (i.level >= kMaxItemLevel) return const [];
+    final row = rowOn
+        ? [
+            for (final u in _selRow)
+              if (_invByUid[u] case final r? when r.level == i.level) r
+          ]
+        : [i];
+    final cost =
+        row.fold<int>(0, (a, r) => a + upgradeCost(r.price, r.level + 1));
+    final dur = upgradeDuration(i.kind, i.price, i.level + 1);
+    final key = 'u:${it.uid}:${rowOn ? _selRow.length : 1}';
+    final armed = _armed == key;
+    final busy = _building.length >= kUpgradeBuilders && dur > Duration.zero;
+    return [
+      GardenSelectAction(
+          Icons.arrow_upward_rounded, armed ? 'Onayla' : 'Yükselt', () {
+        unawaited(_upgradeSelected(rush: false));
+      },
+          accent: true,
+          enabled: !_upBusy && !busy && WalletStore.instance.gold.value >= cost,
+          badge: '$cost altın · ${formatUpgradeTime(dur)}'),
+    ];
+  }
+
   Timer? _lpTimer;
   ModalRoute<Object?>? _route;
   int _loadId = 0, _rebakeId = 0, _frame = -1;
@@ -348,7 +554,14 @@ class _GardenScreenState extends State<GardenScreen>
   Offset _pressDownScreen = Offset.zero;
   Offset _dragScreen = Offset.zero;
   bool _suppressTap = false;
-  (String, int, int)? _pendingLocalMove;
+  final Map<String, (int, int)> _pendingLocalMoves = {};
+
+  /// Clash of Clans usulü seçim: dokunulan eşya seçili kalır, alttaki çubuk
+  /// açılır; seçili eşya uzun basmadan doğrudan sürüklenir. [_selRow] doluysa
+  /// bütün çit sırası birlikte seçilidir.
+  String? _sel;
+  Set<String> _selRow = const {};
+  bool _pressOnSel = false;
   bool _resetDialogOpen = false;
 
   /// Patilerin yere değdiği yürüyüş kareleri (yandan, arkadan, önden).
@@ -392,7 +605,11 @@ class _GardenScreenState extends State<GardenScreen>
         if (mounted) GoldRewards.instance.maybeClaimDaily(context).ignore();
       });
     }
+    WalletStore.instance.inventory.addListener(_onInventory);
+    _onInventory();
     _ticker.start();
+    _upTimer =
+        Timer.periodic(const Duration(seconds: 1), (_) => _upgradeTick());
     _clockTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       _refreshPlants();
       final now = GardenTime.at(widget.clock());
@@ -449,6 +666,8 @@ class _GardenScreenState extends State<GardenScreen>
 
   @override
   void dispose() {
+    WalletStore.instance.inventory.removeListener(_onInventory);
+    _upTimer?.cancel();
     _sync.changes.removeListener(_onSyncChanged);
     _sync.stopPolling();
     _lpTimer?.cancel();
@@ -504,8 +723,16 @@ class _GardenScreenState extends State<GardenScreen>
     });
   }
 
+  int? _seenRev;
+
   void _onSyncChanged() {
     if (!mounted) return;
+    final sync = _sync;
+    if (sync is GardenSync && sync.rev != _seenRev) {
+      // Öteki oyuncunun yükseltmesi, alışverişi ya da yerleştirmesi.
+      if (_seenRev != null) WalletStore.instance.refresh();
+      _seenRev = sync.rev;
+    }
     final prev = _layout;
     final next = prev.withMoves(_syncMoves);
     final plantsBefore = Map.of(_growing);
@@ -518,13 +745,10 @@ class _GardenScreenState extends State<GardenScreen>
       final old = prev.itemByUid(it.uid);
       if (old == null || (old.x == it.x && old.y == it.y)) continue;
       changed = true;
-      final local = _pendingLocalMove;
-      if (local != null &&
-          local.$1 == it.uid &&
-          local.$2 == it.x &&
-          local.$3 == it.y) {
-        _pendingLocalMove = null;
-      } else if (_edit.dragging?.uid != it.uid) {
+      final local = _pendingLocalMoves[it.uid];
+      if (local != null && local.$1 == it.x && local.$2 == it.y) {
+        _pendingLocalMoves.remove(it.uid);
+      } else if (!_edit.isLifted(it.uid)) {
         // Öteki oyuncunun taşıması (veya sıfırlama): 0.6 sn yumuşak kayma.
         _edit.startGlide(
           it.uid,
@@ -805,6 +1029,9 @@ class _GardenScreenState extends State<GardenScreen>
     _pressPointer = e.pointer;
     _pressDownScreen = e.localPosition;
     _dragScreen = e.localPosition;
+    final hit =
+        _sel == null ? null : _findMovableAt(_screenToWorld(e.localPosition));
+    _pressOnSel = hit != null && (hit.uid == _sel || _selRow.contains(hit.uid));
     _lpTimer?.cancel();
     _lpTimer = Timer(kEditLongPress, _onLongPressReady);
   }
@@ -825,6 +1052,19 @@ class _GardenScreenState extends State<GardenScreen>
     if ((e.localPosition - _pressDownScreen).distance >= kEditMoveSlop) {
       _lpTimer?.cancel();
       _lpTimer = null;
+      if (_pressOnSel && _pointers.length == 1) {
+        // Seçili eşya: uzun basmaya gerek yok, parmakla birlikte kalkar.
+        _pressOnSel = false;
+        final world = _screenToWorld(_pressDownScreen);
+        final item = _findMovableAt(world);
+        if (item != null && _beginDrag(item, world)) {
+          _edit.updateDrag(
+              _screenToVillage(e.localPosition), _layout.village, _layout.items,
+              winter: _time.winter);
+          _repaint.value++;
+          return;
+        }
+      }
       _pressPointer = null;
     }
   }
@@ -873,14 +1113,29 @@ class _GardenScreenState extends State<GardenScreen>
     }
     final item = _findMovableAt(world);
     if (item == null) return;
+    _beginDrag(item, world);
+  }
+
+  /// [item] eşyasını (seçili çit sırasının parçasıysa bütün sırayla) kaldırır.
+  bool _beginDrag(GardenItem item, Offset world) {
+    final inRow = _selRow.contains(item.uid);
+    if (!inRow && _sel != item.uid) _select(item.uid);
+    final followers = inRow
+        ? _selRow
+            .where((uid) => uid != item.uid)
+            .map(_layout.itemByUid)
+            .whereType<GardenItem>()
+            .toList()
+        : const <GardenItem>[];
     final started = _edit.startDrag(
       item,
       Offset(world.dx, world.dy - _layout.ground),
       _layout.village,
       _layout.items,
       winter: _time.winter,
+      followers: followers,
     );
-    if (!started) return;
+    if (!started) return false;
     _suppressTap = true;
     _fling = Offset.zero;
     _snapT = -1;
@@ -892,6 +1147,7 @@ class _GardenScreenState extends State<GardenScreen>
     );
     if (_hint) setState(() => _hint = false);
     _repaint.value++;
+    return true;
   }
 
   GardenItem? _findMovableAt(Offset world) {
@@ -939,17 +1195,27 @@ class _GardenScreenState extends State<GardenScreen>
         spread: 14,
         up: 8,
       );
-      if (res.moved) {
-        _pendingLocalMove = (res.item.uid, res.x, res.y);
-        unawaited(_sync.save(GardenMove(
-          res.item.uid,
-          res.x,
-          res.y,
-          widget.clock().millisecondsSinceEpoch,
-        )));
+      final dx = res.x - res.item.x, dy = res.y - res.item.y;
+      final all = [
+        (res.item, res.x, res.y),
+        for (final f in res.followers) (f, f.x + dx, f.y + dy),
+      ];
+      var hopped = false;
+      for (final (it, nx, ny) in all) {
+        if (res.moved) {
+          _pendingLocalMoves[it.uid] = (nx, ny);
+          unawaited(_sync.save(GardenMove(
+            it.uid,
+            nx,
+            ny,
+            widget.clock().millisecondsSinceEpoch,
+          )));
+        }
+        if (_cat.hopAside(_layout.itemWorldFootprint(it.moved(nx, ny)))) {
+          hopped = true;
+        }
       }
-      final movedItem = res.item.moved(res.x, res.y);
-      if (_cat.hopAside(_layout.itemWorldFootprint(movedItem))) {
+      if (hopped) {
         _sfx('meow${1 + _rng.nextInt(3)}', _cat.x, _cat.y, rate: 1.12);
       }
     } else {
@@ -1054,11 +1320,133 @@ class _GardenScreenState extends State<GardenScreen>
       if (s.rect.contains(p)) consider(s.depth, () => s.onTap(p));
     }
     final a = act;
+    final hit = _findMovableAt(p);
     if (a != null) {
       a();
     } else {
       _groundTap(p);
     }
+    if (hit == null || !_selRow.contains(hit.uid)) _select(hit?.uid);
+  }
+
+  /// Bir eşyayı seçer (null: seçimi kaldırır); seçilen eşya hafifçe zıplar.
+  void _select(String? uid) {
+    if (uid == _sel && _selRow.isEmpty) return;
+    setState(() {
+      _sel = uid;
+      _selRow = const {};
+      _armed = null;
+    });
+    if (uid != null) _edit.triggerBounce(uid);
+  }
+
+  /// [it] ile aynı hizada, uç uca dizili aynı türden çit/çalı parçaları.
+  List<GardenItem> _rowOf(GardenItem it) {
+    if (!_chainKinds.contains(it.kind)) return [it];
+    // Aynı hizadaki aynı tür parçalar; aradaki boşluk en çok 2 birimse bitişik
+    // sayılır (köyün kendi çitleri 1 birim arayla dizili).
+    final same = [
+      for (final o in _layout.items)
+        if (o.kind == it.kind && o.y == it.y) o
+    ]..sort((a, b) => a.x.compareTo(b.x));
+    final step = it.spec.fw;
+    bool joined(GardenItem a, GardenItem b) {
+      final d = b.x - a.x;
+      return d >= step && d <= step + 2;
+    }
+
+    var i = same.indexWhere((o) => o.uid == it.uid);
+    if (i < 0) return [it];
+    var lo = i, hi = i;
+    while (lo > 0 && joined(same[lo - 1], same[lo])) {
+      lo--;
+    }
+    while (hi < same.length - 1 && joined(same[hi], same[hi + 1])) {
+      hi++;
+    }
+    return same.sublist(lo, hi + 1);
+  }
+
+  void _selectRow(GardenItem it) {
+    final row = _rowOf(it);
+    setState(() {
+      _sel = it.uid;
+      _selRow = {for (final r in row) r.uid};
+      _armed = null;
+    });
+    for (final r in row) {
+      _edit.triggerBounce(r.uid);
+    }
+    _sfx('fence_tap', it.x, _layout.worldY(it.y), rate: 1.15);
+    _say(
+        '${row.length} parça seçildi. Birini sürükle, hepsi birlikte taşınsın.');
+  }
+
+  Future<void> _stashSelected() async {
+    final uids = [
+      for (final u in (_selRow.isEmpty ? {_sel} : _selRow))
+        if (u != null && u.startsWith('shop-')) u
+    ];
+    if (uids.isEmpty) return;
+    _select(null);
+    var ok = 0;
+    for (final u in uids) {
+      if (await WalletStore.instance.stash(u)) ok++;
+    }
+    if (!mounted) return;
+    _say(ok == uids.length
+        ? (ok == 1 ? 'Çantana kaldırıldı.' : '$ok parça çantana kaldırıldı.')
+        : 'Kaldırılamadı. İnternet bağlantını kontrol et.');
+  }
+
+  Widget? _selBar() {
+    final uid = _sel;
+    if (uid == null || _edit.isDragging) return null;
+    final it = _layout.itemByUid(uid);
+    if (it == null) return null;
+    final shop = uid.startsWith('shop-');
+    final row = _chainKinds.contains(it.kind) ? _rowOf(it) : const [];
+    final rowOn = _selRow.length > 1;
+    final look = _levelLook(uid);
+    final inv = _invByUid[uid];
+    final now = _nowMs;
+    final upgrading = inv != null && inv.upgrading(now);
+    final freeBuilders = kUpgradeBuilders - _building.length;
+    final String subtitle;
+    if (upgrading) {
+      subtitle =
+          'İnşaat sürüyor · ${formatUpgradeTime(Duration(milliseconds: inv.upgradeUntil! - now))} kaldı';
+    } else if (rowOn) {
+      subtitle = '${_selRow.length} parça seçili · sürükleyince hepsi taşınır';
+    } else if (look != null &&
+        look.$1 < kMaxItemLevel &&
+        !kInstantUpgradeKinds.contains(it.kind)) {
+      subtitle =
+          'Ustalar: $freeBuilders/$kUpgradeBuilders boşta · sürükleyerek taşı';
+    } else if (look != null && look.$1 >= kMaxItemLevel) {
+      subtitle = 'En yüksek düzey · sürükleyerek taşı';
+    } else {
+      subtitle = 'Sürükleyerek taşıyabilirsin';
+    }
+    return GardenSelectBar(
+      title: rowOn ? '${it.spec.label} sırası' : it.spec.label,
+      subtitle: subtitle,
+      level: look?.$1,
+      progress: look?.$2,
+      onClose: () => _select(null),
+      actions: [
+        ..._upgradeActions(it, rowOn),
+        if (row.length > 1 && !rowOn)
+          GardenSelectAction(
+              Icons.linear_scale_rounded, 'Sırayı seç', () => _selectRow(it),
+              badge: '${row.length} parça'),
+        if (shop)
+          GardenSelectAction(
+              Icons.backpack_rounded, rowOn ? 'Sırayı kaldır' : 'Çantaya', () {
+            unawaited(_stashSelected());
+          }),
+      ],
+    );
   }
 
   void _tapCat() {
@@ -1761,7 +2149,19 @@ class _GardenScreenState extends State<GardenScreen>
               ),
             ]),
           ),
-          if (_hint)
+          if (_selBar() case final bar?)
+            Positioned(
+              left: 10,
+              right: 10,
+              bottom: mq.padding.bottom + 10,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: bar,
+                ),
+              ),
+            )
+          else if (_hint)
             Positioned(
               left: 0,
               right: 0,
@@ -1943,8 +2343,12 @@ class _GardenPainter extends CustomPainter {
   }
 
   void _drawGhostFootprint(Canvas canvas, GardenLayout l) {
-    final fp = s._edit.ghostFootprint;
-    if (fp == null) return;
+    for (final fp in s._edit.ghostFootprints) {
+      _ghostRect(canvas, l, fp);
+    }
+  }
+
+  void _ghostRect(Canvas canvas, GardenLayout l, Rectangle<int> fp) {
     final x = fp.left.toDouble();
     final y = (l.ground + fp.top).toDouble();
     final w = fp.width.toDouble();
@@ -1958,6 +2362,63 @@ class _GardenPainter extends CustomPainter {
     canvas.drawRect(Rect.fromLTWH(x, y, 1, h), edge);
     canvas.drawRect(Rect.fromLTWH(x + w - 1, y, 1, h), edge);
   }
+
+  void _drawSelection(Canvas canvas, GardenLayout l) {
+    final sel = s._sel;
+    if (sel == null) return;
+    final uids = s._selRow.isEmpty ? {sel} : s._selRow;
+    final a = .45 + .35 * (.5 + .5 * sin(s._fx.t * 6));
+    final edge = Paint()..color = Color.fromRGBO(255, 255, 255, a);
+    final fill = Paint()..color = Color.fromRGBO(255, 255, 255, a * .22);
+    for (final uid in uids) {
+      final it = l.itemByUid(uid);
+      if (it == null) continue;
+      final vf = s._edit.visualVillageFoot(it);
+      final fp = it.moved(vf.dx.round(), vf.dy.round()).footprint;
+      final r = Rect.fromLTWH(fp.left - 1.0, l.ground + fp.top - 1.0,
+          fp.width + 2.0, fp.height + 2.0);
+      canvas.drawRect(r, fill);
+      canvas.drawRect(Rect.fromLTWH(r.left, r.top, r.width, 1), edge);
+      canvas.drawRect(Rect.fromLTWH(r.left, r.bottom - 1, r.width, 1), edge);
+      canvas.drawRect(Rect.fromLTWH(r.left, r.top, 1, r.height), edge);
+      canvas.drawRect(Rect.fromLTWH(r.right - 1, r.top, 1, r.height), edge);
+      // Köşelerde CoC'deki gibi dışa bakan küçük oklar.
+      final cx = r.center.dx.roundToDouble(), cy = r.center.dy.roundToDouble();
+      canvas.drawRect(Rect.fromLTWH(r.left - 3, cy - 1, 2, 2), edge);
+      canvas.drawRect(Rect.fromLTWH(r.right + 1, cy - 1, 2, 2), edge);
+      canvas.drawRect(Rect.fromLTWH(cx - 1, r.top - 3, 2, 2), edge);
+      canvas.drawRect(Rect.fromLTWH(cx - 1, r.bottom + 1, 2, 2), edge);
+    }
+  }
+
+  /// Yükseltilmiş eşyanın düzey süsü; inşaat sürüyorsa iskele ve ilerleme
+  /// çubuğu.
+  void _drawLevel(Canvas canvas, GardenItem it, double x, double y) {
+    final look = s._levelLook(it.uid);
+    if (look == null) return;
+    final (level, progress) = look;
+    if (level >= 2) {
+      final o = art.props['lvl:${it.kind}#${it.variant}@$level'];
+      if (o != null) _image(canvas, o, x, y);
+    }
+    if (progress == null) return;
+    final k = it.spec;
+    final f = (s._fx.t * 4).floor() % 4;
+    final scaf = art.props['scaf:${k.w}x${k.h}:$f'];
+    if (scaf != null) _image(canvas, scaf, x, y);
+    final w = max(12.0, (k.w * .8).roundToDouble());
+    final bx = (x + (k.w - w) / 2).roundToDouble(), by = y - 4;
+    canvas.drawRect(Rect.fromLTWH(bx - 1, by - 1, w + 2, 4), _barEdge);
+    canvas.drawRect(Rect.fromLTWH(bx, by, w, 2), _barBack);
+    canvas.drawRect(
+        Rect.fromLTWH(
+            bx, by, (w * progress.clamp(0.0, 1.0)).roundToDouble(), 2),
+        _barFill);
+  }
+
+  static final _barEdge = Paint()..color = const Color(0xFF2E2018);
+  static final _barBack = Paint()..color = const Color(0xFF6B4A30);
+  static final _barFill = Paint()..color = const Color(0xFF7CD65A);
 
   void _drawItemSprite(
     Canvas canvas,
@@ -1977,6 +2438,7 @@ class _GardenPainter extends CustomPainter {
 
     if (it.kind == 'swing' && !lifted) {
       _sliced(canvas, img, topX, topY, fx.pendulumOf(uid), _pendulumShift);
+      _drawLevel(canvas, it, topX, topY);
       return;
     }
     if (_bendKinds.contains(it.kind) && !lifted) {
@@ -1985,10 +2447,12 @@ class _GardenPainter extends CustomPainter {
       if (it.kind == 'bigPine' && art.time.christmas) {
         fx.paintPineLights(canvas, art.time, topX, topY, amp);
       }
+      _drawLevel(canvas, it, topX, topY);
       return;
     }
 
     _image(canvas, img, topX + wob, topY);
+    _drawLevel(canvas, it, topX + wob, topY);
 
     switch (it.kind) {
       case 'bigPine' when art.time.christmas:
@@ -2063,10 +2527,12 @@ class _GardenPainter extends CustomPainter {
     void add(num y, VoidCallback f) =>
         drawList.add((y.toDouble(), drawList.length, f));
 
-    final dragUid = edit.dragging?.uid;
+    // Seçili eşyanın (veya çit sırasının) ayak izi: yanıp sönen beyaz çerçeve.
+    if (!edit.isDragging) _drawSelection(canvas, l);
+
     for (final it in l.items) {
       if (it.kind == 'snowman' && !art.time.winter) continue;
-      if (it.uid == dragUid) continue;
+      if (edit.isLifted(it.uid)) continue;
       final vf = edit.visualVillageFoot(it);
       final footX = vf.dx.roundToDouble();
       final footY = (l.ground + vf.dy).roundToDouble();
@@ -2164,7 +2630,7 @@ class _GardenPainter extends CustomPainter {
       for (final it in l.items) {
         final look = s._growing[it.uid];
         if (drop == null || look == null || look.$3 == Thirst.ok) continue;
-        if (it.uid == edit.dragging?.uid) continue;
+        if (edit.isLifted(it.uid)) continue;
         final vf = edit.visualVillageFoot(it);
         final bob = (sin(fx.t * 3 + it.x) * 1.5).roundToDouble();
         _image(canvas, drop, vf.dx.roundToDouble() - 4,
@@ -2173,11 +2639,22 @@ class _GardenPainter extends CustomPainter {
     }
 
     // Sürüklenen eşya: 1+ birim havada, ayağında yumuşak gölge, en üstte.
+    // Sıra parçaları önden arkaya, elde tutulan eşyayla aynı havada.
+    final lift0 = edit.dragLift.roundToDouble();
+    for (final f in [...edit.followers]..sort((a, b) => a.y.compareTo(b.y))) {
+      final gx = (f.x + edit.ghostDx).toDouble();
+      final gy = (l.ground + f.y + edit.ghostDy).toDouble();
+      final w = f.spec.fw.toDouble();
+      canvas.drawRect(Rect.fromLTWH(gx - w / 2, gy - 1, w, 2), _dragShadow);
+      _drawItemSprite(
+          canvas, f, gx - f.spec.ax, gy - f.spec.ay - lift0, gx, gy - lift0,
+          lifted: true);
+    }
     final dragged = edit.dragging;
     if (dragged != null) {
       final gx = edit.ghostX.toDouble();
       final gy = (l.ground + edit.ghostY).toDouble();
-      final lift = edit.dragLift.roundToDouble();
+      final lift = lift0;
       final swW = dragged.spec.fw.toDouble();
       canvas.drawRect(Rect.fromLTWH(gx - swW / 2, gy - 1, swW, 2), _dragShadow);
       canvas.drawRect(

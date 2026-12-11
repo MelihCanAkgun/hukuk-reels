@@ -208,7 +208,7 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
   @visibleForTesting
   int get pendingCount => _pending.length;
 
-  @visibleForTesting
+  /// Sunucudaki bahçe sürümü (her taşıma, yükseltme, sulamada artar).
   int? get rev => _rev;
 
   @visibleForTesting
@@ -600,7 +600,9 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
       await _persist();
     }
     if (pendingChanged) _syncObservers();
-    if (movesChanged) _notify();
+    // Sürüm değişip taşıma değişmediyse de (yükseltme, sulama) dinleyenler
+    // haber alır: bahçe ekranı kumbarayı ve çantayı yeniler.
+    if (movesChanged || metaChanged) _notify();
     return movesChanged;
   }
 

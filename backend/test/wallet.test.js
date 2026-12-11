@@ -4,7 +4,8 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import worker, {tokenHash} from '../src/worker.js';
 import {EARN_MAX, EARN_DAILY_CAP, SHOP_ITEMS, GROWTH, grownMs, canWater, isGrown,
-  seasonOfMonth, istanbulDay, WATER_SPAN_MS, WATER_COOLDOWN_MS} from '../src/wallet.js';
+  seasonOfMonth, istanbulDay, WATER_SPAN_MS, WATER_COOLDOWN_MS, UPGRADABLE, INSTANT_UPGRADE, BUILDERS, MAX_LEVEL,
+  upgradeCost, upgradeMs, rushCost} from '../src/wallet.js';
 
 const tokens = ['a'.repeat(43), 'b'.repeat(43)];
 const testToken = 'c'.repeat(43);
@@ -317,4 +318,79 @@ test('migration 0018 creates the wallet tables and the move columns', () => {
   db.prepare("INSERT INTO garden_moves(uid, x, y, at, by_player, kind, variant) VALUES ('shop-1', 1, 2, 3, 1, 'gnome', 1)").run();
   db.prepare("INSERT INTO inventory(kind, price, bought_by, at, placed_uid) VALUES ('a', 1, 1, 1, 'shop-1')").run();
   assert.throws(() => db.prepare("INSERT INTO inventory(kind, price, bought_by, at, placed_uid) VALUES ('b', 1, 1, 1, 'shop-1')").run());
+});
+
+test('upgrade: costs gold, uses one of two builders, finishes by time; fences are instant', async () => {
+  setNow(BASE);
+  const {db, call} = await setup();
+  db.prepare("INSERT INTO wallet_ledger(player, delta, reason, day, at) VALUES (1, 5000, 'earn:test', '2026-12-09', 0)").run();
+  const buy = async kind => (await call('/shop/buy', {kind, variant: 0})).data.item;
+  const well = await buy('well'), lamp = await buy('lamp'), bench = await buy('bench'), fence = await buy('picketFence');
+  assert.equal(well.level, 1);
+  // 2. düzey: alış fiyatı kadar, süre fiyatla (kuyu 300 → 5 sa).
+  let r = await call('/shop/upgrade', {id: well.id});
+  assert.equal(r.status, 200);
+  assert.equal(r.data.cost, 300);
+  assert.equal(r.data.item.level, 2);
+  assert.equal(r.data.item.upgrade_until, BASE + 300 * 60000);
+  assert.equal((await call('/shop/upgrade', {id: well.id})).status, 409); // zaten sürüyor
+  assert.equal((await call('/shop/upgrade', {id: lamp.id}, {id: 1})).status, 200); // ikinci usta
+  r = await call('/shop/upgrade', {id: bench.id});
+  assert.equal(r.status, 409);
+  assert.match(r.data.error, /usta/);
+  // Çit usta beklemez, anında yükselir.
+  r = await call('/shop/upgrade', {id: fence.id});
+  assert.equal(r.status, 200);
+  assert.equal(r.data.item.upgrade_until, null);
+  // Lamba (90) 90 dk sonra biter; usta boşalır.
+  setNow(BASE + 91 * 60000);
+  assert.equal((await call('/shop/upgrade', {id: bench.id})).status, 200);
+  // Hızlandırma: kalan süre / 6 dk altın.
+  const before = (await call('/wallet')).data.gold;
+  r = await call('/shop/rush', {id: well.id});
+  assert.equal(r.status, 200);
+  assert.equal(r.data.cost, Math.ceil((300 - 91) / 6));
+  assert.equal(r.data.item.upgrade_until, null);
+  assert.equal((await call('/wallet')).data.gold, before - r.data.cost);
+  assert.equal((await call('/shop/rush', {id: well.id})).status, 409);
+  // 3. düzey iki kat; 4. düzey yok.
+  r = await call('/shop/upgrade', {id: well.id});
+  assert.equal(r.data.cost, 600);
+  assert.equal(r.data.item.level, 3);
+  await call('/shop/rush', {id: well.id});
+  assert.equal((await call('/shop/upgrade', {id: well.id})).status, 409);
+  // Yükseltilemeyen tür.
+  const rock = await buy('rock');
+  assert.equal((await call('/shop/upgrade', {id: rock.id})).status, 409);
+  // Satış: alış + yükseltmelerin yarısı (300 + 300 + 600) / 2.
+  r = await call('/shop/sell', {id: well.id});
+  assert.equal(r.data.refund, 600);
+  // Altın yetmezse hiçbir şey değişmez.
+  db.prepare("INSERT INTO wallet_ledger(player, delta, reason, day, at) VALUES (1, ?, 'spend:test', '2026-12-09', 0)")
+    .run(-(await call('/wallet')).data.gold);
+  const gz = db.prepare("INSERT INTO inventory(kind, price, bought_by, at) VALUES ('gazebo', 750, 1, 0) RETURNING id").get();
+  assert.equal((await call('/shop/upgrade', {id: gz.id})).status, 409);
+  assert.equal(db.prepare('SELECT level FROM inventory WHERE id = ?').get(gz.id).level, 1);
+});
+
+test('migration 0019 adds level columns with level 1 default', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE players (id INTEGER PRIMARY KEY); INSERT INTO players(id) VALUES (1);');
+  for (const m of ['0017_garden_layout', '0018_wallet', '0019_upgrades'])
+    db.exec(readFileSync(new URL(`../migrations/${m}.sql`, import.meta.url), 'utf8'));
+  db.prepare("INSERT INTO inventory(kind, price, bought_by, at) VALUES ('well', 300, 1, 1)").run();
+  assert.deepEqual({...db.prepare('SELECT level, upgrade_until FROM inventory').get()}, {level: 1, upgrade_until: null});
+});
+
+test('parity: upgrade rules match upgrades.dart', () => {
+  const src = dart('lib/features/shop/upgrades.dart');
+  const set = name => new Set([...src.match(new RegExp(name + ' = \\{([^}]*)\\}'))[1].matchAll(/'(\w+)'/g)].map(m => m[1]));
+  assert.deepEqual(set('kUpgradableKinds'), UPGRADABLE);
+  assert.deepEqual(set('kInstantUpgradeKinds'), INSTANT_UPGRADE);
+  assert.equal(Number(src.match(/kUpgradeBuilders = (\d+)/)[1]), BUILDERS);
+  assert.equal(Number(src.match(/kMaxItemLevel = (\d+)/)[1]), MAX_LEVEL);
+  // Dart formülleri birkaç örnekte aynı sonucu vermeli (Dart testinde de aynı sayılar).
+  assert.deepEqual([upgradeCost(12, 2), upgradeCost(300, 3), upgradeCost(3, 2)], [12, 600, 5]);
+  assert.deepEqual([upgradeMs('well', 300, 2), upgradeMs('gazebo', 750, 3), upgradeMs('hedge', 18, 3)].map(x => x / 60000), [300, 720, 0]);
+  assert.equal(rushCost(61 * 60000), 11);
 });

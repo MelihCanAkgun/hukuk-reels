@@ -151,7 +151,37 @@ async function earnedToday(env, player, day) {
     `SELECT COALESCE(SUM(delta), 0) AS g FROM wallet_ledger
      WHERE player = ? AND day = ? AND reason LIKE 'earn:%' AND reason <> 'earn:daily'`).bind(player, day).first()).g;
 }
-const itemJson = r => ({id: r.id, kind: r.kind, variant: r.variant, price: r.price, bought_by: r.bought_by, at: r.at, placed_uid: r.placed_uid});
+const itemJson = r => ({id: r.id, kind: r.kind, variant: r.variant, price: r.price, bought_by: r.bought_by, at: r.at,
+  placed_uid: r.placed_uid, level: r.level || 1, upgrade_until: r.upgrade_until || null});
+const INV_COLS = 'id, kind, variant, price, bought_by, at, placed_uid, level, upgrade_until';
+
+// ---- Yükseltmeler (Clash of Clans usulü) ----
+/** Yükseltilebilen türler (istemcideki kUpgradableKinds ile aynı). */
+export const UPGRADABLE = new Set(['picketFence', 'hedge', 'lamp', 'bench', 'well', 'fountain', 'gazebo',
+  'catHouse', 'apiary', 'birdhouse', 'mailbox', 'toolShed', 'heartBench', 'catTree']);
+export const MAX_LEVEL = 3;
+/** Aynı anda en çok iki inşaat (ikinizin birer ustası). */
+export const BUILDERS = 2;
+/** Çit ve çalı CoC duvarları gibi anında yükselir, usta gerektirmez. */
+export const INSTANT_UPGRADE = new Set(['picketFence', 'hedge']);
+const MIN = 60000;
+/** [toLevel] düzeyine yükseltme bedeli: 2. düzey alış fiyatı, 3. düzey iki katı. */
+export const upgradeCost = (price, toLevel) => Math.max(5, Math.round(price * (toLevel === 2 ? 1 : 2)));
+/** Yükseltme süresi (ms): fiyatla büyür; 2. düzey 10 dk..6 sa, 3. düzey 30 dk..12 sa. */
+export function upgradeMs(kind, price, toLevel) {
+  if (INSTANT_UPGRADE.has(kind)) return 0;
+  return toLevel === 2
+    ? Math.min(6 * 60, Math.max(10, price)) * MIN
+    : Math.min(12 * 60, Math.max(30, price * 2)) * MIN;
+}
+/** Kalan süreyi hemen bitirme bedeli: her başlayan 6 dakika için 1 altın. */
+export const rushCost = leftMs => Math.max(1, Math.ceil(leftMs / (6 * MIN)));
+/** Eşyaya harcanan toplam (alış + yükseltmeler); satışta yarısı geri döner. */
+export function investedIn(price, level) {
+  let t = price;
+  for (let l = 2; l <= level; l++) t += upgradeCost(price, l);
+  return t;
+}
 
 /** Bitki satırı -> istemci biçimi. */
 export const plantJson = r => ({uid: r.uid, kind: r.kind, planted_at: r.planted_at, waterings: JSON.parse(r.waterings)});
@@ -234,7 +264,7 @@ async function buy(env, player, data) {
     env.DB.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
       INSERT INTO inventory(kind, variant, price, bought_by, at)
       SELECT ?, ?, ?, ?, ? FROM n WHERE EXISTS (SELECT 1 FROM wallet_ledger WHERE ref = ?)
-      RETURNING id, kind, variant, price, bought_by, at, placed_uid`)
+      RETURNING ${INV_COLS}`)
       .bind(count, kind, variant, price, player.id, now, ref),
   ]);
   if (!led.length || inv.length !== count) fail('Yeterli altın yok.', 409);
@@ -252,14 +282,73 @@ async function sell(env, player, data) {
   const [led, del] = await batch(env, [
     env.DB.prepare(`INSERT INTO wallet_ledger(player, delta, reason, day, at, ref)
       SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM inventory WHERE id = ? AND placed_uid IS NULL) RETURNING id`)
-      .bind(player.id, Math.round(row.price * SELL_BACK), 'sell:' + row.kind, istanbulDay(now), now, ref, id),
+      .bind(player.id, refundOf(row), 'sell:' + row.kind, istanbulDay(now), now, ref, id),
     env.DB.prepare(`DELETE FROM inventory WHERE id = ? AND placed_uid IS NULL
       AND EXISTS (SELECT 1 FROM wallet_ledger WHERE ref = ?) RETURNING id`).bind(id, ref),
     env.DB.prepare('DELETE FROM garden_plants WHERE uid = ? AND NOT EXISTS (SELECT 1 FROM inventory WHERE id = ?)')
       .bind('shop-' + id, id),
   ]);
   if (!led.length || !del.length) fail('Eşya satılamadı.', 409);
-  return {gold: await gold(env), refund: Math.round(row.price * SELL_BACK)};
+  return {gold: await gold(env), refund: refundOf(row)};
+}
+
+const refundOf = row => Math.round(investedIn(row.price, row.level || 1) * SELL_BACK);
+
+async function upgrade(env, player, data) {
+  const id = data && data.id;
+  if (!Number.isSafeInteger(id)) fail('Geçersiz eşya.');
+  const row = await env.DB.prepare('SELECT * FROM inventory WHERE id = ?').bind(id).first();
+  if (!row) fail('Eşya bulunamadı.', 404);
+  if (!UPGRADABLE.has(row.kind)) fail('Bu eşya yükseltilemez.', 409);
+  const now = Date.now(), level = row.level || 1;
+  if (row.upgrade_until && row.upgrade_until > now) fail('Bu eşya zaten yükseltiliyor.', 409);
+  if (level >= MAX_LEVEL) fail('Bu eşya en yüksek düzeyde.', 409);
+  const to = level + 1, cost = upgradeCost(row.price, to), ms = upgradeMs(row.kind, row.price, to);
+  const until = ms ? now + ms : null;
+  // Aynı düzey iki kez ödenmez (ref tekil); usta sayısı ve altın tek koşulda.
+  const ref = `up-${id}-${to}`;
+  const [led, upd] = await batch(env, [
+    env.DB.prepare(`INSERT OR IGNORE INTO wallet_ledger(player, delta, reason, day, at, ref)
+      SELECT ?1, ?2, ?3, ?4, ?5, ?6
+      WHERE (SELECT COALESCE(SUM(delta), 0) FROM wallet_ledger) >= ?7
+      AND (?8 = 0 OR (SELECT COUNT(*) FROM inventory WHERE upgrade_until > ?5) < ?9)
+      AND EXISTS (SELECT 1 FROM inventory WHERE id = ?10 AND level = ?11) RETURNING id`)
+      .bind(player.id, -cost, 'upgrade:' + row.kind, istanbulDay(now), now, ref, cost, ms, BUILDERS, id, level),
+    env.DB.prepare(`UPDATE inventory SET level = ?, upgrade_until = ?, upgrade_by = ?
+      WHERE id = ? AND level = ? AND EXISTS (SELECT 1 FROM wallet_ledger WHERE ref = ? AND at = ?)
+      RETURNING ${INV_COLS}`).bind(to, until, player.id, id, level, ref, now),
+  ]);
+  if (!led.length || !upd.length) {
+    if (ms) {
+      const busy = await env.DB.prepare('SELECT COUNT(*) AS n FROM inventory WHERE upgrade_until > ?').bind(now).first();
+      if (busy.n >= BUILDERS) fail('İki usta da meşgul. Bir inşaatın bitmesini bekle.', 409);
+    }
+    fail('Yeterli altın yok.', 409);
+  }
+  if (row.placed_uid) await bumpRev(env);
+  return {gold: await gold(env), item: itemJson(upd[0]), cost};
+}
+
+async function rush(env, player, data) {
+  const id = data && data.id;
+  if (!Number.isSafeInteger(id)) fail('Geçersiz eşya.');
+  const row = await env.DB.prepare('SELECT * FROM inventory WHERE id = ?').bind(id).first();
+  if (!row) fail('Eşya bulunamadı.', 404);
+  const now = Date.now();
+  if (!row.upgrade_until || row.upgrade_until <= now) fail('Süren bir yükseltme yok.', 409);
+  const cost = rushCost(row.upgrade_until - now), ref = `rush-${id}-${row.level}`;
+  const [led, upd] = await batch(env, [
+    env.DB.prepare(`INSERT OR IGNORE INTO wallet_ledger(player, delta, reason, day, at, ref)
+      SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE (SELECT COALESCE(SUM(delta), 0) FROM wallet_ledger) >= ?7
+      AND EXISTS (SELECT 1 FROM inventory WHERE id = ?8 AND upgrade_until > ?5) RETURNING id`)
+      .bind(player.id, -cost, 'rush:' + row.kind, istanbulDay(now), now, ref, cost, id),
+    env.DB.prepare(`UPDATE inventory SET upgrade_until = NULL
+      WHERE id = ? AND EXISTS (SELECT 1 FROM wallet_ledger WHERE ref = ? AND at = ?) RETURNING ${INV_COLS}`)
+      .bind(id, ref, now),
+  ]);
+  if (!led.length || !upd.length) fail('Yeterli altın yok.', 409);
+  if (row.placed_uid) await bumpRev(env);
+  return {gold: await gold(env), item: itemJson(upd[0]), cost};
 }
 
 async function place(env, player, data) {
@@ -314,7 +403,7 @@ export async function walletRoute(env, player, url, method, data) {
 
   if (path === '/wallet' && method === 'GET') {
     const {results: inventory} = await env.DB.prepare(
-      'SELECT id, kind, variant, price, bought_by, at, placed_uid FROM inventory ORDER BY id').all();
+      `SELECT ${INV_COLS} FROM inventory ORDER BY id`).all();
     const {results: history} = await env.DB.prepare(
       'SELECT delta, reason, player, at FROM wallet_ledger WHERE delta <> 0 ORDER BY id DESC LIMIT 30').all();
     return {
@@ -330,6 +419,8 @@ export async function walletRoute(env, player, url, method, data) {
     if (path === '/shop/sell') return sell(env, player, data);
     if (path === '/shop/place') return place(env, player, data);
     if (path === '/shop/stash') return stash(env, player, data);
+    if (path === '/shop/upgrade') return upgrade(env, player, data);
+    if (path === '/shop/rush') return rush(env, player, data);
   }
   fail('Bulunamadı.', 404);
 }
