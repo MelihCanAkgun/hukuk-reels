@@ -2,12 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/services/social_bridge.dart';
 import 'garden_growth.dart';
+import 'garden_obstacles.dart';
 import 'garden_items.dart';
 
 /// Sunucu iletişim katmanı (testlerde sahte taşıyıcı verilebilir).
@@ -18,6 +19,11 @@ abstract class GardenTransport {
 
   /// Bitkiyi sular (iki oyuncu da sulayabilir). Varsayılan: çevrimdışı.
   Future<Map<String, dynamic>> water(String uid) async =>
+      const {'connected': false};
+
+  /// Engel isteği: [op] 'spawn' ya da 'clear'. Varsayılan: çevrimdışı.
+  Future<Map<String, dynamic>> obstacle(
+          String op, Map<String, Object> body) async =>
       const {'connected': false};
 }
 
@@ -96,6 +102,11 @@ class _BridgeGardenTransport implements GardenTransport {
   @override
   Future<Map<String, dynamic>> water(String uid) =>
       walletCall('gardenWater', {'uid': uid});
+
+  @override
+  Future<Map<String, dynamic>> obstacle(String op, Map<String, Object> body) =>
+      walletCall(
+          op == 'clear' ? 'gardenObstacleClear' : 'gardenObstacleSpawn', body);
 }
 
 enum _RefreshOutcome { ok, disconnected, transientError, forbidden }
@@ -165,6 +176,7 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
   final _pending = <String, GardenMove>{};
   var _pieces = <String, GardenShopPiece>{};
   var _plants = <String, PlantState>{};
+  var _obstacles = <GardenObstacle>[];
   final _changes = ValueNotifier<int>(0);
 
   SharedPreferences? _prefs;
@@ -242,6 +254,57 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
   Map<String, PlantState> get plants {
     moves;
     return Map.unmodifiable(_plants);
+  }
+
+  /// Bahçedeki engeller (ot, taş…); değişince [changes] haber verir.
+  List<GardenObstacle> get obstacles {
+    moves;
+    return List.unmodifiable(_obstacles);
+  }
+
+  /// Engeli temizler. Başarılıysa sunucu yanıtı (`gold`, `amount`), değilse
+  /// `error` ya da `connected: false` taşıyan harita döner.
+  Future<Map<String, dynamic>> clearObstacle(int id) async {
+    if (_disposed) return const {'connected': false};
+    try {
+      final r = await _transport.obstacle('clear', {'id': id});
+      if (_disposed || r['connected'] == false) return r;
+      if (r['error'] == null || '${r['error']}'.contains('zaten')) {
+        _obstacles = [
+          for (final o in _obstacles)
+            if (o.id != id) o
+        ];
+        await _ensureLoaded();
+        await _persist();
+        _notify();
+        _rev = null;
+      }
+      return r;
+    } catch (_) {
+      return const {'connected': false};
+    }
+  }
+
+  /// Boş bir yerde yeni engel önerir; sunucu sıklığı ve sayıyı denetler.
+  /// Engel çıktıysa true.
+  Future<bool> spawnObstacle(String kind, int variant, int x, int y) async {
+    if (_disposed) return false;
+    try {
+      final r = await _transport.obstacle(
+          'spawn', {'kind': kind, 'variant': variant, 'x': x, 'y': y});
+      final o = GardenObstacle.fromJson(r);
+      if (_disposed || r['error'] != null || o == null) return false;
+      if (!_obstacles.any((e) => e.id == o.id)) {
+        _obstacles = [..._obstacles, o];
+        await _ensureLoaded();
+        await _persist();
+        _notify();
+      }
+      _rev = null;
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Bitkiyi sular; sunucu bekleme süresini ve tam boyu denetler. Sulama
@@ -454,6 +517,11 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
             changed = true;
           }
         }
+        _obstacles = [
+          for (final j in (map['obstacles'] as List? ?? const []))
+            if (GardenObstacle.fromJson(j) case final o?) o
+        ];
+        if (_obstacles.isNotEmpty) changed = true;
       }
       if (_pending.isNotEmpty) _syncObservers();
       return changed;
@@ -472,6 +540,10 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
       'pending': [for (final m in _pending.values) m.toJson()],
       'pieces': [for (final p in _pieces.values) p.toJson()],
       'plants': [for (final p in _plants.values) _plantToJson(p)],
+      'obstacles': [
+        for (final o in _obstacles)
+          {'id': o.id, 'kind': o.kind, 'variant': o.variant, 'x': o.x, 'y': o.y}
+      ],
     });
     // Yazımları sıraya al: eski asenkron yazım yenisinin üstüne binmesin.
     return _writeChain = _writeChain.then((_) async {
@@ -579,10 +651,16 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
       final pl = _plantFromJson(j);
       if (pl != null) nextPlants[pl.uid] = pl;
     }
-    final extrasChanged =
-        !mapEquals(_pieces, nextPieces) || !_samePlants(_plants, nextPlants);
+    final nextObstacles = [
+      for (final j in (r['obstacles'] as List? ?? const []))
+        if (GardenObstacle.fromJson(j) case final o?) o
+    ];
+    final extrasChanged = !mapEquals(_pieces, nextPieces) ||
+        !_samePlants(_plants, nextPlants) ||
+        !listEquals(_obstacles, nextObstacles);
     _pieces = nextPieces;
     _plants = nextPlants;
+    _obstacles = nextObstacles;
 
     final movesChanged = !_sameMoves(_moves, nextMoves) || extrasChanged;
     final metaChanged =

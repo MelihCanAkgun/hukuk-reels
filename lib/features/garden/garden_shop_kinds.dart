@@ -2,6 +2,7 @@
 // Orkestra şefinin dosyası. Çizimleri: garden_decor_shop.dart.
 
 import 'garden_items.dart';
+import 'garden_obstacles.dart';
 
 const Map<String, GardenKind> kShopOnlyKinds = {
   // ── Kedi köşesi ──
@@ -62,4 +63,5 @@ const Map<String, GardenKind> kShopOnlyKinds = {
 };
 
 /// Köy kataloğu ya da market türü.
-GardenKind? gardenKind(String id) => kGardenKinds[id] ?? kShopOnlyKinds[id];
+GardenKind? gardenKind(String id) =>
+    kGardenKinds[id] ?? kShopOnlyKinds[id] ?? kObstacleGardenKinds[id];

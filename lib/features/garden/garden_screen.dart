@@ -16,12 +16,14 @@ import '../shop/gold_pill.dart';
 import '../shop/shop_contract.dart';
 import '../shop/shop_screen.dart';
 import '../shop/collectors.dart';
+import 'garden_obstacles.dart';
 import '../shop/upgrades.dart';
 import '../shop/wallet_store.dart';
 import 'garden_audio.dart';
 import 'garden_cat.dart';
 import 'garden_decor_levels.dart' show paintLevelOverlay;
-import 'garden_decor_obstacles.dart' show paintScaffold, paintCollectBubble;
+import 'garden_decor_obstacles.dart'
+    show paintScaffold, paintCollectBubble, kObstacleVariants;
 import 'garden_edit.dart';
 import 'garden_select_bar.dart';
 import 'garden_extras.dart' show kHiveSpot;
@@ -107,8 +109,12 @@ class _GardenScreenState extends State<GardenScreen>
     final moves = sync.moves;
     if (sync is! GardenSync) return moves;
     final pieces = sync.shopPieces;
-    if (pieces.isEmpty) return moves;
+    final obstacles = sync.obstacles;
+    if (pieces.isEmpty && obstacles.isEmpty) return moves;
     return {
+      // Engeller köyde yoktur; taşıma gibi eklenip taşınamaz eşya olur.
+      for (final o in obstacles)
+        o.uid: GardenMove(o.uid, o.x, o.y, 0, kind: o.kind, variant: o.variant),
       for (final e in moves.entries)
         e.key: switch (pieces[e.key]) {
           final pc? when e.value.kind == null => GardenMove(
@@ -649,7 +655,7 @@ class _GardenScreenState extends State<GardenScreen>
     _audio.load();
     _sync.changes.addListener(_onSyncChanged);
     _sync.startPolling();
-    unawaited(_sync.refresh());
+    unawaited(_sync.refresh().then((_) => _maybeSpawnObstacle()));
     _load();
     _refreshPlants();
     if (_sync is GardenSync) {
@@ -1204,6 +1210,82 @@ class _GardenScreenState extends State<GardenScreen>
     return true;
   }
 
+  /// Dokunulan engel (ot, taş…), yoksa null.
+  GardenItem? _obstacleAt(Offset world) {
+    GardenItem? best;
+    for (final it in _layout.items) {
+      if (!it.uid.startsWith('obs-')) continue;
+      final r = _layout.itemRect(it).inflate(3);
+      if (r.contains(world)) best = it;
+    }
+    return best;
+  }
+
+  final Set<String> _clearing = {};
+
+  /// Engeli temizler (CoC'deki ağaç kesme gibi; burada altın kazandırır).
+  Future<void> _clearObstacle(GardenItem it) async {
+    final sync = _sync;
+    final id = int.tryParse(it.uid.substring(4));
+    if (sync is! GardenSync || id == null || !_clearing.add(it.uid)) return;
+    final foot = _layout.itemFoot(it);
+    final wx = foot.x.toDouble(), wy = foot.y - it.spec.h / 2;
+    _fx.puff(wx, wy);
+    _sfx(it.spec.sound, wx, wy);
+    final r = await sync.clearObstacle(id);
+    _clearing.remove(it.uid);
+    if (!mounted) return;
+    if (r['connected'] == false) {
+      _say('Bağlantı yok; engeli sonra temizle.');
+      return;
+    }
+    if (r['error'] != null) {
+      _say('${r['error']}');
+      return;
+    }
+    final n = (r['amount'] as num?)?.toInt() ?? 0;
+    await WalletStore.instance.noteServerGain(r, n, 'clear:${it.kind}');
+    if (!mounted) return;
+    _sfx('gift_sparkle', wx, wy);
+    _fx.burst(wx, wy, 8 + n * 2, const [Color(0xFFFFD86A), Color(0xFFFFF4C2)],
+        spread: 7, up: -8);
+    _say('${it.spec.label} temizlendi: +$n altın');
+  }
+
+  bool _spawnTried = false;
+
+  /// Bahçe açılınca, boş bir yere ara sıra engel çıkar (sunucu 6 saatte bir,
+  /// en çok 5 tanesine izin verir; burada yalnız yer seçilir).
+  Future<void> _maybeSpawnObstacle() async {
+    final sync = _sync;
+    if (_spawnTried || !mounted || sync is! GardenSync) return;
+    _spawnTried = true;
+    if (sync.obstacles.length >= kObstacleMax) return;
+    final rnd = Random();
+    final kinds = kObstacleRewards.keys.toList();
+    final v = _layout.village;
+    for (var tries = 0; tries < 60; tries++) {
+      final kind = kinds[rnd.nextInt(kinds.length)];
+      final x = 12 + rnd.nextInt(max(1, v.w - 24));
+      final y = 12 + rnd.nextInt(max(1, v.h - 24));
+      final probe = GardenItem('obs-probe', kind, x, y);
+      if (!canPlaceGardenItem(probe, x, y, v, _layout.items,
+          winter: _time.winter, anyKind: true)) {
+        continue;
+      }
+      // Kapı önü ve hediye tarhlarının hemen dibine koyma.
+      final fp = probe.footprint;
+      final near = _layout.items.any((o) =>
+          (o.kind == 'bed' || o.kind == 'cottage') &&
+          rectsOverlap(
+              Rectangle(fp.left - 4, fp.top - 4, fp.width + 8, fp.height + 8),
+              o.footprint));
+      if (near) continue;
+      await sync.spawnObstacle(kind, rnd.nextInt(kObstacleVariants), x, y);
+      return;
+    }
+  }
+
   /// Üreticinin tepesindeki baloncuğa dokunuldu mu.
   GardenItem? _bubbleAt(Offset world) {
     for (final it in _layout.items) {
@@ -1387,6 +1469,12 @@ class _GardenScreenState extends State<GardenScreen>
       if (s.rect.contains(p)) consider(s.depth, () => s.onTap(p));
     }
     final a = act;
+    final obs = _findMovableAt(p) == null ? _obstacleAt(p) : null;
+    if (obs != null) {
+      if (_sel != null) _select(null);
+      unawaited(_clearObstacle(obs));
+      return;
+    }
     final hit = _findMovableAt(p) ?? _bubbleAt(p);
     if (hit != null && _bubbleOn(hit.uid)) {
       unawaited(_collect(hit));

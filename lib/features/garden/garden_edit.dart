@@ -128,9 +128,10 @@ bool canPlaceGardenItem(
   GardenVillage village,
   List<GardenItem> items, {
   bool winter = true,
+  bool anyKind = false,
 }) {
   final spec = item.spec;
-  if (!spec.movable) return false;
+  if (!spec.movable && !anyKind) return false;
   final fp = item.moved(nx, ny).footprint;
   if (fp.left < kEditBorderMargin ||
       fp.top < kEditBorderMargin ||
