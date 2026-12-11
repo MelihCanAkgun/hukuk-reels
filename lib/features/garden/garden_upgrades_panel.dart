@@ -161,20 +161,39 @@ class GardenUpgradesPanel extends StatelessWidget {
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              for (var i = 0; i < items.length; i++) ...[
-                                if (i > 0)
-                                  const Divider(
-                                    height: 1,
-                                    thickness: 1,
-                                    color: Color(0x287A4A2E),
-                                  ),
-                                _SuggestionRow(
-                                  item: items[i],
-                                  gold: gold,
-                                  freeBuilders: freeBuilders,
-                                  onTap: () => onPick(items[i].uid),
+                              for (final (title, list) in [
+                                (
+                                  'Süren inşaatlar',
+                                  [
+                                    for (final x in items)
+                                      if (x.upgrading) x
+                                  ]
                                 ),
-                              ],
+                                (
+                                  'Önerilen yükseltmeler',
+                                  [
+                                    for (final x in items)
+                                      if (!x.upgrading) x
+                                  ]
+                                ),
+                              ])
+                                if (list.isNotEmpty) ...[
+                                  _Section(title),
+                                  for (var i = 0; i < list.length; i++) ...[
+                                    if (i > 0)
+                                      const Divider(
+                                        height: 1,
+                                        thickness: 1,
+                                        color: Color(0x287A4A2E),
+                                      ),
+                                    _SuggestionRow(
+                                      item: list[i],
+                                      gold: gold,
+                                      freeBuilders: freeBuilders,
+                                      onTap: () => onPick(list[i].uid),
+                                    ),
+                                  ],
+                                ],
                             ],
                           ),
                         ),
@@ -188,6 +207,27 @@ class GardenUpgradesPanel extends StatelessWidget {
       },
     );
   }
+}
+
+/// Bölüm başlığı ("Süren inşaatlar", "Önerilen yükseltmeler").
+class _Section extends StatelessWidget {
+  const _Section(this.title);
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        color: const Color(0xFFF7EBD2),
+        padding: const EdgeInsets.fromLTRB(10, 5, 10, 4),
+        child: Text(
+          title,
+          style: const TextStyle(
+            fontFamily: _font,
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            color: Color(0xFF8A6440),
+          ),
+        ),
+      );
 }
 
 class _Header extends StatelessWidget {

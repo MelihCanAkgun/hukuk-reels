@@ -192,7 +192,7 @@ class _LevelChip extends StatelessWidget {
         border: Border.all(color: _chipBorder, width: 1),
       ),
       child: Text(
-        'Dz $level',
+        'Seviye $level',
         maxLines: 1,
         softWrap: false,
         style: const TextStyle(

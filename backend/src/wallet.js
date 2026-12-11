@@ -382,7 +382,7 @@ async function upgrade(env, player, data) {
   if (!UPGRADABLE.has(row.kind)) fail('Bu eşya yükseltilemez.', 409);
   const now = Date.now(), level = row.level || 1;
   if (row.upgrade_until && row.upgrade_until > now) fail('Bu eşya zaten yükseltiliyor.', 409);
-  if (level >= MAX_LEVEL) fail('Bu eşya en yüksek düzeyde.', 409);
+  if (level >= MAX_LEVEL) fail('Bu eşya en yüksek seviyede.', 409);
   const to = level + 1, cost = upgradeCost(row.price, to), ms = upgradeMs(row.kind, row.price, to);
   const until = ms ? now + ms : null;
   // Aynı düzey iki kez ödenmez (ref tekil); usta sayısı ve altın tek koşulda.

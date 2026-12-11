@@ -1,0 +1,88 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hukuk_reels/features/garden/garden_upgrade_preview.dart';
+import 'package:hukuk_reels/features/garden/garden_upgrades_panel.dart';
+
+Widget _host(Widget child) => MaterialApp(
+      home: Scaffold(body: Center(child: child)),
+    );
+
+void main() {
+  testWidgets('önizleme seviyeleri, artan özellikleri, süre ve bedeli gösterir',
+      (tester) async {
+    await tester.pumpWidget(_host(const GardenUpgradePreview(
+      name: 'Arı kutusu',
+      base: null,
+      overlayNow: null,
+      overlayNext: null,
+      from: 1,
+      to: 2,
+      stats: [
+        UpgradeStat('Saatte altın', '2', '3'),
+        UpgradeStat('Depo', '24', '36'),
+      ],
+      cost: 90,
+      duration: '1 sa 30 dk',
+    )));
+    expect(find.text('Seviye 1'), findsOneWidget);
+    expect(find.text('Seviye 2'), findsOneWidget);
+    expect(find.text('Arı kutusu'), findsOneWidget);
+    expect(find.textContaining('Saatte altın', findRichText: true),
+        findsOneWidget);
+    expect(find.textContaining('36', findRichText: true), findsOneWidget);
+    expect(find.text('1 sa 30 dk · 90 altın'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('özelliği olmayan süs "Yeni görünüm" ve "Anında" yazar',
+      (tester) async {
+    await tester.pumpWidget(_host(const GardenUpgradePreview(
+      name: 'Çit',
+      base: null,
+      overlayNow: null,
+      overlayNext: null,
+      from: 2,
+      to: 3,
+      stats: [],
+      cost: 24,
+      duration: '',
+      count: 4,
+    )));
+    expect(find.text('Çit ×4'), findsOneWidget);
+    expect(find.text('Yeni görünüm'), findsOneWidget);
+    expect(find.text('Anında · 24 altın'), findsOneWidget);
+  });
+
+  testWidgets('panel süren inşaatları ve önerileri ayrı bölümlerde gösterir',
+      (tester) async {
+    await tester.pumpWidget(_host(GardenUpgradesPanel(
+      items: const [
+        UpgradeSuggestion(
+            uid: 'a',
+            label: 'Çardak',
+            level: 1,
+            cost: 500,
+            duration: Duration(hours: 1),
+            upgrading: true,
+            left: Duration(minutes: 30)),
+        UpgradeSuggestion(
+            uid: 'b',
+            label: 'Bank',
+            level: 1,
+            cost: 80,
+            duration: Duration(minutes: 80)),
+      ],
+      gold: 1000,
+      freeBuilders: 1,
+      totalBuilders: 2,
+      onPick: (_) {},
+      onClose: () {},
+    )));
+    expect(find.text('Süren inşaatlar'), findsOneWidget);
+    expect(find.text('Önerilen yükseltmeler'), findsOneWidget);
+    final top = tester.getTopLeft(find.text('Süren inşaatlar')).dy;
+    expect(tester.getTopLeft(find.text('Çardak')).dy, greaterThan(top));
+    expect(tester.getTopLeft(find.text('Bank')).dy,
+        greaterThan(tester.getTopLeft(find.text('Önerilen yükseltmeler')).dy));
+  });
+}

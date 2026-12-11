@@ -16,6 +16,7 @@ import '../shop/earn.dart';
 import '../shop/gold_pill.dart';
 import '../shop/shop_catalog.dart';
 import 'garden_decor_badges.dart';
+import 'garden_upgrade_preview.dart';
 import 'garden_upgrades_panel.dart';
 import '../shop/shop_contract.dart';
 import '../shop/shop_screen.dart';
@@ -606,6 +607,69 @@ class _GardenScreenState extends State<GardenScreen>
     _repaint.value++;
   }
 
+  /// Önizleme için pişirilmesi istenen türler (tür#çeşit).
+  final _previewBaked = <String>{};
+
+  /// Bir türün bütün seviye süslerini pişirir (köy eşyası da önizlensin).
+  void _ensureLevelArt(String kind, int variant) {
+    final art = _art;
+    if (art == null || !_previewBaked.add('$kind#$variant')) return;
+    art.ensureExtras({
+      for (var l = 2; l <= kMaxItemLevel; l++)
+        'lvl:$kind#$variant@$l': (t) => paintLevelOverlay(kind, variant, l, t),
+    }).then((added) {
+      if (added && mounted && _art == art) setState(() {});
+    });
+  }
+
+  /// "Yükselt"e ilk basışta açılan önizleme: şimdiki ve yükseltilmiş görünüm,
+  /// artan özellikler, süre ve bedel.
+  Widget? _upPreview() {
+    final sel = _sel, armed = _armed, art = _art;
+    if (sel == null ||
+        art == null ||
+        armed == null ||
+        !armed.startsWith('u:')) {
+      return null;
+    }
+    final it = _layout.itemByUid(sel);
+    final invs = _upgradeTargets(sel, rush: false);
+    if (it == null || invs.isEmpty) return null;
+    final i = invs.first;
+    final from = i.level, to = i.level + 1;
+    _ensureLevelArt(i.kind, i.variant);
+    String num(double r) => r == r.roundToDouble() ? '${r.round()}' : '$r';
+    final stats = [
+      if (kProducers.containsKey(i.kind)) ...[
+        UpgradeStat('Saatte altın', num(produceRate(i.kind, from)),
+            num(produceRate(i.kind, to))),
+        UpgradeStat(
+            'Depo', '${storeCap(i.kind, from)}', '${storeCap(i.kind, to)}'),
+      ],
+    ];
+    final cost =
+        invs.fold<int>(0, (a, x) => a + upgradeCost(x.price, x.level + 1));
+    final dur = upgradeDuration(i.kind, i.price, to);
+    String key(int l) => 'lvl:${i.kind}#${i.variant}@$l';
+    return GardenUpgradePreview(
+      name: it.spec.label,
+      base: art.itemSprite(it),
+      overlayNow: from >= 2 ? art.props[key(from)] : null,
+      overlayNext: art.props[key(to)],
+      from: from,
+      to: to,
+      stats: stats,
+      cost: cost,
+      duration: dur == Duration.zero ? '' : formatUpgradeTime(dur),
+      count: invs.length,
+      blocker: cost > WalletStore.instance.gold.value
+          ? 'Altın yetmiyor'
+          : dur > Duration.zero && _busyBuilders >= kUpgradeBuilders
+              ? 'Ustalar meşgul'
+              : null,
+    );
+  }
+
   /// Düzey süsleri ve inşaat iskelelerini arka planda pişirir.
   void _ensureExtras() {
     final art = _art;
@@ -659,7 +723,7 @@ class _GardenScreenState extends State<GardenScreen>
           spread: 12, up: -10);
       _fx.hearts(wx, wy - 18, 3);
       _edit.triggerBounce(uid);
-      _say('${it.spec.label} ${inv.level}. düzeye yükseldi!');
+      _say('${it.spec.label} ${inv.level}. seviyeye yükseldi!');
     }
     if (done.isNotEmpty) _ensureExtras();
     final sel = _sel;
@@ -744,8 +808,8 @@ class _GardenScreenState extends State<GardenScreen>
             'İnşaat başladı: ${formatUpgradeTime(Duration(milliseconds: first.upgradeUntil! - now))} sürecek.');
       } else if (first != null) {
         _say(ok > 1
-            ? '$ok parça ${first.level}. düzeye yükseldi!'
-            : '${gardenKind(first.kind)?.label ?? 'Eşya'} ${first.level}. düzeye yükseldi!');
+            ? '$ok parça ${first.level}. seviyeye yükseldi!'
+            : '${gardenKind(first.kind)?.label ?? 'Eşya'} ${first.level}. seviyeye yükseldi!');
       }
     }
     if (err != null && ok < invs.length) _say(err);
@@ -970,7 +1034,9 @@ class _GardenScreenState extends State<GardenScreen>
         unawaited(_upgradeSelected(rush: false));
       },
           accent: true,
-          enabled: !_upBusy && !busy && WalletStore.instance.gold.value >= cost,
+          // İlk basış her zaman önizlemeyi açar; onay için usta ve altın gerekir.
+          enabled: !_upBusy &&
+              (!armed || (!busy && WalletStore.instance.gold.value >= cost)),
           armed: armed,
           badge: '$cost altın'),
     ];
@@ -1841,6 +1907,17 @@ class _GardenScreenState extends State<GardenScreen>
         (res.item, res.x, res.y),
         for (final f in res.followers) (f, f.x + dx, f.y + dy),
       ];
+      // Zincirin çapası taşındıysa saydam çitler yeni yerinin yanına geçer
+      // (eski konumda asılı kalmasın).
+      final c = _chain;
+      if (res.moved && c != null) {
+        for (final (it, nx, ny) in all) {
+          if (it.kind == c.kind && it.x == c.x && it.y == c.y) {
+            _chain = (kind: c.kind, variant: c.variant, x: nx, y: ny);
+            break;
+          }
+        }
+      }
       var hopped = false;
       for (final (it, nx, ny) in all) {
         if (res.moved) {
@@ -2139,7 +2216,7 @@ class _GardenScreenState extends State<GardenScreen>
         freeBuilders == 0) {
       subtitle = 'Ustalar meşgul';
     } else if (look != null && look.$1 >= kMaxItemLevel) {
-      subtitle = 'En yüksek düzey';
+      subtitle = 'En yüksek seviye';
     } else {
       subtitle = null;
     }
@@ -2840,27 +2917,62 @@ class _GardenScreenState extends State<GardenScreen>
             right: 10,
             top: mq.padding.top + 8,
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Pressable(
-                semanticLabel: 'Yükseltmeler',
-                onTap: () => setState(() {
-                  _upOpen = !_upOpen;
-                  if (_upOpen) _select(null);
-                }),
-                child: Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: _upOpen
-                        ? const Color(0xFFFFCB45)
-                        : const Color(0xFFB07A4C),
-                    border:
-                        Border.all(color: const Color(0xFF7A4A2E), width: 2),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: const Icon(Icons.construction_rounded,
-                      color: _ink, size: 20),
-                ),
-              ),
+              Builder(builder: (_) {
+                // Rozet: şimdi alınabilecek yükseltme sayısı (CoC usulü).
+                final gold = WalletStore.instance.gold.value;
+                final free = _busyBuilders < kUpgradeBuilders;
+                final ready = _suggestions()
+                    .where((s) =>
+                        !s.$1.upgrading &&
+                        s.$1.cost <= gold &&
+                        (free || s.$1.duration == Duration.zero))
+                    .length;
+                return Pressable(
+                  semanticLabel: 'Yükseltmeler',
+                  onTap: () => setState(() {
+                    _upOpen = !_upOpen;
+                    if (_upOpen) _select(null);
+                  }),
+                  child: Stack(clipBehavior: Clip.none, children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: _upOpen
+                            ? const Color(0xFFFFCB45)
+                            : const Color(0xFFB07A4C),
+                        border: Border.all(
+                            color: const Color(0xFF7A4A2E), width: 2),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Icon(Icons.construction_rounded,
+                          color: _ink, size: 20),
+                    ),
+                    if (ready > 0 && !_upOpen)
+                      Positioned(
+                        right: -5,
+                        top: -5,
+                        child: Container(
+                          constraints:
+                              const BoxConstraints(minWidth: 16, minHeight: 16),
+                          padding: const EdgeInsets.symmetric(horizontal: 3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF4CAF50),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFF1E5A22)),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text('${min(ready, 99)}',
+                              style: const TextStyle(
+                                  fontFamily: 'PixelifySans',
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white)),
+                        ),
+                      ),
+                  ]),
+                );
+              }),
               const SizedBox(width: 6),
               GoldPill(onTap: _openShop),
               const SizedBox(width: 6),
@@ -2923,6 +3035,13 @@ class _GardenScreenState extends State<GardenScreen>
               ),
             ),
           _toast(mq),
+          if (_upPreview() case final pv?)
+            Positioned(
+              left: 10,
+              right: 10,
+              bottom: mq.padding.bottom + 66,
+              child: IgnorePointer(child: Center(child: pv)),
+            ),
           if (_selBar() case final bar?)
             Positioned(
               left: 10,
