@@ -2,6 +2,7 @@
 // Bu dosyayı yalnız orkestra şefi değiştirir; ajanlar okur ve kullanır.
 
 import 'package:flutter/foundation.dart';
+import 'upgrades.dart';
 
 /// Altın kaynağı: oyunlar ve günlük hediye.
 enum EarnSource {
@@ -84,6 +85,7 @@ class InventoryItem {
     this.upgradeUntil,
     this.upgradeBy,
     this.collectedAt,
+    this.free = false,
   });
 
   /// Sunucudaki satır kimliği.
@@ -115,6 +117,14 @@ class InventoryItem {
   /// Üreticide birikimin sayıldığı an (ms); bahçeye konunca başlar.
   final int? collectedAt;
 
+  /// Köyden sahiplenildi (bedava): satışta alış fiyatı geri dönmez, ağaçsa
+  /// zaten büyümüştür.
+  final bool free;
+
+  /// Satınca geri dönen altın (sunucudaki refundOf ile aynı).
+  int get sellBack =>
+      ((investedIn(price, level) - (free ? price : 0)) * kSellBack).round();
+
   bool upgrading(int nowMs) => upgradeUntil != null && upgradeUntil! > nowMs;
 
   /// Bahçede görünen düzey: inşaat bitene kadar eski düzey.
@@ -145,6 +155,7 @@ class InventoryItem {
         collectedAt: identical(collectedAt, _keep)
             ? this.collectedAt
             : collectedAt as int?,
+        free: free,
       );
 }
 

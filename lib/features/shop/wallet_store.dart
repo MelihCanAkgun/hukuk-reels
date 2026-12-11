@@ -12,9 +12,9 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/services/social_bridge.dart';
+import '../garden/garden_items.dart' show GardenMove;
 import '../garden/garden_sync.dart';
 import 'shop_contract.dart';
-import 'upgrades.dart';
 
 /// Sunucu iletişim katmanı (testlerde sahte taşıyıcı verilebilir). Yanıtlar
 /// köprüyle aynı: hata `{error, status}`, oturum yoksa `{connected: false}`.
@@ -143,6 +143,10 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
 
   // Sunucunun son bildirdiği değerler; ekrandaki = bunlar + kuyruktakiler.
   int _srvGold = 0, _srvToday = 0;
+
+  /// Her yerel değişiklikte artar: ondan önce başlamış bir çekmenin eski
+  /// yanıtı yeni durumu ezmesin.
+  int _epoch = 0;
   String _day = '', _dailyDay = '';
   final _queue = <_QueuedEarn>[];
 
@@ -323,6 +327,7 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
         'upgrade_until': i.upgradeUntil,
         'upgrade_by': i.upgradeBy,
         'collected_at': i.collectedAt,
+        if (i.free) 'free': true,
       };
 
   static InventoryItem? _itemFromJson(Object? j) {
@@ -341,6 +346,7 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
       upgradeUntil: (j['upgrade_until'] as num?)?.toInt(),
       upgradeBy: (j['upgrade_by'] as num?)?.toInt(),
       collectedAt: (j['collected_at'] as num?)?.toInt(),
+      free: j['free'] == true || j['free'] == 1,
     );
   }
 
@@ -407,7 +413,10 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
       _queue.removeAt(0);
       final g = (r['gold'] as num?)?.toInt();
       final t = (r['earned_today'] as num?)?.toInt();
-      if (g != null) _srvGold = g;
+      if (g != null) {
+        _epoch++;
+        _srvGold = g;
+      }
       if (t != null && q.day == _day) _srvToday = t;
       _publish();
       await _persist();
@@ -424,6 +433,7 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
   }
 
   void _applyGold(Map<String, dynamic> r) {
+    _epoch++;
     final g = (r['gold'] as num?)?.toInt();
     if (g != null) _srvGold = g;
     _publish();
@@ -459,6 +469,7 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
           if (_itemFromJson(j) case final i?) i
       ];
       if (bought.isEmpty) return false;
+      _epoch++;
       _inv.value = [..._inv.value, ...bought];
       _applyGold(r);
       _addHistory(-bought.fold<int>(0, (a, i) => a + i.price),
@@ -478,15 +489,14 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
       if (it == null || it.placed) return false;
       final r = await _transport.sell(inventoryId);
       if (_failed(r)) return false;
+      _epoch++;
       _inv.value = [
         for (final i in _inv.value)
           if (i.id != inventoryId) i
       ];
       _applyGold(r);
       _addHistory(
-          (r['refund'] as num?)?.toInt() ??
-              (investedIn(it.price, it.level) * kSellBack).round(),
-          'sell:${it.kind}');
+          (r['refund'] as num?)?.toInt() ?? it.sellBack, 'sell:${it.kind}');
       await _persist();
       return true;
     } catch (_) {
@@ -522,6 +532,7 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
       }
       final next = _itemFromJson(r['item']);
       if (next != null) {
+        _epoch++;
         _inv.value = [
           for (final i in _inv.value) i.id == inventoryId ? next : i
         ];
@@ -555,6 +566,7 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
       }
       final next = _itemFromJson(r['item']);
       if (next != null) {
+        _epoch++;
         _inv.value = [for (final i in _inv.value) i.id == id ? next : i];
       }
       _applyGold(r);
@@ -577,6 +589,7 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
       if (_failed(r)) return false;
       // Sunucu üreticinin birikimini yerleştirme anından başlatır.
       final at = (r['at'] as num?)?.toInt();
+      _epoch++;
       _inv.value = [
         for (final i in _inv.value)
           i.id == inventoryId
@@ -610,13 +623,15 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
       final next = _itemFromJson(r['item']);
       final newUid = r['uid'] as String?;
       if (next == null || newUid == null) return (null, 'Eşya alınamadı.');
+      _epoch++;
       _inv.value = [..._inv.value.where((i) => i.id != next.id), next];
       _applyGold(r);
       await _persist();
-      // Önce yeni eşyanın konumu gelsin; köy kopyası sonra gizlensin (yoksa
-      // eşya bir an kaybolur).
-      await GardenSync.instance.refresh();
-      GardenSync.instance.markAdopted(uid);
+      // Yeni eşya köy kopyasıyla aynı anda yer değiştirir; ardından çekme.
+      GardenSync.instance.markAdopted(uid,
+          shop: GardenMove(newUid, x, y, (r['at'] as num?)?.toInt() ?? 0,
+              kind: next.kind, variant: next.variant));
+      unawaited(GardenSync.instance.refresh());
       return (newUid, null);
     } catch (_) {
       return (null, 'Eşya alınamadı.');
@@ -629,6 +644,7 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
       await _ensureLoaded();
       final r = await _transport.stash(uid);
       if (_failed(r)) return false;
+      _epoch++;
       _inv.value = [
         for (final i in _inv.value) i.placedUid == uid ? _with(i, null) : i
       ];
@@ -651,8 +667,16 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
       await _ensureLoaded();
       _rollover();
       await _flush();
-      final r = await _transport.get();
-      if (_disposed || _failed(r)) return;
+      // Çekme sürerken bir alış/yükseltme yanıtı gelirse eski yanıt atılır,
+      // yeniden çekilir.
+      Map<String, dynamic> r;
+      for (var attempt = 0;; attempt++) {
+        final epoch = _epoch;
+        r = await _transport.get();
+        if (_disposed || _failed(r)) return;
+        if (epoch == _epoch) break;
+        if (attempt >= 2) return;
+      }
       _srvGold = (r['gold'] as num?)?.toInt() ?? _srvGold;
       _srvToday = (r['earned_today'] as num?)?.toInt() ?? _srvToday;
       _inv.value = [

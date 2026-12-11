@@ -384,7 +384,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(
-        find.text('Yükseltilecek eşya yok — hepsi en yüksek düzeyde!'),
+        find.text('Yükseltilecek eşya yok'),
         findsOneWidget,
       );
     });

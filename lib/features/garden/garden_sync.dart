@@ -263,10 +263,21 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
     return Set.unmodifiable(_adopted);
   }
 
-  /// Sahiplenme yanıtı gelince, çekmeyi beklemeden köy kopyasını gizler.
-  void markAdopted(String uid) {
-    if (_adopted.contains(uid)) return;
+  /// Sahiplenme yanıtı gelince, çekmeyi beklemeden köy kopyasını gizler ve
+  /// yeni market eşyasını ([shop]) aynı anda yerine koyar: eşya bir an bile
+  /// kaybolmaz (eski bir çekme yanıtı beklenmez).
+  void markAdopted(String uid, {GardenMove? shop}) {
+    if (_adopted.contains(uid) && shop == null) return;
     _adopted = {..._adopted, uid};
+    if (shop != null && shop.kind != null) {
+      _moves.putIfAbsent(shop.uid, () => shop);
+      _pieces = {
+        ..._pieces,
+        shop.uid: GardenShopPiece(shop.uid, shop.kind!, shop.variant ?? 0),
+      };
+    }
+    // Sonraki çekme tam olsun (sürüm farkı bu yerel kaydı atlamasın).
+    _rev = null;
     _notify();
     unawaited(_persist());
   }

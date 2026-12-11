@@ -345,11 +345,11 @@ class _GardenScreenState extends State<GardenScreen>
       _sfx('heart_pop', spot.$1, _layout.worldY(spot.$2), rate: 1.1);
       _fx.hearts(spot.$1.toDouble(), _layout.worldY(spot.$2) - 10.0, 3);
       _startChain(inv.kind, inv.variant, spot.$1, spot.$2);
-      _say(kGrowthSpecs.containsKey(inv.kind)
-          ? 'Dikildi! Her gün sulamayı unutma.'
-          : _chain != null
-              ? 'Yerleştirildi! Yanındaki saydam çite dokunup uzat.'
-              : 'Yerleştirildi! Dokunup sürükleyerek taşıyabilirsin.');
+      if (kGrowthSpecs.containsKey(inv.kind) && !inv.free) {
+        _tip('water', 'Dikildi! Her gün sula.');
+      } else if (_chain != null) {
+        _tip('chain', 'Yanındaki saydam çite dokun, uzasın.');
+      }
       unawaited(_sync.refresh());
     } else {
       _say('Yerleştirilemedi. İnternet bağlantını kontrol et.');
@@ -502,6 +502,12 @@ class _GardenScreenState extends State<GardenScreen>
   String? _armed;
   bool _upBusy = false;
 
+  /// Altın değişince (engel, hediye, ortağın kazancı) düğmelerin ve panelin
+  /// alınabilir/kırmızı hâli tazelenir.
+  void _onGold() {
+    if (mounted && (_upOpen || _sel != null)) setState(() {});
+  }
+
   void _onInventory() {
     final now = _nowMs;
     _invByUid = {
@@ -544,6 +550,7 @@ class _GardenScreenState extends State<GardenScreen>
     if (i == null || !kProducers.containsKey(i.kind) || !i.placed) return 0;
     final now = _nowMs;
     if (kGrowthSpecs.containsKey(i.kind) &&
+        !i.free &&
         !(_plantStates[uid]?.grown(now) ?? false)) {
       return 0;
     }
@@ -656,7 +663,10 @@ class _GardenScreenState extends State<GardenScreen>
     }
     if (done.isNotEmpty) _ensureExtras();
     final sel = _sel;
-    if (done.isNotEmpty || (sel != null && _building.containsKey(sel))) {
+    // Seçili eşyanın ya da açık Yükseltmeler panelinin geri sayımı akar.
+    if (done.isNotEmpty ||
+        (sel != null && _building.containsKey(sel)) ||
+        (_upOpen && _building.isNotEmpty)) {
       setState(() {});
     }
   }
@@ -727,7 +737,8 @@ class _GardenScreenState extends State<GardenScreen>
               spread: 9, up: -8);
         }
       }
-      final first = _invByUid[sel];
+      // Köy eşyası sahiplenince kimliği değişir: seçimin eski uid'si değil.
+      final first = uids.map((u) => _invByUid[u]).nonNulls.firstOrNull;
       if (first != null && first.upgrading(now)) {
         _say(
             'İnşaat başladı: ${formatUpgradeTime(Duration(milliseconds: first.upgradeUntil! - now))} sürecek.');
@@ -761,7 +772,7 @@ class _GardenScreenState extends State<GardenScreen>
       final up = i.upgrading(now);
       if (!up && i.level >= kMaxItemLevel) continue;
       if (!up && kInstantUpgradeKinds.contains(i.kind)) {
-        (grouped['${i.kind}:${i.level}'] ??= []).add(it);
+        (grouped['${i.kind}:${i.variant}:${i.level}'] ??= []).add(it);
         continue;
       }
       final cost = upgradeCost(i.price, i.level + 1);
@@ -822,9 +833,11 @@ class _GardenScreenState extends State<GardenScreen>
     setState(() {
       _upOpen = false;
       _fling = Offset.zero;
+      _snapT = -1;
       _pan =
           _clamp(Offset(_view.width / 2, _view.height / 2 - 20) - w * _u, _u);
     });
+    _camChanged();
     _select(uid);
     _repaint.value++;
   }
@@ -858,7 +871,13 @@ class _GardenScreenState extends State<GardenScreen>
     if (real != null) return real;
     final it = _layout.itemByUid(uid);
     if (it == null || !_adoptable(it)) return null;
-    final price = kShopItems.firstWhere((s) => s.kind == it.kind).price;
+    final price = (kShopItems
+                .where((s) =>
+                    s.kind == it.kind &&
+                    (s.variant == null || s.variant == it.variant))
+                .firstOrNull ??
+            kShopItems.firstWhere((s) => s.kind == it.kind))
+        .price;
     return InventoryItem(
         id: -1,
         kind: it.kind,
@@ -866,7 +885,8 @@ class _GardenScreenState extends State<GardenScreen>
         price: price,
         boughtBy: 0,
         at: 0,
-        placedUid: uid);
+        placedUid: uid,
+        free: true);
   }
 
   /// Sanal kayıtları (köy eşyalarını) envantere alır; seçimi yeni uid'lere
@@ -875,6 +895,7 @@ class _GardenScreenState extends State<GardenScreen>
       List<InventoryItem> invs) async {
     final out = <InventoryItem>[];
     final renamed = <String, String>{};
+    String? err;
     for (final i in invs) {
       if (i.id >= 0) {
         out.add(i);
@@ -882,15 +903,19 @@ class _GardenScreenState extends State<GardenScreen>
       }
       final it = _layout.itemByUid(i.placedUid!);
       if (it == null) continue;
-      final (uid, err) = await WalletStore.instance
+      final (uid, e) = await WalletStore.instance
           .adopt(it.uid, it.kind, it.variant, it.x, it.y);
-      if (uid == null) return (null, err);
+      if (uid == null) {
+        err = e;
+        break;
+      }
       renamed[it.uid] = uid;
       final real = WalletStore.instance.inventory.value
           .where((r) => r.placedUid == uid)
           .firstOrNull;
       if (real != null) out.add(real);
     }
+    // Yarıda kalsa da alınanların seçimi yeni kimliğe geçer.
     if (renamed.isNotEmpty && mounted) {
       _onInventory();
       setState(() {
@@ -900,7 +925,7 @@ class _GardenScreenState extends State<GardenScreen>
         }
       });
     }
-    return (out, null);
+    return err == null ? (out, null) : (null, err);
   }
 
   /// Çalışan usta sayısı: çantadaki eşyanın inşaatı da bir ustayı tutar
@@ -1062,6 +1087,7 @@ class _GardenScreenState extends State<GardenScreen>
       });
     }
     WalletStore.instance.inventory.addListener(_onInventory);
+    WalletStore.instance.gold.addListener(_onGold);
     _onInventory();
     _ticker.start();
     _upTimer =
@@ -1124,6 +1150,7 @@ class _GardenScreenState extends State<GardenScreen>
   void dispose() {
     _toastTimer?.cancel();
     WalletStore.instance.inventory.removeListener(_onInventory);
+    WalletStore.instance.gold.removeListener(_onGold);
     _upTimer?.cancel();
     _sync.changes.removeListener(_onSyncChanged);
     _sync.stopPolling();
@@ -1265,8 +1292,9 @@ class _GardenScreenState extends State<GardenScreen>
     } else if (_time.night) {
       _say('$name uyukluyor. Şşş…');
     } else {
-      _say('$name çay molasında. Bir eşyayı seçip "Yükselt"e basarsan '
-          'hemen işe koyulur.');
+      _say('$name çay molasında.');
+      _tip(
+          'builder', 'Bir eşyayı seçip "Yükselt"e basarsan hemen işe koyulur.');
     }
     _sfx('heart_pop', b.x, b.y - 10, gain: .6, rate: 1.2);
     _fx.hearts(b.x, b.y - 14, 1);
@@ -1983,6 +2011,7 @@ class _GardenScreenState extends State<GardenScreen>
   void _select(String? uid) {
     if (uid == _sel && _selRow.isEmpty) return;
     setState(() {
+      if (uid != null) _upOpen = false;
       _sel = uid;
       _selRow = const {};
       _armed = null;
@@ -2032,34 +2061,43 @@ class _GardenScreenState extends State<GardenScreen>
   }
 
   Future<void> _stashSelected() async {
+    if (_upBusy) return;
     final sel = [
       for (final u in (_selRow.isEmpty ? {_sel} : _selRow))
         if (u != null) u
     ];
     _select(null);
-    final uids = <String>[];
-    for (final u in sel) {
-      if (u.startsWith('shop-')) {
-        uids.add(u);
-      } else if (_layout.itemByUid(u) case final it? when _adoptable(it)) {
-        final (n, err) = await WalletStore.instance
-            .adopt(it.uid, it.kind, it.variant, it.x, it.y);
-        if (n == null) {
-          if (mounted) _say(err ?? 'Kaldırılamadı.');
-          return;
+    setState(() => _upBusy = true);
+    var ok = 0, all = 0;
+    String? err;
+    try {
+      for (final u in sel) {
+        var uid = u;
+        if (!u.startsWith('shop-')) {
+          final it = _layout.itemByUid(u);
+          if (it == null || !_adoptable(it)) continue;
+          final (n, e) = await WalletStore.instance
+              .adopt(it.uid, it.kind, it.variant, it.x, it.y);
+          if (n == null) {
+            err = e;
+            break;
+          }
+          uid = n;
         }
-        uids.add(n);
+        // Her parça hemen çantaya: yarıda kalınca sahiplenilen ortada kalmaz.
+        all++;
+        if (await WalletStore.instance.stash(uid)) ok++;
       }
+    } finally {
+      if (mounted) setState(() => _upBusy = false);
     }
-    if (uids.isEmpty) return;
-    var ok = 0;
-    for (final u in uids) {
-      if (await WalletStore.instance.stash(u)) ok++;
-    }
-    if (!mounted) return;
-    _say(ok == uids.length
-        ? (ok == 1 ? 'Çantana kaldırıldı.' : '$ok parça çantana kaldırıldı.')
-        : 'Kaldırılamadı. İnternet bağlantını kontrol et.');
+    if (!mounted || all + (err == null ? 0 : 1) == 0) return;
+    _say(err ??
+        (ok == all
+            ? (ok == 1
+                ? 'Çantana kaldırıldı.'
+                : '$ok parça çantana kaldırıldı.')
+            : 'Kaldırılamadı. İnternet bağlantını kontrol et.'));
   }
 
   Widget? _selBar() {
@@ -2090,6 +2128,7 @@ class _GardenScreenState extends State<GardenScreen>
       final rateText =
           rate == rate.roundToDouble() ? '${rate.round()}' : '$rate';
       subtitle = kGrowthSpecs.containsKey(it.kind) &&
+              !inv.free &&
               !(_plantStates[uid]?.grown(now) ?? false)
           ? 'Büyüyor'
           : '${honey ? 'Bal' : 'Meyve'} ${_stored(uid)}/${storeCap(it.kind, lv)}'
@@ -2118,13 +2157,12 @@ class _GardenScreenState extends State<GardenScreen>
         ..._upgradeActions(it, rowOn),
         if (row.length > 1 && !rowOn)
           GardenSelectAction(
-              Icons.linear_scale_rounded, 'Sırayı seç', () => _selectRow(it),
+              Icons.linear_scale_rounded, 'Sıra', () => _selectRow(it),
               badge: '${row.length} parça'),
         if (shop || _adoptable(it))
-          GardenSelectAction(
-              Icons.backpack_rounded, rowOn ? 'Sırayı kaldır' : 'Çantaya', () {
+          GardenSelectAction(Icons.backpack_rounded, 'Çantaya', () {
             unawaited(_stashSelected());
-          }),
+          }, enabled: !_upBusy),
       ],
     );
   }
@@ -2290,7 +2328,10 @@ class _GardenScreenState extends State<GardenScreen>
       final wy = l.worldY(it.y).toDouble();
       final r = l.itemRect(it);
       final uid = it.uid;
-      if (uid.startsWith('shop-')) {
+      // Köyden sahiplenilen eşya köydeki dokunuşunu korur (kedi evi kediyi
+      // uyandırır, lamba titrer...); büyümüyorsa aşağıdaki türe göre işlenir.
+      final adopted = _invByUid[uid]?.free ?? false;
+      if (uid.startsWith('shop-') && !(adopted && !_growing.containsKey(uid))) {
         // Market eşyası: büyüyorsa dibine dokununca sulanır, değilse kendi
         // sesiyle sallanır.
         final grows = kGrowthSpecs.containsKey(it.kind);
@@ -2864,7 +2905,6 @@ class _GardenScreenState extends State<GardenScreen>
               ),
             ]),
           ),
-          _toast(mq),
           if (_upOpen)
             Positioned(
               right: 10,
@@ -2882,6 +2922,7 @@ class _GardenScreenState extends State<GardenScreen>
                 ),
               ),
             ),
+          _toast(mq),
           if (_selBar() case final bar?)
             Positioned(
               left: 10,

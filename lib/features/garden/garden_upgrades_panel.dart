@@ -281,7 +281,7 @@ class _EmptyState extends StatelessWidget {
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
-            'Yükseltilecek eşya yok — hepsi en yüksek düzeyde!',
+            'Yükseltilecek eşya yok',
             maxLines: 1,
             style: TextStyle(
               fontFamily: _font,

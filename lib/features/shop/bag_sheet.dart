@@ -35,10 +35,11 @@ Future<void> showBag(BuildContext outer,
             for (final i in inv)
               if (!i.placed) i
           ];
-          // Aynı tür ve görünüm tek satırda: "Çit ×4" (KOY/SAT birini işler).
-          final groups = <(String, int), List<InventoryItem>>{};
+          // Aynı tür, görünüm, düzey ve satış değeri tek satırda: "Çit ×4"
+          // (KOY/SAT birini işler).
+          final groups = <(String, int, int, bool), List<InventoryItem>>{};
           for (final i in bag) {
-            (groups[(i.kind, i.variant)] ??= []).add(i);
+            (groups[(i.kind, i.variant, i.level, i.free)] ??= []).add(i);
           }
           final placed = [
             for (final i in inv)
@@ -101,7 +102,8 @@ Future<void> showBag(BuildContext outer,
                             '${g.length > 1 ? ' ×${g.length}' : ''}',
                             style: const TextStyle(
                                 fontFamily: _font, color: _ink)),
-                        subtitle: Text('Bahçede dokunup sürükleyerek taşıyabilirsin',
+                        subtitle: Text(
+                            'Bahçede dokunup sürükleyerek taşıyabilirsin',
                             style: TextStyle(
                                 fontFamily: _font,
                                 color: _ink.withValues(alpha: .6))),
@@ -124,8 +126,9 @@ class _BagRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final back = (item.price * kSellBack).round();
-    final grows = kGrowthSpecs.containsKey(item.kind);
+    final back = item.sellBack;
+    // Köyden alınan ağaç zaten büyümüştür: fidan/tohum değil.
+    final grows = kGrowthSpecs.containsKey(item.kind) && !item.free;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(8),
@@ -186,12 +189,15 @@ class _BagRow extends StatelessWidget {
         ],
         SizedBox(
           width: 92,
-          child: woodButton('SAT ${formatGold(back)}', () async {
+          child: woodButton(back > 0 ? 'SAT ${formatGold(back)}' : 'KALDIR',
+              () async {
             final ok = await showDialog<bool>(
               context: context,
               builder: (d) => AlertDialog(
-                title: const Text('Satılsın mı?'),
-                content: Text('${formatGold(back)} altın geri alırsın.'),
+                title: Text(back > 0 ? 'Satılsın mı?' : 'Kaldırılsın mı?'),
+                content: Text(back > 0
+                    ? '${formatGold(back)} altın geri alırsın.'
+                    : 'Altın vermez, geri gelmez.'),
                 actions: [
                   TextButton(
                       onPressed: () => Navigator.pop(d, false),

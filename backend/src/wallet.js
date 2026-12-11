@@ -1,6 +1,7 @@
 // Ortak kumbara, market, çanta ve bitki sulama. Bakiye wallet_ledger'daki
 // delta toplamıdır; satın alma bakiyeyi tek deyimde denetler (eksiye düşmez).
 // Tablolar Dart'takiyle aynı olmalı (test/wallet.test.js eşitliği denetler).
+import {VILLAGE_ITEMS} from './village.js';
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), {status}); };
 
@@ -153,8 +154,9 @@ async function earnedToday(env, player, day) {
 }
 const itemJson = r => ({id: r.id, kind: r.kind, variant: r.variant, price: r.price, bought_by: r.bought_by, at: r.at,
   placed_uid: r.placed_uid, level: r.level || 1, upgrade_until: r.upgrade_until || null,
-  upgrade_by: r.upgrade_until ? (r.upgrade_by || null) : null, collected_at: r.collected_at || null});
-const INV_COLS = 'id, kind, variant, price, bought_by, at, placed_uid, level, upgrade_until, upgrade_by, collected_at';
+  upgrade_by: r.upgrade_until ? (r.upgrade_by || null) : null, collected_at: r.collected_at || null,
+  ...(r.free ? {free: true} : {})});
+const INV_COLS = 'id, kind, variant, price, bought_by, at, placed_uid, level, upgrade_until, upgrade_by, collected_at, free';
 
 // ---- Yükseltmeler (Clash of Clans usulü) ----
 /** Yükseltilebilen türler (istemcideki kUpgradableKinds ile aynı). */
@@ -330,37 +332,46 @@ const VILLAGE_UID_RE = /^[a-z][a-z0-9-]{0,47}$/;
  * Fiyat pazardaki fiyattır (yükseltme bedeli ondan hesaplanır).
  */
 async function adopt(env, player, data) {
-  const {uid, kind, x, y} = data || {};
-  const variant = data && data.variant === undefined ? 0 : data && data.variant;
+  const {uid, x, y} = data || {};
   if (typeof uid !== 'string' || !VILLAGE_UID_RE.test(uid) || uid.startsWith('shop-') || uid.startsWith('obs-'))
     fail('Geçersiz eşya kimliği.');
-  if (typeof kind !== 'string' || NOT_ADOPTABLE.has(kind)) fail('Bu eşya çantaya alınamaz.', 409);
-  if (!Number.isSafeInteger(variant) || variant < 0 || variant > 9) fail('Geçersiz ürün.');
+  // Tür ve çeşit istemciden değil köy tablosundan: uydurma kimlik ya da
+  // başka türle bedava eşya üretilemez.
+  const village = Object.prototype.hasOwnProperty.call(VILLAGE_ITEMS, uid) ? VILLAGE_ITEMS[uid] : null;
+  if (!village) fail('Bu eşya çantaya alınamaz.', 409);
+  const [kind, variant] = village;
+  if (NOT_ADOPTABLE.has(kind)) fail('Bu eşya çantaya alınamaz.', 409);
   if (!validCoord(x) || !validCoord(y)) fail('Geçersiz konum.');
-  const item = SHOP_ITEMS.find(i => i[0] === kind);
+  const item = SHOP_ITEMS.find(i => i[0] === kind && (i[2] === null || i[2] === variant)) ||
+    SHOP_ITEMS.find(i => i[0] === kind);
   if (!item) fail('Bu eşya çantaya alınamaz.', 409);
   const meta = await env.DB.prepare('SELECT reset_at FROM garden_meta WHERE id = 1').first();
   const at = Math.max(Date.now(), (meta ? meta.reset_at : 0) + 1);
-  // Kimlik elle seçilir ki aynı toplu işlemdeki taşıma kaydı onu bilsin;
-  // iki oyuncu aynı anda sahiplenirse birinci anahtar çakışması işlemi geri alır.
-  const next = (await env.DB.prepare('SELECT COALESCE(MAX(id), 0) + 1 AS n FROM inventory').first()).n;
-  const shopUid = 'shop-' + next;
-  try {
-    await batch(env, [
-      env.DB.prepare('INSERT INTO garden_adopted(uid, inv_id, at) VALUES (?, ?, ?)').bind(uid, next, at),
-      env.DB.prepare(`INSERT INTO inventory(id, kind, variant, price, bought_by, at, placed_uid, level, collected_at, free)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, 1)`)
-        .bind(next, kind, variant, item[1], player.id, at, shopUid, PRODUCERS[kind] ? at : null),
-      env.DB.prepare(`INSERT OR REPLACE INTO garden_moves(uid, x, y, at, by_player, kind, variant)
-        VALUES (?, ?, ?, ?, ?, ?, ?)`).bind(shopUid, x, y, at, player.id, kind, variant),
-      env.DB.prepare('UPDATE garden_meta SET rev = rev + 1 WHERE id = 1'),
-    ]);
-  } catch (e) {
-    if (/UNIQUE|PRIMARY KEY|constraint/i.test(String(e && e.message))) fail('Bu eşya zaten alınmış.', 409);
-    throw e;
+  // Kimlik elle seçilir ki aynı toplu işlemdeki taşıma kaydı onu bilsin. Aynı
+  // anda başka bir alış aynı kimliği alırsa yeniden denenir; aynı köy eşyasını
+  // iki kez sahiplenmek garden_adopted anahtarında düşer.
+  for (let attempt = 0; ; attempt++) {
+    const next = (await env.DB.prepare('SELECT COALESCE(MAX(id), 0) + 1 AS n FROM inventory').first()).n;
+    const shopUid = 'shop-' + next;
+    try {
+      await batch(env, [
+        env.DB.prepare('INSERT INTO garden_adopted(uid, inv_id, at) VALUES (?, ?, ?)').bind(uid, next, at),
+        env.DB.prepare(`INSERT INTO inventory(id, kind, variant, price, bought_by, at, placed_uid, level, collected_at, free)
+          VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, 1)`)
+          .bind(next, kind, variant, item[1], player.id, at, shopUid, PRODUCERS[kind] ? at : null),
+        env.DB.prepare(`INSERT OR REPLACE INTO garden_moves(uid, x, y, at, by_player, kind, variant)
+          VALUES (?, ?, ?, ?, ?, ?, ?)`).bind(shopUid, x, y, at, player.id, kind, variant),
+        env.DB.prepare('UPDATE garden_meta SET rev = rev + 1 WHERE id = 1'),
+      ]);
+    } catch (e) {
+      if (!/UNIQUE|PRIMARY KEY|constraint/i.test(String(e && e.message))) throw e;
+      const taken = await env.DB.prepare('SELECT 1 AS t FROM garden_adopted WHERE uid = ?').bind(uid).first();
+      if (taken || attempt >= 4) fail('Bu eşya zaten alınmış.', 409);
+      continue;
+    }
+    const row = await env.DB.prepare(`SELECT ${INV_COLS} FROM inventory WHERE id = ?`).bind(next).first();
+    return {gold: await gold(env), item: itemJson(row), uid: shopUid, at};
   }
-  const row = await env.DB.prepare(`SELECT ${INV_COLS} FROM inventory WHERE id = ?`).bind(next).first();
-  return {gold: await gold(env), item: itemJson(row), uid: shopUid, at};
 }
 
 async function upgrade(env, player, data) {
@@ -436,7 +447,8 @@ async function collect(env, player, data) {
       .bind(now, id).run();
     fail('Henüz birikmedi.', 409);
   }
-  if (GROWTH[row.kind]) {
+  // Köyden sahiplenilen ağaç zaten büyümüştür (bitki kaydı yok).
+  if (GROWTH[row.kind] && !row.free) {
     const p = await env.DB.prepare('SELECT waterings FROM garden_plants WHERE uid = ?').bind(row.placed_uid).first();
     if (!p || !isGrown(row.kind, JSON.parse(p.waterings), now)) fail('Ağaç büyüyünce meyve verir.', 409);
   }
