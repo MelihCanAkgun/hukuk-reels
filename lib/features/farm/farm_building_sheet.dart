@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../garden/garden_shop_kinds.dart';
+import '../guide/guide_overlay.dart';
 import 'farm_icon.dart';
 import 'farm_rules.dart';
 import 'farm_state.dart';
@@ -158,13 +159,18 @@ Future<void> showFarmBuildingSheet(BuildContext context,
     if (shedLevel > 0)
       'Kulübe %${(shedLevel.clamp(0, 5) * kShedPerLevel * 100).round()}',
   ];
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (context.mounted) {
+      unawaited(showGuide(context, crop ? 'farm_plot' : 'workshop'));
+    }
+  });
   return farmSheet(context, crop ? 'seed' : 'clock',
       '${gardenKind(kind)?.label ?? 'Üretim'} · Sv $level', (ctx) {
     final busy = store.busy.value != null;
     final job = store.jobFor(uid);
     final state = store.state.value;
     Future<void> act(Future<FarmResult> request, String success,
-        {bool close = false}) async {
+        {bool close = false, String? guideOnSuccess}) async {
       final result = await request;
       if (!ctx.mounted) return;
       farmToast(ctx, result.error ?? success);
@@ -172,6 +178,9 @@ Future<void> showFarmBuildingSheet(BuildContext context,
           result.error == null &&
           ModalRoute.of(ctx)?.isCurrent == true) {
         Navigator.pop(ctx);
+      }
+      if (result.error == null && guideOnSuccess != null && context.mounted) {
+        unawaited(showGuide(context, guideOnSuccess));
       }
     }
 
@@ -198,7 +207,7 @@ Future<void> showFarmBuildingSheet(BuildContext context,
           ? null
           : () => act(store.start(uid, r.id, near: near),
               crop ? '$name ekildi' : 'Üretim başladı',
-              close: crop);
+              close: crop, guideOnSuccess: crop ? 'notifications' : null);
       return Opacity(
           opacity: locked ? 0.55 : 1,
           child: farmCard(
@@ -269,8 +278,10 @@ Future<void> showFarmBuildingSheet(BuildContext context,
               children: [FarmUiIcon('water'), Text('Sulandı ✓')]),
         if (ready)
           FilledButton(
-              onPressed:
-                  busy ? null : () => act(store.harvest(uid), 'Ürün ambarda!'),
+              onPressed: busy
+                  ? null
+                  : () => act(store.harvest(uid), 'Ürün ambarda!',
+                      guideOnSuccess: 'barn'),
               child: Text(crop ? 'Hasat' : 'Topla'))
         else if (crop && !j.watered)
           FilledButton.icon(

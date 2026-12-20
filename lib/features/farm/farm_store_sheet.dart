@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../guide/guide_overlay.dart';
 import 'farm_building_sheet.dart';
 import 'farm_icon.dart';
 import 'farm_rules.dart';
@@ -29,6 +31,9 @@ class _StockState extends State<_Stock> {
   void initState() {
     super.initState();
     _hint();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(showGuide(context, 'barn'));
+    });
   }
 
   Future<void> _hint() async {

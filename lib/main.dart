@@ -10,6 +10,10 @@ import 'core/services/progress_service.dart';
 import 'features/game/block_battle_lobby.dart';
 import 'features/game/game_art_warmup.dart';
 import 'features/gate/access_gate.dart';
+import 'features/garden/garden_alerts.dart'
+    if (dart.library.js_interop) 'features/garden/garden_alert_banner.dart'
+    as garden;
+import 'features/garden/garden_screen.dart' show openGarden;
 import 'features/shell/home_shell.dart';
 import 'core/services/sfx_service.dart';
 import 'core/utils/font_prewarm.dart';
@@ -63,6 +67,11 @@ void main() async {
 
 final navigatorKey = GlobalKey<NavigatorState>();
 
+void _openGarden() => AccessGate.whenUnlocked(() {
+      final context = navigatorKey.currentState?.overlay?.context;
+      if (context != null) unawaited(openGarden(context));
+    });
+
 class HukukReelsApp extends StatelessWidget {
   const HukukReelsApp({super.key});
 
@@ -80,7 +89,11 @@ class HukukReelsApp extends StatelessWidget {
       // iPhone'un ana ekran çizgisi ve çentiği için güvenli alan (web).
       // GraphicsWarmup: efektlerin GPU programları açılışta derlenir.
       builder: (context, child) =>
-          GraphicsWarmup(child: WebSafeArea(child: child!)),
+          GraphicsWarmup(child: WebSafeArea(child: garden.GardenAlertBanner(
+            unlocked: AccessGate.unlocked,
+            open: _openGarden,
+            child: child!,
+          ))),
       // Alt sekmeler: Ana sayfa, Oyunlar, Çalış, Profil. Oyuncu kodu
       // olmayan cihaz yalnız erişim kapısını görür.
       home: const AccessGate(child: HomeShell()),

@@ -109,7 +109,7 @@ function summary({charm, xp}, claimed) {
 /** `/garden/progress` (GET), `/garden/progress/claim` (POST {level}). */
 export async function progressRoute(env, player, path, method, data) {
   if (player.id === 0) {
-    if (path === '/garden/progress' && method === 'GET') return summary({charm: 0, xp: 0}, []);
+    if (path === '/garden/progress' && method === 'GET') return {...summary({charm: 0, xp: 0}, []), garden_push: false};
     if (method === 'POST') fail('Bu bölüm yalnız kayıtlı oyunculara açıktır.', 403);
     fail('Bulunamadı.', 404);
   }
@@ -117,7 +117,7 @@ export async function progressRoute(env, player, path, method, data) {
   if (!player.active) fail('Önce oyuncu adını kaydet.', 403);
 
   if (path === '/garden/progress' && method === 'GET')
-    return summary(await gardenContext(env), await claimedLevels(env));
+    return {...summary(await gardenContext(env), await claimedLevels(env)), garden_push: !!player.garden_push};
 
   if (path === '/garden/progress/claim' && method === 'POST') {
     const level = data && data.level;

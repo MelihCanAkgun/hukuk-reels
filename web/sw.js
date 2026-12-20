@@ -141,6 +141,7 @@ self.addEventListener('notificationclick', (event) => {
     if (open) {
       const room = new URL(url).searchParams.get('oda');
       if (room) open.postMessage({hukukInvite: room});
+      if (new URL(url).searchParams.get('bahce') === '1') open.postMessage({hukukGarden: true});
       return open.focus();
     }
     return self.clients.openWindow(url);

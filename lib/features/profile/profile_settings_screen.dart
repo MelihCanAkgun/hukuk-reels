@@ -16,6 +16,8 @@ import '../../core/services/avatar_bridge.dart';
 import '../../core/services/progress_service.dart';
 import '../../core/services/sfx_service.dart';
 import '../../core/services/social_bridge.dart';
+import '../garden/garden_alerts.dart';
+import '../guide/guide_store.dart';
 import '../../core/services/update_bridge.dart';
 import '../beat/beat_mode_screen.dart';
 import '../game/game_leaderboard.dart';
@@ -195,7 +197,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                     _soundGroup(),
                     _sectionTitle(
                         'SIRALAMA VE BİLDİRİMLER', Icons.emoji_events_rounded),
-                    _group([_leaderboardRow()]),
+                    _group([_leaderboardRow(), _gardenPushRow()]),
                     // Yalnız yönetici (Oyuncu 1) görür; sunucu da diğer
                     // oyuncuya /activity'yi 404 ile reddeder.
                     if (_isAdmin) ...[
@@ -234,6 +236,20 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                         onTap: _checkingUpdate ? null : _onCheckUpdate,
                       ),
                       if (engineSwitchAvailable) _engineRow(),
+                      _actionRow(
+                        icon: Icons.help_outline_rounded,
+                        color: AppTheme.accent,
+                        title: 'Rehberleri yeniden göster',
+                        subtitle:
+                            'Avukat rehberinin ipuçları özellikler açıldıkça '
+                            'yeniden çıkar.',
+                        onTap: () async {
+                          await GuideStore.instance.resetAll();
+                          if (mounted) {
+                            _toast('Rehberler sıfırlandı.');
+                          }
+                        },
+                      ),
                     ]),
                     _sectionTitle('VERİ', Icons.storage_rounded),
                     _group([
@@ -1434,6 +1450,33 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   }
 
   // ───────────────────────── Sıralama ─────────────────────────
+
+  bool _savingGardenPush = false;
+
+  Future<void> _setGardenPush(bool on) async {
+    setState(() => _savingGardenPush = true);
+    try {
+      final ok = await GardenAlerts.instance.setEnabled(on);
+      if (!ok && mounted) _toast('Telefon ayarı eşitlenemedi. Tekrar dene.');
+    } finally {
+      if (mounted) setState(() => _savingGardenPush = false);
+    }
+  }
+
+  Widget _gardenPushRow() => ValueListenableBuilder<bool>(
+        valueListenable: GardenAlerts.instance.enabled,
+        builder: (_, on, __) => _actionRow(
+          icon: Icons.yard_rounded,
+          color: AppTheme.success,
+          title: 'Bahçe bildirimleri',
+          subtitle: 'Ekin olunca ve inşaat bitince telefonuna haber gelir',
+          trailing: Switch(
+            value: on,
+            onChanged: _savingGardenPush ? null : _setGardenPush,
+          ),
+          onTap: _savingGardenPush ? null : () => _setGardenPush(!on),
+        ),
+      );
 
   Widget _leaderboardRow() {
     String subtitle;

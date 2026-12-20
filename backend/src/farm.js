@@ -114,8 +114,8 @@ async function start(env, player, {uid, recipe, near}, now, garden) {
   const amount = jobYield(r, {buildingLevel: row.level, nearScarecrow: near.includes('scarecrow'),
     nearApiary: near.includes('apiary')});
   const db = env.DB, inputs = JSON.stringify(r.inputs);
-  const insert = db.prepare(`INSERT OR IGNORE INTO farm_jobs(uid,recipe,started_at,ready_at,watered,yield,by_player)
-    SELECT ?,?,?,?,?,?,? FROM inventory WHERE id=? AND placed_uid=? AND kind=? AND level=?
+  const insert = db.prepare(`INSERT OR IGNORE INTO farm_jobs(uid,recipe,started_at,ready_at,watered,yield,by_player,notified)
+    SELECT ?,?,?,?,?,?,?,0 FROM inventory WHERE id=? AND placed_uid=? AND kind=? AND level=?
     AND COALESCE(upgrade_until,0)<=? AND ${r.isCrop
       ? '(SELECT COALESCE(SUM(delta),0) FROM wallet_ledger)>=?' : covered} AND ${placementSQL}=? RETURNING uid`)
     .bind(uid, recipe, now, ready, +watered, amount, player.id, row.id, uid, row.kind, row.level,

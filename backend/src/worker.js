@@ -5,6 +5,7 @@ import {addPhotoNote, addPhotoCopy, readPhotoCopy, pruneNotePhotos} from './note
 import {filmsRoute} from './films.js';
 import {swipeRoute, swipeSummary} from './swipe.js';
 import {weeklyRoute, weeklyTick} from './weekly.js';
+import {gardenPushTick, setGardenPush, gardenDeliveryAllowed} from './garden_push.js';
 import {gardenRoute} from './garden.js';
 import {farmRoute} from './farm.js';
 import {walletRoute} from './wallet.js';
@@ -238,6 +239,8 @@ export async function route(request, env, ctx) {
     }
     if (!player.active) fail('Önce oyuncu adını kaydet.', 403);
     const data = request.method === 'POST' ? await body(request) : undefined;
+    if (path === '/garden/push' && request.method === 'POST')
+      return json(await setGardenPush(env, player.id, data));
     return json(await gardenRoute(env, player, new URL(request.url), request.method, data));
   }
   if (path === '/farm' || path.startsWith('/farm/')) {
@@ -396,6 +399,10 @@ export async function deliver(env, send = sendPush) {
     AND attempted < ? AND created > ? ORDER BY id LIMIT 4) RETURNING *`)
     .bind(now, now-120, now-3600).all();
   for (const event of results) {
+    if (event.tag === 'garden' && !await gardenDeliveryAllowed(env, event, now)) {
+      await env.DB.prepare("UPDATE notifications SET sent=1, delivery_status='skipped' WHERE id=?").bind(event.id).run();
+      continue;
+    }
     const {results: subscriptions} = await env.DB.prepare('SELECT * FROM subscriptions WHERE player_id = ?').bind(event.player_id).all();
     let retry = false;
     let accepted = false;
@@ -403,7 +410,7 @@ export async function deliver(env, send = sendPush) {
     for (const entry of subscriptions) {
       try {
         const status = await send(JSON.parse(entry.subscription), {
-          title: event.title, body: event.body, tag: `event-${event.id}`, url: env.APP_URL,
+          title: event.title, body: event.body, tag: event.tag || `event-${event.id}`, url: event.url || env.APP_URL,
         }, env);
         if (status >= 200 && status < 300) {
           accepted = true;
@@ -421,6 +428,12 @@ export async function deliver(env, send = sendPush) {
         // Never log payloads, endpoint URLs or keys.
         console.warn('push_failed', {eventId: event.id, type: error.name});
       }
+    }
+    // Geciken teslimde süreyi uzat. Bir cihaz aldıysa aynı oyuncuya tekrar gönderme.
+    if (accepted && event.tag === 'garden') {
+      await env.DB.prepare('UPDATE players SET garden_push_at=max(garden_push_at, ?) WHERE id=?')
+        .bind(now * 1000, event.player_id).run();
+      retry = false;
     }
     await env.DB.prepare('UPDATE notifications SET sent = ?, delivery_status = ? WHERE id = ?')
       .bind(!retry ? 1 : 0, accepted ? (retry ? 'partial' : 'accepted') : deliveryStatus, event.id).run();
@@ -495,6 +508,7 @@ export default {
   scheduled(_event, env, ctx) {
     // Weekly reminders are queued first so the same tick delivers them.
     ctx.waitUntil(weeklyTick(env).catch(error => console.warn('weekly_tick_failed', {type: error.name}))
+      .then(() => gardenPushTick(env, Date.now()).catch(error => console.warn('garden_tick_failed', {type: error.name})))
       .then(() => deliver(env)));
     // 24 saati dolan notlar ve fotoğrafları en geç 5 dakika içinde silinir.
     ctx.waitUntil(pruneNotes(env).catch(error => console.warn('note_prune_failed', {type: error.name})));

@@ -75,7 +75,16 @@ window.addEventListener('appinstalled', function () {
   const valid = code => /^[A-HJ-NP-Z2-9]{6}$/.test(code || '') ? code : null;
   const params = new URLSearchParams(location.search);
   let pending = valid(params.get('oda'));
-  if (params.has('oda')) {
+  let gardenPending = params.get('bahce') === '1';
+  let gardenListener = null;
+  function deliverGarden() {
+    if (!gardenPending || !gardenListener) return;
+    gardenPending = false;
+    gardenListener();
+  }
+  window.hukukListenGarden = function (fn) { gardenListener = fn; deliverGarden(); };
+  if (params.has('oda') || gardenPending) {
+    if (gardenPending) params.delete('bahce');
     params.delete('oda');
     const rest = params.toString();
     history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
@@ -90,6 +99,7 @@ window.addEventListener('appinstalled', function () {
   window.hukukListenInvites = function (fn) { listener = fn; deliver(); };
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.addEventListener('message', function (event) {
+      if (event.data?.hukukGarden === true) { gardenPending = true; deliverGarden(); }
       const code = valid(event.data && event.data.hukukInvite);
       if (code) { pending = code; deliver(); }
     });

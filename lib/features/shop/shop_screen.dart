@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import '../farm/farm_icon.dart';
+import '../guide/guide_overlay.dart';
 import '../farm/farm_rules.dart';
 import '../farm/farm_texts.dart';
 import '../garden/garden_progress_api.dart';
@@ -75,6 +78,14 @@ class _ShopScreenState extends State<ShopScreen> {
   ShopShelf? _cat;
   ShopSort _sort = ShopSort.ascending;
   final wallet = WalletStore.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(showGuide(context, 'market'));
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

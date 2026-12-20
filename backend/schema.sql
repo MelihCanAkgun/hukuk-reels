@@ -5,7 +5,9 @@ CREATE TABLE IF NOT EXISTS players (
  active INTEGER NOT NULL DEFAULT 0,
  best INTEGER NOT NULL DEFAULT 0 CHECK (best >= 0),
  last_message INTEGER NOT NULL DEFAULT 0,
- last_seen INTEGER NOT NULL DEFAULT 0
+ last_seen INTEGER NOT NULL DEFAULT 0,
+ garden_push_at INTEGER NOT NULL DEFAULT 0,
+ garden_push INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS subscriptions (
  endpoint TEXT PRIMARY KEY,
@@ -21,7 +23,8 @@ CREATE TABLE IF NOT EXISTS notifications (
  attempted INTEGER NOT NULL DEFAULT 0,
  attempts INTEGER NOT NULL DEFAULT 0,
  delivery_status TEXT NOT NULL DEFAULT 'pending',
- sent INTEGER NOT NULL DEFAULT 0
+ sent INTEGER NOT NULL DEFAULT 0,
+ url TEXT, tag TEXT
 );
 CREATE INDEX IF NOT EXISTS pending_notifications ON notifications(sent, created);
 CREATE TRIGGER IF NOT EXISTS score_overtaken AFTER UPDATE OF best ON players
@@ -310,7 +313,8 @@ CREATE TABLE IF NOT EXISTS inventory (
  upgrade_by INTEGER,
  collected_at INTEGER,
  free INTEGER NOT NULL DEFAULT 0,
- stash_dir INTEGER
+ stash_dir INTEGER,
+ upgrade_notified INTEGER
 );
 -- Envantere sahiplenilen köy eşyaları (köydeki kopyası gizlenir; 0023).
 CREATE TABLE IF NOT EXISTS garden_adopted (
@@ -337,6 +341,14 @@ CREATE TABLE IF NOT EXISTS garden_obstacles (
 );
 CREATE INDEX IF NOT EXISTS garden_obstacles_open ON garden_obstacles(cleared_at);
 
+-- Güncel farm_jobs şeması önce kurulur. Aşağıdaki 0026 bloğu aynen korunur.
+CREATE TABLE IF NOT EXISTS farm_jobs (
+ uid TEXT PRIMARY KEY, recipe TEXT NOT NULL, started_at INTEGER NOT NULL,
+ ready_at INTEGER NOT NULL, watered INTEGER NOT NULL DEFAULT 0,
+ yield INTEGER NOT NULL, by_player INTEGER NOT NULL,
+ notified INTEGER NOT NULL DEFAULT 0
+);
+
 -- İki oyuncunun ortak çiftliği
 CREATE TABLE IF NOT EXISTS farm_jobs (
  uid TEXT PRIMARY KEY, recipe TEXT NOT NULL, started_at INTEGER NOT NULL,
@@ -354,3 +366,13 @@ CREATE TABLE IF NOT EXISTS farm_meta (
  id INTEGER PRIMARY KEY CHECK (id = 1), xp INTEGER NOT NULL DEFAULT 0
 );
 INSERT OR IGNORE INTO farm_meta(id) VALUES (1);
+
+-- Oyuncuların sessiz saat ve bekleme süreleri için olayların ayrı kopyaları.
+CREATE TABLE IF NOT EXISTS garden_pending (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ player_id INTEGER NOT NULL REFERENCES players(id),
+ ready INTEGER NOT NULL, product TEXT, qty INTEGER, kind TEXT, level INTEGER
+);
+CREATE INDEX IF NOT EXISTS garden_jobs_due ON farm_jobs(ready_at) WHERE notified=0;
+CREATE INDEX IF NOT EXISTS garden_upgrades_due ON inventory(upgrade_until)
+ WHERE upgrade_until IS NOT NULL AND upgrade_notified IS NOT upgrade_until;

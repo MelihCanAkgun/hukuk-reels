@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../guide/guide_overlay.dart';
 import 'farm_building_sheet.dart';
 import 'farm_icon.dart';
 import 'farm_rules.dart';
@@ -29,6 +30,9 @@ class _BoardState extends State<_Board> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(showGuide(context, 'orders'));
+    });
     lastTick = store.now();
     timer = Timer.periodic(const Duration(seconds: 1), (_) {
       final now = store.now();

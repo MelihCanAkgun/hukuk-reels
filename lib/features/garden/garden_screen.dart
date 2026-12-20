@@ -20,6 +20,7 @@ import '../farm/farm_icon.dart';
 import '../farm/farm_crops_art.dart';
 import '../farm/farm_rules.dart';
 import '../farm/farm_state.dart';
+import '../guide/guide_overlay.dart';
 import 'garden_farm.dart';
 import '../shop/bag_sheet.dart';
 import '../shop/earn.dart';
@@ -46,6 +47,7 @@ import 'garden_edit.dart';
 import 'garden_select_bar.dart';
 import 'garden_extras.dart' show kHiveSpot;
 import 'garden_gifts.dart';
+import 'garden_alerts.dart';
 import 'garden_growth.dart';
 import 'garden_items.dart';
 import 'garden_builders.dart';
@@ -797,6 +799,7 @@ class _GardenScreenState extends State<GardenScreen>
       _flyGood(it, e.key);
       _say('+${e.value} ${kFarmGoodById[e.key]?.label ?? e.key}');
     }
+    unawaited(showGuide(context, 'barn'));
   }
 
   Widget _farmButton(String id, String label, VoidCallback tap,
@@ -1049,6 +1052,9 @@ class _GardenScreenState extends State<GardenScreen>
           ? '$name yükseltmesi başladı'
           : '$name yükseltildi';
       _say(err == null ? summary : '$summary · $err');
+      if (!rush && first.upgrading(now)) {
+        unawaited(showGuide(context, 'upgrade'));
+      }
     } else {
       _say(err ?? 'Yükseltilemedi.');
     }
@@ -1300,6 +1306,18 @@ class _GardenScreenState extends State<GardenScreen>
 
   /// İlk açılış ipucu: cihazda bir kez gösterilir ([_tipOnce]).
   bool _hint = false;
+  double _hintUntil = 6;
+  int _knownLevel = 0;
+
+  void _onProgress() {
+    final lv = _progress.progress.value.level;
+    if (lv > _knownLevel) {
+      _knownLevel = lv;
+      if (mounted) unawaited(showGuide(context, 'level_up'));
+    } else if (lv < _knownLevel) {
+      _knownLevel = lv;
+    }
+  }
 
   /// Kısa bildirim (ekranın üstünde küçük bir hap; kendiliğinden kaybolur).
   String? _toastText;
@@ -1341,9 +1359,17 @@ class _GardenScreenState extends State<GardenScreen>
   @override
   void initState() {
     super.initState();
-    unawaited(_tipOnce('drag').then((first) {
-      if (first && mounted) setState(() => _hint = true);
-    }));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(showGuide(context, 'garden_welcome').then((_) async {
+        if (await _tipOnce('drag') && mounted) {
+          setState(() {
+            _hintUntil = _elapsed + 6;
+            _hint = true;
+          });
+        }
+      }));
+    });
     _fx.relayout(_layout);
     _life.relayout(_layout);
     _critters.relayout(_layout);
@@ -1351,6 +1377,7 @@ class _GardenScreenState extends State<GardenScreen>
     _audio.load();
     _sync.changes.addListener(_onSyncChanged);
     _farm.state.addListener(_farmChanged);
+    GardenAlerts.instance.listen(_say, () => _route?.isCurrent == true);
     unawaited(_farm.refresh());
     _sync.startPolling();
     unawaited(_sync.refresh());
@@ -1367,6 +1394,11 @@ class _GardenScreenState extends State<GardenScreen>
       });
     }
     _progress.start();
+    unawaited(Future.wait([_progress.refresh(), _farm.refresh()]).then((_) {
+      if (!mounted) return;
+      _knownLevel = _progress.progress.value.level;
+      _progress.progress.addListener(_onProgress);
+    }));
     WalletStore.instance.inventory.addListener(_onInventory);
     WalletStore.instance.gold.addListener(_onGold);
     _onInventory();
@@ -1435,11 +1467,13 @@ class _GardenScreenState extends State<GardenScreen>
   @override
   void dispose() {
     _toastTimer?.cancel();
+    _progress.progress.removeListener(_onProgress);
     _progress.stop();
     WalletStore.instance.inventory.removeListener(_onInventory);
     WalletStore.instance.gold.removeListener(_onGold);
     _upTimer?.cancel();
     _sync.changes.removeListener(_onSyncChanged);
+    GardenAlerts.instance.remove(_say);
     _farm.state.removeListener(_farmChanged);
     _sync.stopPolling();
     _lpTimer?.cancel();
@@ -1671,7 +1705,7 @@ class _GardenScreenState extends State<GardenScreen>
       }
     }
     _camStep(dt);
-    if (_hint && _elapsed > 6) setState(() => _hint = false);
+    if (_hint && _elapsed > _hintUntil) setState(() => _hint = false);
     final f = (_elapsed * 30).floor();
     if (f != _frame) {
       _frame = f;
@@ -2363,7 +2397,15 @@ class _GardenScreenState extends State<GardenScreen>
       _panelTargets = null;
       _armed = null;
     });
-    if (uid != null) _edit.triggerBounce(uid);
+    if (uid != null) {
+      _edit.triggerBounce(uid);
+      final it = _layout.itemByUid(uid);
+      if (it != null && kFarmAuras.containsKey(it.kind)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) unawaited(showGuide(context, 'aura'));
+        });
+      }
+    }
   }
 
   /// Konum ve yön tek kayıt. Aynı milisaniyedeki ikinci dokunuş da kazanır.
