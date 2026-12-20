@@ -6,6 +6,7 @@
 import 'dart:ui';
 
 import '../../core/utils/pixel_canvas.dart';
+import 'garden_look_art_farm.dart' show kFarmLookKinds, paintFarmBase;
 import 'garden_px.dart';
 import 'garden_shop_kinds.dart';
 import 'garden_time.dart';
@@ -41,6 +42,7 @@ Color _lt(Color c, [double k = .35]) =>
 
 /// Market türünün ([kShopOnlyKinds]) çizimi; tam w×h, ayak alt ortada.
 PixelCanvas paintShopDecor(String kind, int variant, GardenTime t) {
+  if (kFarmLookKinds.contains(kind)) return paintFarmBase(kind, t);
   final k = kShopOnlyKinds[kind]!;
   final px = GPx.size(k.w, k.h, t.soft);
   switch (kind) {

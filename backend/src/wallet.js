@@ -1,3 +1,5 @@
+import {FARM_KIND_UNLOCK, FARM_BUILDINGS, farmKindLimit} from './farm_rules.js';
+import {gardenContext, placementSQL} from './progress.js';
 // Ortak kumbara, market, çanta ve bitki sulama. Bakiye wallet_ledger'daki
 // delta toplamıdır; satın alma bakiyeyi tek deyimde denetler (eksiye düşmez).
 // Tablolar Dart'takiyle aynı olmalı (test/wallet.test.js eşitliği denetler).
@@ -288,20 +290,36 @@ async function buy(env, player, data) {
   const [, price, , seasons] = item;
   const now = Date.now();
   if (seasons && !seasons.includes(seasonAt(now))) fail('Bu ürün şu an satılmıyor.', 409);
+  let limit = null, snapshot;
+  if (Object.hasOwn(FARM_KIND_UNLOCK, kind)) {
+    const garden = await gardenContext(env, now);
+    snapshot = garden.snapshot;
+    const {level} = garden;
+    const required = FARM_KIND_UNLOCK[kind];
+    if (level < required) fail(`Bahçe seviyesi ${required} gerekli.`, 409);
+    limit = farmKindLimit(kind, level);
+  }
   const ref = 'buy-' + crypto.randomUUID(), total = price * count;
   // Tek defter satırı (toplam tutar), her adet çantada ayrı eşya (tek tek
   // konur/satılır; satış fiyatı adet fiyatının yarısı).
   const [led, inv] = await batch(env, [
     env.DB.prepare(`INSERT INTO wallet_ledger(player, delta, reason, day, at, ref)
       SELECT ?1, ?2, ?3, ?4, ?5, ?6
-      WHERE (SELECT COALESCE(SUM(delta), 0) FROM wallet_ledger) >= ?7 RETURNING id`)
-      .bind(player.id, -total, 'buy:' + kind, istanbulDay(now), now, ref, total),
+      WHERE (SELECT COALESCE(SUM(delta), 0) FROM wallet_ledger) >= ?7
+      AND (?8 IS NULL OR (SELECT COUNT(*) FROM inventory WHERE kind = ?9) + ?10 <= ?8)
+      ${snapshot ? `AND ${placementSQL} = ?11` : ''} RETURNING id`)
+      .bind(player.id, -total, 'buy:' + kind, istanbulDay(now), now, ref, total, limit, kind, count, ...(snapshot ? [snapshot] : [])),
     env.DB.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
       INSERT INTO inventory(kind, variant, price, bought_by, at)
       SELECT ?, ?, ?, ?, ? FROM n WHERE EXISTS (SELECT 1 FROM wallet_ledger WHERE ref = ?)
       RETURNING ${INV_COLS}`)
       .bind(count, kind, variant, price, player.id, now, ref),
   ]);
+  if (!led.length && limit !== null) {
+    if ((await gardenContext(env, now)).snapshot !== snapshot) fail('Bahçe değişti. Tekrar dene.', 409);
+    const {n} = await env.DB.prepare('SELECT COUNT(*) AS n FROM inventory WHERE kind = ?').bind(kind).first();
+    if (n + count > limit) fail(`En çok ${limit} tane alabilirsin.`, 409);
+  }
   if (!led.length || inv.length !== count) fail('Yeterli altın yok.', 409);
   const items = inv.map(itemJson).sort((a, b) => a.id - b.id);
   return {gold: await gold(env), item: items[0], items};
@@ -316,12 +334,19 @@ async function sell(env, player, data) {
   const now = Date.now(), ref = 'sell-' + crypto.randomUUID();
   const [led, del] = await batch(env, [
     env.DB.prepare(`INSERT INTO wallet_ledger(player, delta, reason, day, at, ref)
-      SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM inventory WHERE id = ? AND placed_uid IS NULL) RETURNING id`)
-      .bind(player.id, refundOf(row), 'sell:' + row.kind, istanbulDay(now), now, ref, id),
+      SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM inventory WHERE id = ? AND placed_uid IS NULL
+        AND kind = ? AND at = ? AND level = ? AND price = ? AND free = ?) RETURNING id`)
+      .bind(player.id, refundOf(row), 'sell:' + row.kind, istanbulDay(now), now, ref, id,
+        row.kind, row.at, row.level, row.price, row.free),
     env.DB.prepare(`DELETE FROM inventory WHERE id = ? AND placed_uid IS NULL
       AND EXISTS (SELECT 1 FROM wallet_ledger WHERE ref = ?) RETURNING id`).bind(id, ref),
     env.DB.prepare('DELETE FROM garden_plants WHERE uid = ? AND NOT EXISTS (SELECT 1 FROM inventory WHERE id = ?)')
       .bind('shop-' + id, id),
+    ...(FARM_BUILDINGS.has(row.kind) ? [env.DB.prepare(
+      'DELETE FROM farm_jobs WHERE uid = ? AND EXISTS (SELECT 1 FROM wallet_ledger WHERE ref = ?)')
+      .bind('shop-' + id, ref),
+      env.DB.prepare('UPDATE garden_meta SET rev=rev+1 WHERE id=1 AND EXISTS (SELECT 1 FROM wallet_ledger WHERE ref=?)')
+        .bind(ref)] : []),
   ]);
   if (!led.length || !del.length) fail('Eşya satılamadı.', 409);
   return {gold: await gold(env), refund: refundOf(row)};

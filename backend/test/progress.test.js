@@ -55,7 +55,7 @@ async function setup() {
       .run(id, price, BASE, placed ? 'shop-' + id : null, level, upgradeUntil, free);
     return id;
   };
-  return {db, call, item};
+  return {db, call, item, env};
 }
 
 test('parity: charm multipliers, thresholds and titles match garden_progress.dart', () => {
@@ -161,4 +161,27 @@ test('progress: guest sees empty summary, cannot claim; unknown path 404', async
   assert.equal(r.status, 401);
   r = await call('/garden/progress/nope');
   assert.equal(r.status, 404);
+});
+
+test('sipariş puanı iki oyuncunun seviyesine ve ödülüne eklenir', async () => {
+  const {db, call, item} = await setup();
+  item(9);
+  db.exec('UPDATE farm_meta SET xp=7');
+  const get = (await call('/garden/progress')).data;
+  assert.deepEqual([get.charm, get.farm_xp, get.level], [10, 7, 2]);
+  const claim = (await call('/garden/progress/claim', {level: 2}, {id: 1})).data;
+  assert.deepEqual([claim.granted, claim.charm, claim.farm_xp], [25, 10, 7]);
+});
+
+test('ödül yazılmadan önce çantaya taşınan eşya eski seviyeyi açmaz', async () => {
+  const {db, env, call, item} = await setup();
+  item(9);
+  db.exec('UPDATE farm_meta SET xp=7');
+  const prepare = env.DB.prepare;
+  env.DB.prepare = sql => {
+    if (sql.includes('INSERT INTO wallet_ledger')) db.exec('UPDATE inventory SET placed_uid=NULL');
+    return prepare(sql);
+  };
+  assert.equal((await call('/garden/progress/claim',{level:2})).status,409);
+  assert.equal(db.prepare('SELECT count(*) n FROM wallet_ledger').get().n,0);
 });

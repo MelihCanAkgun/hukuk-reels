@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hukuk_reels/features/farm/farm_state.dart';
+import 'package:hukuk_reels/features/farm/farm_icon.dart';
 import 'package:hukuk_reels/features/garden/garden_gifts.dart';
 import 'package:hukuk_reels/features/garden/garden_items.dart';
 import 'package:hukuk_reels/features/garden/garden_level_chip.dart';
@@ -65,6 +67,121 @@ void main() {
     ]) {
       await (FontLoader(family)..addFont(rootBundle.load(asset))).load();
     }
+  });
+
+  testWidgets('Çiftlik köşesi, kuyu etkisi ve tarla seçimi', (tester) async {
+    final sync = _TestSync();
+    final layout = GardenLayout(0);
+    for (final it in layout.items) {
+      if (it.x > 110 &&
+          it.x < 355 &&
+          it.y > 40 &&
+          it.y < 200 &&
+          it.kind != 'bed') {
+        await sync.save(GardenMove(it.uid, 0, 0, 1, kind: kGoneKind));
+      }
+    }
+    final farm = FarmStore.instance;
+    final saved = farm.state.value;
+    addTearDown(() => farm.debugSet(saved));
+    final now = farm.now();
+    final jobs = <String, FarmJob>{};
+    for (final (i, (kind, x, y)) in const [
+      ('cropPlot', 200, 111),
+      ('cropPlot', 256, 140),
+      ('cropPlot', 205, 141),
+      ('cropPlot', 255, 97),
+      ('chickenCoop', 295, 117),
+      ('barn', 159, 100),
+      ('stoneOven', 158, 147),
+      ('scarecrow', 198, 81),
+      ('well', 223, 95)
+    ].indexed) {
+      final uid = 'shop-${i + 1}';
+      await sync.save(GardenMove(uid, x, y, 1, kind: kind));
+      if (i < 4 || i == 6) {
+        final elapsed = [5, 30, 70, 110, 0, 0, 45][i] * 10000;
+        jobs[uid] = FarmJob(
+            uid: uid,
+            recipe: ['wheat', 'carrot', 'corn', 'tomato', '', '', 'bread'][i],
+            startedAt: now - elapsed,
+            readyAt: now - elapsed + 1000000,
+            watered: i == 1,
+            yieldCount: 4);
+      }
+    }
+    farm.debugSet(FarmState(loaded: true, jobs: jobs));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+        home: GardenScreen(
+            clock: () => DateTime(2027, 7, 3, 11),
+            gifts: const [],
+            random: Random(7),
+            sync: sync)));
+    for (var i = 0; i < 3; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 300)));
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    expect(find.byType(FarmUiIcon), findsNWidgets(2));
+    final scene = find.byKey(const ValueKey('garden-world'));
+    final box = tester.renderObject<RenderBox>(scene);
+    Future<void> tap(double x, double y) async {
+      await tester.tapAt(box.localToGlobal(Offset(x, layout.ground + y)));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    await tap(223, 90);
+    expect(find.text('Kuyu'), findsOneWidget);
+    if (_previewDir.isNotEmpty) {
+      final painter = tester.widget<CustomPaint>(scene).painter!;
+      final rec = ui.PictureRecorder();
+      final canvas = Canvas(rec)
+        ..scale(5)
+        ..translate(-128, -layout.ground - 32.0);
+      painter.paint(canvas, box.size);
+      final picture = rec.endRecording();
+      await tester.runAsync(() async {
+        await Directory(_previewDir).create(recursive: true);
+        final img = await picture.toImage(1000, 700);
+        final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
+        await File('$_previewDir/ciftlik.png')
+            .writeAsBytes(bytes!.buffer.asUint8List());
+        img.dispose();
+      });
+      picture.dispose();
+    }
+    await tap(200, 108);
+    expect(find.text('Sula'), findsWidgets);
+    Navigator.of(tester.element(find.byType(GardenScreen))).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('Sula'), findsOneWidget);
+    farm.debugSet(FarmState(
+        loaded: true,
+        jobs: {...jobs, 'shop-1': jobs['shop-1']!.copyWith(watered: true)}));
+    await tester.pump();
+    expect(find.text('Durum'), findsOneWidget);
+    farm.debugSet(FarmState(
+        loaded: true,
+        jobs: {...jobs, 'shop-1': jobs['shop-1']!.copyWith(readyAt: now - 1)}));
+    await tester.pump();
+    expect(find.text('Topla'), findsOneWidget);
+    // Olgun tarlaya dokunmak pano açmaz, hasat ister (testte bağlantı yok).
+    await tap(200, 108);
+    expect(find.text('Bağlantı yok.'), findsOneWidget);
+    expect(find.text('Hasat'), findsNothing);
+    farm.debugSet(const FarmState(loaded: true));
+    await tester.pump();
+    expect(find.text('Ek'), findsOneWidget);
+    tester.view.physicalSize = const Size(844, 390);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
   });
 
   // Döndürülmüş köy eşyaları gerçek ekranda doğru yere oturur, çökme olmaz.
@@ -188,6 +305,7 @@ void main() {
       });
     }
 
+    expect(find.byType(FarmUiIcon), findsNothing);
     await tester.tap(find.byIcon(Icons.construction_rounded));
     await shot('panel_yukseltme');
     await tester.tap(find.byType(GardenLevelChip));

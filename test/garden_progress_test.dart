@@ -1,3 +1,4 @@
+import 'package:hukuk_reels/features/farm/farm_state.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hukuk_reels/features/garden/garden_progress.dart';
@@ -36,6 +37,51 @@ class _FakeTransport implements GardenProgressTransport {
 }
 
 void main() {
+  test('Sipariş puanı envantere eklenir, sunucu toplamı iki kez sayılmaz',
+      () async {
+    final farm = FarmStore.instance;
+    final before = farm.state.value;
+    addTearDown(() => farm.debugSet(before));
+    farm.debugSet(const FarmState(xp: 2));
+    final store = GardenProgressStore.forTesting(
+        transport: _FakeTransport()..getReply = {'charm': 11});
+    final inv = ValueNotifier([_item(1, 80)]);
+    store.start(inventory: inv);
+    await store.refresh();
+    expect(store.progress.value.charm, 11);
+    farm.debugSet(const FarmState(xp: 26));
+    expect(store.progress.value.charm, 35);
+    expect(store.progress.value.level, 3);
+    inv.value = [];
+    expect(store.progress.value.charm, 26);
+    store.stop();
+    farm.debugSet(const FarmState(xp: 28));
+    expect(store.progress.value.charm, 26);
+  });
+
+  test(
+      'Çiftlik yüklenmeden sunucunun sipariş puanı kullanılır, iki kez sayılmaz',
+      () async {
+    final farm = FarmStore.instance;
+    final before = farm.state.value;
+    addTearDown(() => farm.debugSet(before));
+    farm.debugSet(const FarmState());
+    final transport = _FakeTransport()..getReply = {'charm': 35, 'farm_xp': 26};
+    final store = GardenProgressStore.forTesting(transport: transport);
+    addTearDown(store.stop);
+    final inv = ValueNotifier([_item(1, 80)]);
+    store.start(inventory: inv);
+    await store.refresh();
+    // Envanter 9 + sunucudaki sipariş puanı 26 (sunucu toplamı 35 ile aynı).
+    expect(store.progress.value.charm, 35);
+    // Çiftlik yüklenince aynı puan yeniden eklenmez.
+    farm.debugSet(const FarmState(loaded: true, xp: 26));
+    expect(store.progress.value.charm, 35);
+    // Sipariş teslim edildi: seviye çipi hemen artar.
+    farm.debugSet(const FarmState(loaded: true, xp: 30));
+    expect(store.progress.value.charm, 39);
+  });
+
   test('charmOf sample vectors (backend/test/progress.test.js ile aynı)', () {
     expect(charmOf(12, 1), 3);
     expect(charmOf(80, 1), 9);

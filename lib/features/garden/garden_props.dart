@@ -154,39 +154,58 @@ GPx paintCottage(GardenTime t) {
 
 // ── Büyük ağaç ──
 
-/// Çam katları: üst y, alt y, alttaki yarı genişlik (32 genişlikte, orta 16).
-const kPineTiers = [(4, 14, 6), (10, 22, 9), (17, 31, 12), (25, 40, 15)];
+/// Büyük ağacın tuvali (meyve ağaçlarından belirgin biçimde büyük).
+const int kBigTreeW = 48, kBigTreeH = 72;
+
+/// Gövde ortası (x).
+const int kBigTreeCx = kBigTreeW ~/ 2;
+
+/// Çam katları: üst y, alt y, alttaki yarı genişlik (orta [kBigTreeCx]).
+const kPineTiers = [
+  (5, 16, 7),
+  (11, 25, 10),
+  (18, 34, 13),
+  (26, 44, 16),
+  (35, 54, 19),
+  (45, 63, 22),
+];
 
 /// Kışın karlı çam (Noel'de yıldızlı, süslü, altında hediyeler); diğer
-/// mevsimlerde yapraklı ağaç. 32×46; alt satır zemin + 2.
+/// mevsimlerde yapraklı ağaç. 48×72; alt satır zemin.
 GPx paintBigTree(GardenTime t) {
-  final px = GPx.size(32, 46, t.shade);
+  final px = GPx.size(kBigTreeW, kBigTreeH, t.shade);
   const trunk = Color(0xFF6B4226), trunkLight = Color(0xFF8A5A36);
   const trunkDark = Color(0xFF4E2E1A);
+  const cx = kBigTreeCx;
   if (!t.winter) {
     _leafTree(px, t);
     return px;
   }
-  px.r(14, 39, 4, 7, trunk);
-  px.r(14, 39, 1, 7, trunkLight);
-  px.r(17, 39, 1, 7, trunkDark);
+  px.r(cx - 3, 62, 6, 10, trunk);
+  px.r(cx - 3, 62, 2, 10, trunkLight);
+  px.r(cx + 2, 62, 1, 10, trunkDark);
+  px.r(cx - 5, 70, 10, 2, trunk);
   const pine = Color(0xFF2E7D4A), pineLight = Color(0xFF3FA05E);
   const pineDark = Color(0xFF1F5A36);
   for (final (top, bottom, half) in kPineTiers.reversed) {
     for (var y = top; y <= bottom; y++) {
       final f = (y - top) / (bottom - top);
       final hw = 1 + (half - 1) * f;
-      final x0 = (16 - hw).round(), x1 = (16 + hw).round();
+      final x0 = (cx - hw).round(), x1 = (cx + hw).round();
       for (var x = x0; x <= x1; x++) {
         if (y == bottom && (x - x0).isOdd) continue;
-        final rel = (x - 16) / hw;
+        final rel = (x - cx) / hw;
         var col = rel < -.4
             ? pineLight
             : rel > .35
                 ? pineDark
                 : pine;
+        // İğne dokusu: her katta seyrek koyu çizgiler.
+        if ((x * 3 + y * 5) % 11 == 0 && col == pine) col = pineDark;
         if (y >= bottom - 1 || y <= top + 1) {
           col = rel < .25 ? _snow : _snowShadow;
+        } else if (y == bottom - 2 && (x - x0) % 4 == 1) {
+          col = _snow; // kar damlaları
         }
         px.p(x, y, col);
       }
@@ -203,24 +222,29 @@ GPx paintBigTree(GardenTime t) {
       px.p(x + w ~/ 2 + 1, y - 1, rib);
     }
 
-    gift(3, 40, 7, 6, const Color(0xFFD93A4A), _gold);
-    gift(22, 39, 8, 7, const Color(0xFF4A7AD9), _white);
-    gift(10, 42, 5, 4, const Color(0xFF3FA05E), _red);
+    gift(3, 63, 10, 9, const Color(0xFFD93A4A), _gold);
+    gift(33, 61, 11, 11, const Color(0xFF4A7AD9), _white);
+    gift(14, 66, 7, 6, const Color(0xFF3FA05E), _red);
+    gift(27, 67, 6, 5, const Color(0xFFE8B23A), _red);
   }
   px.outline(_k);
   if (t.christmas) {
     const balls = [
-      (12, 12, _red),
-      (19, 16, _gold),
-      (10, 20, Color(0xFF5AB8FF)),
-      (21, 21, _red),
-      (14, 26, Color(0xFFFF8AD8)),
-      (7, 29, _gold),
-      (24, 30, Color(0xFF5AB8FF)),
-      (11, 34, _red),
-      (19, 36, _gold),
-      (26, 37, Color(0xFFFF8AD8)),
-      (5, 37, Color(0xFF5AB8FF)),
+      (19, 14, _red),
+      (28, 19, _gold),
+      (16, 24, Color(0xFF5AB8FF)),
+      (31, 28, _red),
+      (21, 32, Color(0xFFFF8AD8)),
+      (11, 38, _gold),
+      (35, 39, Color(0xFF5AB8FF)),
+      (17, 43, _red),
+      (28, 46, _gold),
+      (39, 50, Color(0xFFFF8AD8)),
+      (8, 50, Color(0xFF5AB8FF)),
+      (22, 53, _red),
+      (13, 59, _gold),
+      (33, 58, _red),
+      (42, 60, Color(0xFF5AB8FF)),
     ];
     for (final (x, y, c) in balls) {
       px.p(x, y, _lighter(c, .5));
@@ -230,13 +254,13 @@ GPx paintBigTree(GardenTime t) {
     }
     const star = Color(0xFFFFE27A), starHi = Color(0xFFFFF8D0);
     const starEdge = Color(0xFFD9A030);
-    px.lit(16, 0, 1, 1, star);
-    px.lit(15, 1, 3, 1, star);
-    px.lit(14, 2, 5, 1, star);
-    px.lit(15, 3, 3, 1, star);
-    px.lit(15, 4, 1, 1, starEdge);
-    px.lit(17, 4, 1, 1, starEdge);
-    px.lit(16, 2, 1, 1, starHi);
+    px.lit(cx, 0, 1, 1, star);
+    px.lit(cx - 1, 1, 3, 1, star);
+    px.lit(cx - 2, 2, 5, 1, star);
+    px.lit(cx - 1, 3, 3, 1, star);
+    px.lit(cx - 1, 4, 1, 1, starEdge);
+    px.lit(cx + 1, 4, 1, 1, starEdge);
+    px.lit(cx, 2, 1, 1, starHi);
   }
   return px;
 }
@@ -244,17 +268,19 @@ GPx paintBigTree(GardenTime t) {
 void _leafTree(GPx px, GardenTime t) {
   const trunk = Color(0xFF6B4226), trunkLight = Color(0xFF8A5A36);
   const trunkDark = Color(0xFF4E2E1A);
-  px.r(14, 26, 4, 20, trunk);
-  px.r(14, 26, 1, 20, trunkLight);
-  px.r(17, 26, 1, 20, trunkDark);
-  px.r(12, 43, 8, 3, trunk);
-  px.p(11, 45, trunk);
-  px.p(20, 45, trunk);
-  for (final (x, y) in [(15, 31), (16, 36), (15, 40)]) {
-    px.r(x, y, 1, 2, trunkDark);
+  const cx = kBigTreeCx;
+  px.r(cx - 3, 38, 6, 34, trunk);
+  px.r(cx - 3, 38, 2, 34, trunkLight);
+  px.r(cx + 2, 38, 1, 34, trunkDark);
+  px.r(cx - 6, 67, 12, 5, trunk);
+  px.r(cx - 8, 70, 2, 2, trunk);
+  px.r(cx + 6, 70, 2, 2, trunk);
+  for (final (x, y) in [(cx - 1, 46), (cx, 53), (cx - 1, 60)]) {
+    px.r(x, y, 1, 3, trunkDark);
   }
-  px.line(14, 30, 9, 24, trunk);
-  px.line(17, 29, 23, 23, trunk);
+  px.line(cx - 3, 45, cx - 11, 35, trunk);
+  px.line(cx - 3, 46, cx - 10, 37, trunkDark);
+  px.line(cx + 2, 43, cx + 11, 34, trunk);
   final (dk, md, lt, deco) = switch (t.season) {
     GardenSeason.spring => (
         const Color(0xFFE47AA6),
@@ -276,29 +302,30 @@ void _leafTree(GPx px, GardenTime t) {
       ),
   };
   const blobs = [
-    (16.0, 15.0, 12.5, 10.0),
-    (8.0, 20.0, 7.0, 6.0),
-    (24.0, 20.0, 7.0, 6.0),
-    (11.0, 8.0, 7.5, 6.0),
-    (21.0, 8.0, 7.5, 6.0),
-    (16.0, 23.0, 9.0, 5.0),
+    (24.0, 22.0, 18.5, 14.5),
+    (11.0, 30.0, 10.0, 8.5),
+    (37.0, 30.0, 10.0, 8.5),
+    (16.0, 12.0, 11.0, 8.5),
+    (32.0, 12.0, 11.0, 8.5),
+    (24.0, 35.0, 13.0, 7.0),
+    (24.0, 6.0, 8.0, 5.5),
   ];
   for (final (x, y, rx, ry) in blobs) {
     px.ellipse(x, y, rx, ry, dk);
   }
   for (final (x, y, rx, ry) in blobs) {
-    px.ellipse(x - .8, y - 1, rx * .8, ry * .78, md);
+    px.ellipse(x - 1.2, y - 1.5, rx * .8, ry * .78, md);
   }
   for (final (x, y, rx, ry) in blobs) {
-    px.ellipse(x - 2, y - 2.4, rx * .42, ry * .4, lt);
+    px.ellipse(x - 3, y - 3.6, rx * .42, ry * .4, lt);
   }
   final rng = Random(9);
-  for (var i = 0; i < 26; i++) {
-    final x = 6 + rng.nextInt(20), y = 5 + rng.nextInt(20);
+  for (var i = 0; i < 58; i++) {
+    final x = 8 + rng.nextInt(32), y = 6 + rng.nextInt(32);
     px.r(x, y, 2, 1, rng.nextBool() ? lt : dk);
   }
-  for (var i = 0; i < 9; i++) {
-    final x = 6 + rng.nextInt(20), y = 6 + rng.nextInt(18);
+  for (var i = 0; i < 16; i++) {
+    final x = 8 + rng.nextInt(31), y = 7 + rng.nextInt(28);
     if (t.season == GardenSeason.summer) {
       px.p(x, y, _lighter(deco, .4));
       px.p(x + 1, y, deco);

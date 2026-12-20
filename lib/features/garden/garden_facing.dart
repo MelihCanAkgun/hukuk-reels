@@ -73,6 +73,7 @@ const Set<String> kNoFacingKinds = {
   'bed',
   'builderHut',
   'bigPine',
+  'cropPlot',
   'lamp',
   'fountain',
   'gazebo',

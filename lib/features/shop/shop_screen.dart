@@ -1,3 +1,7 @@
+import '../farm/farm_icon.dart';
+import '../farm/farm_rules.dart';
+import '../farm/farm_texts.dart';
+import '../garden/garden_progress_api.dart';
 import '../garden/garden_facing.dart';
 import 'collectors.dart';
 import 'gold_toast.dart';
@@ -155,8 +159,8 @@ class _ShopScreenState extends State<ShopScreen> {
               child: ColoredBox(
                   color: const Color(0xFF8DAF62),
                   child: ListenableBuilder(
-                      listenable:
-                          Listenable.merge([wallet.inventory, wallet.gold]),
+                      listenable: Listenable.merge(
+                          [wallet.inventory, wallet.gold, _progress]),
                       builder: (context, _) =>
                           LayoutBuilder(builder: (context, c) {
                             return GridView.builder(
@@ -319,6 +323,12 @@ class _ShopScreenState extends State<ShopScreen> {
       'upgrade' => '${gardenKind(v)?.label} yükseltildi',
       'collect' => '${gardenKind(v)?.label} hasadı',
       'rush' => '${gardenKind(v)?.label} hızlandırıldı',
+      'farm' => switch (v) {
+          'order' => 'Sipariş teslim edildi',
+          'sell' => 'Ambardan satış',
+          'seed' => 'Tohum alındı',
+          _ => 'Çiftlik',
+        },
       _ => 'Kumbara hareketi',
     };
   }
@@ -401,6 +411,26 @@ Widget _choice(
 String _rate(String kind, int level) =>
     'Saatte ${produceRate(kind, level).toString().replaceFirst(RegExp(r'\.0$'), '').replaceAll('.', ',')} altın';
 
+final _progress = GardenProgressStore.instance.progress;
+
+({int remaining, String? reason, bool locked}) _availability(
+    String kind, List<InventoryItem> inventory) {
+  final level = _progress.value.level;
+  final unlock = kFarmKindUnlock[kind] ?? 1;
+  final limit = farmKindLimit(kind, level);
+  final remaining = limit - inventory.where((i) => i.kind == kind).length;
+  final locked = level < unlock;
+  return (
+    remaining: remaining,
+    locked: locked,
+    reason: locked
+        ? 'Bahçe Sv $unlock'
+        : remaining <= 0
+            ? 'En çok $limit'
+            : null
+  );
+}
+
 class _ItemCard extends StatelessWidget {
   const _ItemCard(
       {required this.item,
@@ -421,6 +451,7 @@ class _ItemCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sale = onSale(item);
+    final stock = _availability(item.kind, inventory);
     final missing = item.price - gold;
     final owned = inventory.where((i) =>
         i.kind == item.kind &&
@@ -434,8 +465,9 @@ class _ItemCard extends StatelessWidget {
             key: ValueKey(item.id),
             onTap: onTap,
             child: Container(
-                decoration: _frame(
-                    sale && missing <= 0 ? _paper : const Color(0xFFE1D4BE)),
+                decoration: _frame(stock.reason == null && sale && missing <= 0
+                    ? _paper
+                    : const Color(0xFFE1D4BE)),
                 padding: const EdgeInsets.all(5),
                 child: Column(children: [
                   Expanded(
@@ -445,7 +477,9 @@ class _ItemCard extends StatelessWidget {
                               gradient: LinearGradient(
                                   begin: Alignment.topCenter,
                                   end: Alignment.bottomCenter,
-                                  colors: sale && missing <= 0
+                                  colors: stock.reason == null &&
+                                          sale &&
+                                          missing <= 0
                                       ? const [
                                           Color(0xFFFFE9AC),
                                           Color(0xFFC9E9A2),
@@ -513,7 +547,7 @@ class _ItemCard extends StatelessWidget {
                   Container(
                       height: 26,
                       decoration: BoxDecoration(
-                          color: sale && missing <= 0
+                          color: stock.reason == null && sale && missing <= 0
                               ? const Color(0xFFFFD466)
                               : const Color(0xFFF8E9CE),
                           borderRadius: BorderRadius.circular(4)),
@@ -521,15 +555,21 @@ class _ItemCard extends StatelessWidget {
                       child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            const GoldCoin(px: 1.6),
-                            const SizedBox(width: 4),
-                            Text(formatGold(item.price), style: _type(15)),
-                            if (!sale || missing > 0)
-                              Text(
-                                  !sale
-                                      ? ' · Kapalı'
-                                      : ' · ${formatGold(missing)} eksik',
-                                  style: _type(12, const Color(0xFF993321)))
+                            if (stock.reason case final reason?) ...[
+                              if (stock.locked)
+                                const FarmUiIcon('lock', size: 18),
+                              Text(reason, style: _type(14, _wood)),
+                            ] else ...[
+                              const GoldCoin(px: 1.6),
+                              const SizedBox(width: 4),
+                              Text(formatGold(item.price), style: _type(15)),
+                              if (!sale || missing > 0)
+                                Text(
+                                    !sale
+                                        ? ' · Kapalı'
+                                        : ' · ${formatGold(missing)} eksik',
+                                    style: _type(12, const Color(0xFF993321)))
+                            ]
                           ])))
                 ]))));
   }
@@ -547,11 +587,15 @@ class _ShopDetailState extends State<ShopDetail> {
   int _index = 0, _level = 1, _count = 1;
   bool _busy = false, _failed = false;
 
-  Future<void> _buy() async {
+  Future<void> _buy(int count) async {
     final item = widget.item;
+    final stock =
+        _availability(item.kind, WalletStore.instance.inventory.value);
     if (_busy ||
+        stock.reason != null ||
+        count > stock.remaining ||
         !onSale(item) ||
-        WalletStore.instance.gold.value < item.price * _count) {
+        WalletStore.instance.gold.value < item.price * count) {
       return;
     }
     setState(() {
@@ -559,11 +603,11 @@ class _ShopDetailState extends State<ShopDetail> {
       _failed = false;
     });
     final ok =
-        await WalletStore.instance.buy(item, variant: _variant, count: _count);
+        await WalletStore.instance.buy(item, variant: _variant, count: count);
     if (!mounted) return;
     if (ok) {
       SfxService.instance.garden('heart_pop');
-      Navigator.pop(context, _count);
+      Navigator.pop(context, count);
     } else {
       setState(() {
         _busy = false;
@@ -599,7 +643,23 @@ class _ShopDetailState extends State<ShopDetail> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable:
+            Listenable.merge([_progress, WalletStore.instance.inventory]),
+        builder: (context, _) => _detail(context),
+      );
+
+  Widget _detail(BuildContext context) {
+    final stock =
+        _availability(widget.item.kind, WalletStore.instance.inventory.value);
+    final quantities = <int>{
+      1,
+      5,
+      10,
+      if (widget.item.kind == kCropPlot) stock.remaining,
+    }.where((n) => n > 0 && n <= kMaxBuyCount && n <= stock.remaining).toList()
+      ..sort();
+    final count = quantities.contains(_count) ? _count : 1;
     final item = widget.item;
     final kind = gardenKind(item.kind)!;
     final grow = kGrowthSpecs[item.kind];
@@ -608,9 +668,12 @@ class _ShopDetailState extends State<ShopDetail> {
     for (var i = 2; i <= _level; i++) {
       duration += upgradeDuration(item.kind, item.price, i);
     }
-    final total = item.price * _count;
+    final total = item.price * count;
     final controls = Column(mainAxisSize: MainAxisSize.min, children: [
       Text(shopName(item), textAlign: TextAlign.center, style: _type(20)),
+      if (farmUseText(item.kind) case final use?)
+        Text('Ne işe yarar? $use',
+            textAlign: TextAlign.center, style: _type(14, _wood)),
       if (grow != null)
         Text('${grow.days.round()} gün · Her gün sula',
             style: _type(14, _wood)),
@@ -650,27 +713,27 @@ class _ShopDetailState extends State<ShopDetail> {
         Text(
             '${_rate(item.kind, _level)} · Depo ${storeCap(item.kind, _level)} altın',
             style: _type(14, const Color(0xFF33614B))),
-      if (item.price <= 60)
+      if (item.price <= 60 && stock.reason == null && stock.remaining > 1)
         Padding(
             padding: const EdgeInsets.only(top: 8),
             child:
                 Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
               Text('Adet  ', style: _type(14)),
-              for (final n in const [1, 5, 10])
-                if (n <= kMaxBuyCount)
-                  _choice(
-                      active: n == _count,
-                      onTap: () => setState(() => _count = n),
-                      child: Text('×$n'))
+              for (final n in quantities)
+                _choice(
+                    active: n == count,
+                    onTap: () => setState(() => _count = n),
+                    child: Text('×$n'))
             ])),
       const SizedBox(height: 10),
       ValueListenableBuilder(
           valueListenable: WalletStore.instance.gold,
           builder: (context, gold, _) {
             final sale = onSale(item);
-            final enabled = sale && gold >= total && !_busy;
+            final enabled =
+                stock.reason == null && sale && gold >= total && !_busy;
             return Column(children: [
-              if (!sale || gold < total || _failed)
+              if (stock.reason == null && (!sale || gold < total || _failed))
                 Text(
                     !sale
                         ? '${_seasonNames[item.seasons!.first]} satışta'
@@ -686,12 +749,14 @@ class _ShopDetailState extends State<ShopDetail> {
                 const SizedBox(width: 6),
                 Expanded(
                     child: _WoodButton(
-                        label: _busy
-                            ? 'Alınıyor…'
-                            : '${tiered ? 'Sv 1 · ' : ''}Satın al · ${formatGold(total)}',
-                        coin: true,
+                        label: stock.reason ??
+                            (_busy
+                                ? 'Alınıyor…'
+                                : '${tiered ? 'Sv 1 · ' : ''}Satın al · ${formatGold(total)}'),
+                        locked: stock.locked,
+                        coin: stock.reason == null,
                         primary: true,
-                        onTap: enabled ? _buy : null))
+                        onTap: enabled ? () => _buy(count) : null))
               ])
             ]);
           })
@@ -730,10 +795,11 @@ class _WoodButton extends StatelessWidget {
       required this.onTap,
       this.square = false,
       this.coin = false,
+      this.locked = false,
       this.primary = false});
   final String label;
   final VoidCallback? onTap;
-  final bool square, coin, primary;
+  final bool square, coin, primary, locked;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -760,6 +826,7 @@ class _WoodButton extends StatelessWidget {
               ],
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (locked) const FarmUiIcon('lock', size: 18),
               if (coin) ...[const GoldCoin(px: 1.5), const SizedBox(width: 6)],
               if (square && label == 'Kapat')
                 const Icon(Icons.close, color: _paper, size: 22)

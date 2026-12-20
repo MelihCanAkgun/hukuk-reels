@@ -32,6 +32,7 @@
 //   POST /farm/sell    {good, qty}
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
@@ -233,14 +234,29 @@ class FarmStore {
 
   FarmJob? jobFor(String uid) => _state.value.jobs[uid];
 
-  /// Sunucudan durumu çeker (eşzamanlı çağrılar birleşir, hata fırlatmaz).
-  Future<void> refresh() => _refreshing ??= _get().whenComplete(() {
-        _refreshing = null;
-      });
+  /// Uygulanan her işlem yanıtında artar. Bir işlemden önce başlamış GET'in
+  /// (eski) yanıtı, işlemin yeni durumunu ve altınını geri almasın.
+  int _epoch = 0;
+  int _refreshingEpoch = -1;
 
-  Future<void> _get() async {
+  /// Sunucudan durumu çeker (eşzamanlı çağrılar birleşir, hata fırlatmaz).
+  /// Süren GET bir işlemden önce başladıysa yenisi başlar.
+  Future<void> refresh() {
+    final pending = _refreshing;
+    if (pending != null && _refreshingEpoch == _epoch) return pending;
+    final epoch = _epoch;
+    late final Future<void> request;
+    request = _get(epoch).whenComplete(() {
+      if (identical(_refreshing, request)) _refreshing = null;
+    });
+    _refreshingEpoch = epoch;
+    return _refreshing = request;
+  }
+
+  Future<void> _get(int epoch) async {
     try {
       final r = await _transport.call('farmGet');
+      if (epoch != _epoch) return;
       _apply(r);
     } catch (_) {}
   }
@@ -286,7 +302,18 @@ class FarmStore {
           charm: 0
         );
       }
+      _epoch++;
       _apply(r);
+      // Altın hareketini kumbara geçmişine de yaz (bakiye _apply'da işlendi).
+      final paid = (r['paid'] as num?)?.toInt() ?? 0;
+      final spent = (r['spent'] as num?)?.toInt() ?? 0;
+      if (paid > 0) {
+        unawaited(WalletStore.instance.noteServerGain(
+            r, paid, action == 'farmSell' ? 'farm:sell' : 'farm:order'));
+      }
+      if (spent > 0) {
+        unawaited(WalletStore.instance.noteServerGain(r, -spent, 'farm:seed'));
+      }
       return (
         error: null,
         gained: {
@@ -320,13 +347,31 @@ class FarmStore {
       _run(uid, 'farmHarvest', {'uid': uid});
 
   Future<FarmResult> fillOrder(int slot) =>
-      _run('order:$slot', 'farmOrder', {'slot': slot});
+      _run('order:$slot', 'farmOrder', {'slot': slot, ..._orderGuard(slot)});
 
   Future<FarmResult> skipOrder(int slot) =>
-      _run('order:$slot', 'farmSkip', {'slot': slot});
+      _run('order:$slot', 'farmSkip', {'slot': slot, ..._orderGuard(slot)});
 
-  Future<FarmResult> sell(String good, int qty) =>
-      _run('sell', 'farmSell', {'good': good, 'qty': qty});
+  Future<FarmResult> sell(String good, int qty) => _run('sell', 'farmSell',
+      {'good': good, 'qty': qty, 'request_id': _requestId()});
+
+  /// Geciken bir isteğin aynı yuvaya gelmiş YENİ siparişi etkilememesi için
+  /// gördüğümüz siparişin zamanı da gönderilir.
+  Map<String, dynamic> _orderGuard(int slot) {
+    for (final o in _state.value.orders) {
+      if (o.slot == slot) return {'ready_at': o.readyAt};
+    }
+    return const {};
+  }
+
+  /// Satışın tekrar gönderilmesinde iki kez ödenmesin diye tek kullanımlık
+  /// istek kimliği (sunucu aynı kimliği bir kez işler).
+  static String _requestId() {
+    const abc =
+        'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+    final r = math.Random.secure();
+    return List.generate(20, (_) => abc[r.nextInt(abc.length)]).join();
+  }
 
   @visibleForTesting
   void debugSet(FarmState s) => _state.value = s;

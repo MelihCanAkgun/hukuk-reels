@@ -56,6 +56,8 @@ void main() {
 
   test('kışın her eşya yazdan farklı görünür', () {
     for (final kind in kShopOnlyKinds.keys) {
+      // Tarla kışın da ekilir: sürülmüş toprak karla örtülmez.
+      if (kind == 'cropPlot') continue;
       final summer = paintShopDecor(kind, 0, _times[1]);
       final winter = paintShopDecor(kind, 0, _times[3]);
       expect(_sig(summer) == _sig(winter), isFalse, reason: kind);

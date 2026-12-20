@@ -1,3 +1,6 @@
+import 'package:hukuk_reels/features/farm/farm_state.dart';
+import 'package:hukuk_reels/features/garden/garden_progress_api.dart';
+import 'package:hukuk_reels/features/shop/shop_contract.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hukuk_reels/features/shop/shop_catalog.dart';
@@ -12,6 +15,11 @@ void main() {
       for (final s in ShopShelf.values)
         shelfItems(kShopItems, s, ShopSort.newest)
     ];
+    expect(
+        shelfItems(kShopItems, ShopShelf.farm, ShopSort.newest)
+            .map((i) => i.kind),
+        unorderedEquals(
+            ['cropPlot', 'barn', 'chickenCoop', 'stoneOven', 'windmill']));
     expect(shelves.every((s) => s.isNotEmpty), isTrue);
     expect(shelves.expand((s) => s), unorderedEquals(kShopItems));
     expect(shelfItems(kShopItems, null, ShopSort.newest).first.isNew, isTrue);
@@ -20,7 +28,7 @@ void main() {
   Future<void> open(WidgetTester t, Widget body) async {
     SharedPreferences.setMockInitialValues({
       'wallet_v1':
-          '{"gold":65,"inventory":[{"id":1,"kind":"picketFence","variant":0},{"id":2,"kind":"picketFence","variant":0,"placed_uid":"shop-2"}]}'
+          '{"gold":65,"inventory":[{"id":3,"kind":"barn","variant":0},{"id":4,"kind":"cropPlot","variant":0,"placed_uid":"shop-4"},{"id":5,"kind":"cropPlot","variant":0},{"id":1,"kind":"picketFence","variant":0},{"id":2,"kind":"picketFence","variant":0,"placed_uid":"shop-2"}]}'
     });
     await t.binding.setSurfaceSize(const Size(640, 320));
     addTearDown(() => t.binding.setSurfaceSize(null));
@@ -43,6 +51,33 @@ void main() {
     await t.tap(find.text('?'));
     await t.pumpAndSettle();
     expect(find.textContaining('Bal ve meyve'), findsOneWidget);
+  });
+  testWidgets('Çiftlik kilidi ve çanta dahil sınırlar', (t) async {
+    Widget item(String kind) => ShopDetail(
+        key: ValueKey(kind),
+        item: kShopItems.firstWhere((i) => i.kind == kind));
+    await open(t, item('chickenCoop'));
+    expect(find.text('Bahçe Sv 2'), findsOneWidget);
+    expect(find.textContaining('Satın al'), findsNothing);
+    final farm = FarmStore.instance;
+    final progress = GardenProgressStore.instance;
+    final previous = farm.state.value;
+    progress.start(inventory: ValueNotifier<List<InventoryItem>>([]));
+    addTearDown(() {
+      farm.debugSet(previous);
+      progress.stop();
+    });
+    farm.debugSet(const FarmState(loaded: true, xp: 35));
+    await t.pumpAndSettle();
+    expect(find.text('Bahçe Sv 2'), findsNothing);
+    expect(find.textContaining('Satın al'), findsOneWidget);
+    farm.debugSet(previous);
+    await open(t, item('barn'));
+    expect(find.text('En çok 1'), findsOneWidget);
+    await open(t, item('cropPlot'));
+    expect(find.textContaining('Ekin ek'), findsOneWidget);
+    expect(find.text('×2'), findsOneWidget);
+    expect(find.text('×5'), findsNothing);
   });
   testWidgets('Seviye, süre, depo ve yön önizlemesi', (t) async {
     await open(

@@ -10,8 +10,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../../core/services/sfx_service.dart';
+import '../../core/services/social_bridge.dart' show socialPageVisible;
 import '../../core/utils/pixel_canvas.dart';
 import '../../core/widgets/pressable.dart';
+import '../farm/farm_building_sheet.dart';
+import '../farm/farm_store_sheet.dart';
+import '../farm/farm_orders_sheet.dart';
+import '../farm/farm_icon.dart';
+import '../farm/farm_crops_art.dart';
+import '../farm/farm_rules.dart';
+import '../farm/farm_state.dart';
+import 'garden_farm.dart';
 import '../shop/bag_sheet.dart';
 import '../shop/earn.dart';
 import '../shop/gold_pill.dart';
@@ -357,7 +366,9 @@ class _GardenScreenState extends State<GardenScreen>
       _sfx('heart_pop', spot.$1, _layout.worldY(spot.$2), rate: 1.1);
       _fx.hearts(spot.$1.toDouble(), _layout.worldY(spot.$2) - 10.0, 3);
       _startChain(inv.kind, inv.variant, spot.$1, spot.$2, probe.dir);
-      if (kGrowthSpecs.containsKey(inv.kind) && !inv.free) {
+      if (inv.kind == kCropPlot) {
+        _tip('farmPlot', 'Tarlaya dokun, tohum ek');
+      } else if (kGrowthSpecs.containsKey(inv.kind) && !inv.free) {
         _tip('water', 'Dikildi! Her gün sula.');
       } else if (_chain != null) {
         _tip('chain', 'Yanındaki saydam çite dokun, uzasın.');
@@ -635,9 +646,184 @@ class _GardenScreenState extends State<GardenScreen>
     _repaint.value++;
   }
 
-  int _shownLevel(GardenItem it) => kUpgradableKinds.contains(it.kind)
-      ? (_invByUid[it.uid]?.shownLevel(_nowMs) ?? 1)
-      : 1;
+  final _farm = FarmStore.instance;
+  final _barnKey = GlobalKey();
+  final _flights = <Widget>[];
+  int _farmLevel(GardenItem it) => farmLevelOf(it, _invByUid, _nowMs);
+
+  void _farmChanged() {
+    _ensureFarmArt();
+    _repaint.value++;
+    setState(() {});
+  }
+
+  void _ensureFarmArt() {
+    final art = _art;
+    if (art == null) return;
+    art.ensureFarm(_layout, _farm.state.value).then((added) {
+      if (added && mounted && art == _art) _repaint.value++;
+    });
+  }
+
+  /// Bahçede üretim yapısı var mı (HUD düğmeleri ve periyodik tazeleme).
+  static bool _hasFarm(GardenLayout l) =>
+      kFarmBuildings.any((kind) => l.itemsOfKind(kind).isNotEmpty);
+
+  /// Yalnız etki veren süsler ve kulübeler (her karede bütün eşyaları
+  /// taramamak için türe göre önbellekten).
+  static Iterable<GardenItem> _auraItems(GardenLayout l) =>
+      kFarmAuras.keys.expand(l.itemsOfKind);
+
+  void _openFarm(GardenItem it) {
+    showFarmBuildingSheet(context,
+        uid: it.uid,
+        kind: it.kind,
+        level: _farmLevel(it),
+        gardenLevel: _progress.progress.value.level,
+        shedLevel: shedLevelOf(_layout.itemsOfKind('toolShed'), _farmLevel),
+        near: nearAuras(it, _auraItems(_layout), _farmLevel),
+        upgrading: _invByUid[it.uid]?.upgrading(_nowMs) ?? false);
+  }
+
+  Future<void> _waterCrop(GardenItem it) async {
+    final r = await _farm.water(it.uid);
+    if (!mounted) return;
+    if (r.error case final msg?) {
+      _say(msg);
+      return;
+    }
+    final y = _layout.worldY(it.y) - 5.0;
+    _sfx('water_plop', it.x, y);
+    _fx.burst(it.x.toDouble(), y, 12, const [Color(0xff86dfff), Colors.white],
+        spread: 9, up: -8);
+  }
+
+  GardenSelectAction _farmAction(GardenItem it) {
+    final job = _farm.jobFor(it.uid);
+    if (job != null && job.readyAtTime(_farm.now())) {
+      return GardenSelectAction(Icons.agriculture, 'Topla', () => _harvest(it),
+          accent: true);
+    }
+    if (it.kind == kCropPlot && job != null && !job.watered) {
+      return GardenSelectAction(Icons.water_drop, 'Sula', () => _waterCrop(it),
+          accent: true);
+    }
+    final plot = it.kind == kCropPlot;
+    return GardenSelectAction(
+        job != null
+            ? Icons.schedule
+            : plot
+                ? Icons.grass
+                : Icons.handyman,
+        job != null
+            ? 'Durum'
+            : plot
+                ? 'Ek'
+                : 'Üret',
+        () => _openFarm(it),
+        accent: true);
+  }
+
+  void _flyGood(GardenItem it, String good) {
+    final box = _barnKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null) return;
+    final end = (context.findRenderObject() as RenderBox)
+        .globalToLocal(box.localToGlobal(box.size.center(Offset.zero)));
+    final start = _pan + _layout.itemRect(it).center * _u;
+    late final Widget flight;
+    flight = Positioned.fill(
+        key: UniqueKey(),
+        child: IgnorePointer(
+            child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 650),
+                onEnd: () => setState(() => _flights.remove(flight)),
+                child: FarmIcon(good, size: 24),
+                builder: (_, t, child) {
+                  final p = Offset.lerp(start, end, t)! -
+                      Offset(12, 12 + 42 * sin(pi * t));
+                  return Align(
+                      alignment: Alignment.topLeft,
+                      child: Transform.translate(offset: p, child: child));
+                })));
+    setState(() => _flights.add(flight));
+  }
+
+  /// Hasadı beklenen yapılar: aynı baloncuğa ikinci dokunuş yok sayılır.
+  final _harvesting = <String>{};
+
+  /// Süren çiftlik isteği bitene kadar bekler. Hay Day'deki gibi olgun
+  /// tarlalara art arda dokunulunca hasatlar "Biraz bekle…" demeden sıraya
+  /// girer ([FarmStore] aynı anda tek istek gönderir).
+  Future<void> _farmIdle() async {
+    while (_farm.busy.value != null) {
+      final idle = Completer<void>();
+      void check() {
+        if (_farm.busy.value == null && !idle.isCompleted) idle.complete();
+      }
+
+      _farm.busy.addListener(check);
+      try {
+        await idle.future;
+      } finally {
+        _farm.busy.removeListener(check);
+      }
+    }
+  }
+
+  Future<void> _harvest(GardenItem it) async {
+    if (!_harvesting.add(it.uid)) return;
+    final FarmResult r;
+    try {
+      await _farmIdle();
+      if (!mounted) return;
+      r = await _farm.harvest(it.uid);
+    } finally {
+      _harvesting.remove(it.uid);
+    }
+    if (!mounted) return;
+    if (r.error case final msg?) {
+      if (msg.startsWith('Ambar dolu')) {
+        _say('Ambar dolu');
+        showFarmStoreSheet(context);
+      } else {
+        _say(msg);
+      }
+      return;
+    }
+    _sfx(it.kind == kCropPlot ? 'soil_dig' : 'bush_rustle', it.x,
+        _layout.worldY(it.y));
+    for (final e in r.gained.entries) {
+      _flyGood(it, e.key);
+      _say('+${e.value} ${kFarmGoodById[e.key]?.label ?? e.key}');
+    }
+  }
+
+  Widget _farmButton(String id, String label, VoidCallback tap,
+          {int count = 0}) =>
+      Padding(
+          padding: const EdgeInsets.only(right: 6),
+          child: Pressable(
+              semanticLabel: label,
+              onTap: tap,
+              child: Badge(
+                  isLabelVisible: count > 0,
+                  backgroundColor: const Color(0xff388e3c),
+                  label: Text('$count'),
+                  child: Container(
+                      key: id == 'barn' ? _barnKey : null,
+                      width: 34,
+                      height: 34,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: const Color(0xffb07a4c),
+                          border: Border.all(
+                              color: const Color(0xff7a4a2e), width: 2)),
+                      child: FarmUiIcon(id, size: 22)))));
+
+  int _shownLevel(GardenItem it) =>
+      kUpgradableKinds.contains(it.kind) ? _farmLevel(it) : 1;
 
   /// "Yükselt"e ilk basışta açılan önizleme: şimdiki ve yükseltilmiş görünüm,
   /// artan özellikler, süre ve bedel.
@@ -683,6 +869,7 @@ class _GardenScreenState extends State<GardenScreen>
   void _ensureExtras() {
     final art = _art;
     if (art == null) return;
+    _ensureFarmArt();
     art.ensureLooks([
       for (final it in _layout.items) ...[
         (it, _shownLevel(it)),
@@ -718,6 +905,16 @@ class _GardenScreenState extends State<GardenScreen>
   void _upgradeTick() {
     if (!mounted) return;
     final now = _nowMs;
+    final farmNow = _farm.now();
+    for (final job in _farm.state.value.jobs.values) {
+      if (job.readyAtTime(farmNow)) continue;
+      final it = _layout.itemByUid(job.uid);
+      if (it != null &&
+          (it.kind == 'stoneOven' || it.kind == 'firePit') &&
+          !_edit.isLifted(it.uid)) {
+        _fx.puff(it.x.toDouble(), _layout.worldY(it.y) - it.spec.ay.toDouble());
+      }
+    }
     final done = [
       for (final e in _building.entries)
         if (e.value <= now) e.key
@@ -744,6 +941,7 @@ class _GardenScreenState extends State<GardenScreen>
     final sel = _sel;
     // Seçili eşyanın ya da açık Yükseltmeler panelinin geri sayımı akar.
     if (done.isNotEmpty ||
+        (sel != null && _farm.jobFor(sel) != null) ||
         (sel != null && _building.containsKey(sel)) ||
         (_upOpen && _building.isNotEmpty)) {
       setState(() {});
@@ -1152,6 +1350,8 @@ class _GardenScreenState extends State<GardenScreen>
     _builders.relayout(_layout, reset: true);
     _audio.load();
     _sync.changes.addListener(_onSyncChanged);
+    _farm.state.addListener(_farmChanged);
+    unawaited(_farm.refresh());
     _sync.startPolling();
     unawaited(_sync.refresh());
     _load();
@@ -1174,6 +1374,11 @@ class _GardenScreenState extends State<GardenScreen>
     _upTimer =
         Timer.periodic(const Duration(seconds: 1), (_) => _upgradeTick());
     _clockTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if ((_route?.isCurrent ?? true) &&
+          socialPageVisible() &&
+          _hasFarm(_layout)) {
+        unawaited(_farm.refresh());
+      }
       _refreshPlants();
       final now = GardenTime.at(widget.clock());
       if (now != _time) {
@@ -1235,6 +1440,7 @@ class _GardenScreenState extends State<GardenScreen>
     WalletStore.instance.gold.removeListener(_onGold);
     _upTimer?.cancel();
     _sync.changes.removeListener(_onSyncChanged);
+    _farm.state.removeListener(_farmChanged);
     _sync.stopPolling();
     _lpTimer?.cancel();
     for (final p in _texts.values) {
@@ -1300,6 +1506,7 @@ class _GardenScreenState extends State<GardenScreen>
       // Öteki oyuncunun yükseltmesi, alışverişi ya da yerleştirmesi. (Önbellek
       // yokken ilk yükleme: açılıştaki tazeleme yeter.)
       if (_seenRev != null) WalletStore.instance.refresh();
+      unawaited(_farm.refresh());
       _seenRev = sync.rev;
     }
     final prev = _layout;
@@ -1892,7 +2099,13 @@ class _GardenScreenState extends State<GardenScreen>
         s.w.toDouble(),
         s.h.toDouble(),
       );
-      if (it.kind == 'bed' && _layout.giftIndexOf(it.uid) != null) {
+      if (it.kind == kCropPlot && _farm.jobFor(it.uid) != null) {
+        r = r.expandToInclude(Rect.fromLTWH(
+            vf.dx - kCropArtW / 2,
+            _layout.ground + vf.dy + 1 - kCropArtLift - kCropArtH,
+            kCropArtW.toDouble(),
+            kCropArtH.toDouble()));
+      } else if (it.kind == 'bed' && _layout.giftIndexOf(it.uid) != null) {
         r = Rect.fromLTRB(r.left - 2, r.top - 20, r.right + 2, r.bottom + 12);
       } else if (s.w < 12 || s.h < 12) {
         r = r.inflate(2);
@@ -2040,6 +2253,14 @@ class _GardenScreenState extends State<GardenScreen>
         rate: rate * _audio.vary(.04),
       );
 
+  Rect _farmBubble(GardenItem it) {
+    final foot = _edit.visualVillageFoot(it);
+    final y =
+        _layout.ground + foot.dy - it.spec.ay - (it.kind == kCropPlot ? 10 : 0);
+    return Rect.fromLTWH(foot.dx.roundToDouble() - 8,
+        y.roundToDouble() - 20 + sin(_fx.t * 3 + it.x).round(), 16, 18);
+  }
+
   void _tap(Offset p) {
     if (_art == null || _edit.isDragging || _suppressTap) return;
     if (_chain != null) {
@@ -2053,6 +2274,17 @@ class _GardenScreenState extends State<GardenScreen>
       if (!_chainBusy && _chainBreaks(p)) _chain = null;
     }
     final l = _layout, cat = _cat;
+    final farmNow = _farm.now();
+    for (final job in _farm.state.value.jobs.values) {
+      final it = l.itemByUid(job.uid);
+      if (it != null &&
+          job.readyAtTime(farmNow) &&
+          !_edit.isLifted(it.uid) &&
+          _farmBubble(it).inflate(2).contains(p)) {
+        unawaited(_harvest(it));
+        return;
+      }
+    }
     if (_life.tap(p.dx, p.dy)) return;
     if (_critters.tap(p.dx, p.dy)) return;
     if (_builders.at(p.dx, p.dy) case final b?) {
@@ -2092,7 +2324,20 @@ class _GardenScreenState extends State<GardenScreen>
       unawaited(_collect(bubble));
       return;
     }
-    final hit = _findMovableAt(p);
+    final hit = mov;
+    // Yapının önündeki kedi ya da tabela önce gelir (eski davranış: onlar
+    // çalışır, yapı yine seçilir). Yapının kendi noktası aynı derinliktedir.
+    if (hit != null &&
+        kFarmBuildings.contains(hit.kind) &&
+        best <= l.worldY(hit.y)) {
+      if (_farm.jobFor(hit.uid)?.readyAtTime(_farm.now()) ?? false) {
+        unawaited(_harvest(hit));
+      } else {
+        _select(hit.uid);
+        _openFarm(hit);
+      }
+      return;
+    }
     if (hit != null && _bubbleOn(hit.uid)) {
       unawaited(_collect(hit, selectOnFail: true));
       return;
@@ -2257,6 +2502,7 @@ class _GardenScreenState extends State<GardenScreen>
       progress: look?.$2,
       onClose: () => _select(null),
       actions: [
+        if (kFarmBuildings.contains(it.kind)) _farmAction(it),
         if (_stored(uid) >= 1)
           GardenSelectAction(Icons.savings_rounded, 'Topla', () {
             unawaited(_collect(it));
@@ -2881,7 +3127,9 @@ class _GardenScreenState extends State<GardenScreen>
         Positioned.fill(
           child: art == null
               ? ColoredBox(color: gardenSkyColor(_time))
-              : CustomPaint(painter: _GardenPainter(this, art)),
+              : CustomPaint(
+                  key: const ValueKey('garden-world'),
+                  painter: _GardenPainter(this, art)),
         ),
         if (art != null)
           for (var i = 0; i < min(_gifts.length, l.gifts); i++)
@@ -2970,6 +3218,14 @@ class _GardenScreenState extends State<GardenScreen>
                             }),
                       ),
                       const SizedBox(width: 6),
+                      if (_hasFarm(l)) ...[
+                        _farmButton(
+                            'barn', 'Ambar', () => showFarmStoreSheet(context)),
+                        _farmButton('orders', 'Siparişler',
+                            () => showFarmOrdersSheet(context),
+                            count:
+                                _farm.state.value.fillableOrders(_farm.now())),
+                      ],
                       Builder(builder: (_) {
                         final ready = groups.fold<int>(
                             0, (sum, g) => sum + g.startableCount);
@@ -3108,6 +3364,7 @@ class _GardenScreenState extends State<GardenScreen>
                 ),
               ),
             ),
+          ..._flights,
           _toast(mq),
           if (_upPreview() case final pv?)
             Positioned(
@@ -3434,6 +3691,26 @@ class _GardenPainter extends CustomPainter {
       _image(canvas, img, x + wob, y);
     }
     if (mirror) canvas.restore();
+    if (it.kind == kCropPlot) {
+      final job = s._farm.jobFor(uid);
+      if (job != null) {
+        if (job.watered) {
+          canvas.drawRect(Rect.fromLTWH(topX + wob + 4, topY + 4, 22, 8), _wet);
+        }
+        final stage = job.stage(s._farm.now());
+        final crop = art.props['crop:${job.recipe}:$stage'];
+        if (crop != null) {
+          final cx = topX + wob + (it.spec.w - kCropArtW) / 2;
+          final cy = topY + it.spec.h - kCropArtLift - kCropArtH;
+          if (stage == 3 && !lifted) {
+            _sliced(
+                canvas, crop, cx, cy, 1.25 * sin(fx.t * 2 + it.x), _rowShift);
+          } else {
+            _image(canvas, crop, cx, cy);
+          }
+        }
+      }
+    }
     _drawLevel(canvas, it, topX + wob, topY);
     if (it.dir != 0) return;
     switch (it.kind) {
@@ -3486,6 +3763,87 @@ class _GardenPainter extends CustomPainter {
     }
   }
 
+  static final _wet = Paint()..color = const Color(0x661e1827);
+  static final _auraFill = Paint()..color = const Color(0x244cffdc);
+  static final _auraEdge = Paint()..color = const Color(0xd9fff8b4);
+  static final _plotEdge = Paint()
+    ..color = const Color(0xe6fff8b4)
+    ..strokeWidth = 1.5
+    ..style = PaintingStyle.stroke;
+  static final _cream = Paint()..color = const Color(0xfffff8de);
+
+  void _farmGround(Canvas canvas, GardenLayout l) {
+    final edit = s._edit;
+    final it = edit.dragging ?? (s._sel == null ? null : l.itemByUid(s._sel!));
+    if (it == null || !kFarmAuras.containsKey(it.kind)) return;
+    final x = edit.isDragging ? edit.ghostX : it.x;
+    final y = edit.isDragging ? edit.ghostY : it.y;
+    final level = s._farmLevel(it);
+    final radius = auraRadius(it.kind, level).toDouble();
+    final center = Offset(x.toDouble(), l.worldY(y).toDouble());
+    canvas.drawCircle(center, radius, _auraFill);
+    for (var a = 0.0; a < pi * 2; a += 5 / radius) {
+      canvas.drawCircle(center + Offset.fromDirection(a, radius), 1, _auraEdge);
+    }
+    for (final plot in l.itemsOfKind(kCropPlot)) {
+      if (!inAura(it.kind, level, x, y, plot.x, plot.y)) continue;
+      final soil =
+          Rect.fromLTWH(plot.x - 15.0, l.worldY(plot.y) - 15.0, 30, 16);
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(soil.inflate(1), const Radius.circular(4)),
+          _plotEdge);
+    }
+  }
+
+  void _farmMarkers(Canvas canvas, GardenLayout l) {
+    final now = s._farm.now();
+    for (final job in s._farm.state.value.jobs.values) {
+      final it = l.itemByUid(job.uid);
+      if (it == null || s._edit.isLifted(it.uid)) continue;
+      final r = s._farmBubble(it);
+      if (job.readyAtTime(now)) {
+        final img = art.props['good:${job.recipe}'];
+        if (img == null) continue;
+        final center = r.topCenter + const Offset(0, 8);
+        canvas.drawRect(
+            Rect.fromLTWH(center.dx - 2, r.bottom - 4, 4, 4), _barEdge);
+        canvas.drawCircle(center, 8.5, _barEdge);
+        canvas.drawCircle(center, 7.5, _cream);
+        canvas.drawRect(
+            Rect.fromLTWH(center.dx - 1, r.bottom - 4, 2, 3), _cream);
+        _image(canvas, img, center.dx - 6, center.dy - 6);
+      } else if (it.kind != kCropPlot) {
+        final track = Rect.fromLTWH(r.left, r.bottom - 5, 16, 2);
+        canvas.drawRect(track.inflate(1), _barEdge);
+        canvas.drawRect(track, _barBack);
+        canvas.drawRect(
+            Rect.fromLTWH(track.left, track.top,
+                (16 * job.progress(now)).roundToDouble(), 2),
+            _barFill);
+      }
+    }
+    final plot = s._sel == null ? null : l.itemByUid(s._sel!);
+    if (plot == null || plot.kind != kCropPlot || s._edit.isDragging) return;
+    final near =
+        nearAuras(plot, _GardenScreenState._auraItems(l), s._farmLevel);
+    final bubble = s._farmBubble(plot);
+    final y = (s._farm.jobFor(plot.uid)?.readyAtTime(now) ?? false)
+        ? bubble.top - 7
+        : bubble.bottom - 5;
+    for (final (i, kind) in near.indexed) {
+      final img = art.props[kind == 'apiary' ? 'bee0' : 'buff:$kind'];
+      if (img == null) continue;
+      final c = Offset(bubble.center.dx + (i - (near.length - 1) / 2) * 12, y);
+      canvas.drawCircle(c, 6, _barEdge);
+      canvas.drawCircle(c, 5.5, _cream);
+      canvas.drawImageRect(
+          img,
+          Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+          Rect.fromCenter(center: c, width: 10, height: 10),
+          _img);
+    }
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final l = s._layout, fx = s._fx, edit = s._edit, props = art.props;
@@ -3505,6 +3863,7 @@ class _GardenPainter extends CustomPainter {
       Rect.fromLTWH(l.title.left + 2 + sw, l.title.top, 56, 12),
     );
 
+    _farmGround(canvas, l);
     // Sürükleme hayalet ayak izi (zeminin üstünde, sprite'ların altında).
     if (edit.isDragging) {
       _drawGhostFootprint(canvas, l);
@@ -3632,6 +3991,38 @@ class _GardenPainter extends CustomPainter {
           () => _critter(canvas, '$key${g.frame}', g, anchor, shadow: true));
     }
 
+    if (!art.time.night && weather.storm == 0) {
+      for (final coop in l.itemsOfKind('chickenCoop')) {
+        if (edit.isLifted(coop.uid)) continue;
+        final runs = l.chickenRuns(coop);
+        for (var v = 0;
+            v < min(runs.length, s._farmLevel(coop) >= 3 ? 3 : 2);
+            v++) {
+          final (left, right, y) = runs[v];
+          final duration = (right - left) / 6;
+          final phase = (fx.t + v * 4.7 + coop.x * .19) % (2 * duration + 6);
+          final flip = phase >= duration + 3;
+          final step = flip ? phase - duration - 3 : phase;
+          final x = (flip
+                  ? right - 6 * min(step, duration)
+                  : left + 6 * min(step, duration))
+              .roundToDouble();
+          final frame = step < duration
+              ? (step * 7).floor() % 2
+              : step < duration + 1.8
+                  ? 2 + (step * 5).floor() % 2
+                  : 4;
+          final img = props['hen:$v:$frame'];
+          if (img != null) {
+            add(y, () {
+              canvas.drawOval(Rect.fromLTWH(x - 4, y - 1.0, 8, 2), _shadow);
+              _image(canvas, img, x - kChickenW / 2, y - kChickenH + 1.0,
+                  flip: flip);
+            });
+          }
+        }
+      }
+    }
     for (final b in s._builders.builders) {
       add(b.y, () => _builder(canvas, b));
     }
@@ -3702,6 +4093,7 @@ class _GardenPainter extends CustomPainter {
       }
     }
 
+    _farmMarkers(canvas, l);
     // Sürüklenen eşya: 1+ birim havada, ayağında yumuşak gölge, en üstte.
     // Sıra parçaları önden arkaya, elde tutulan eşyayla aynı havada.
     final lift0 = edit.dragLift.roundToDouble();
@@ -4260,7 +4652,7 @@ class _GardenFx {
   void paintPineLights(
       Canvas canvas, GardenTime time, double ox, double oy, double bendAmp) {
     for (final p in kPineLightOffsets.wire) {
-      final dx = _rowShift(bendAmp, p.y.clamp(0, 45), 46);
+      final dx = _rowShift(bendAmp, p.y.clamp(0, kBigTreeH - 1), kBigTreeH);
       _dot(ox + p.x + dx, oy + p.y);
     }
     _flush(canvas, time.shade(const Color(0xFF243626)));
@@ -4272,7 +4664,9 @@ class _GardenFx {
         for (var i = k; i < bulbs.length; i += kBulbColors.length) {
           if (!_lit(i)) continue;
           final p = bulbs[i];
-          final x = ox + p.x + _rowShift(bendAmp, p.y.clamp(0, 45), 46);
+          final x = ox +
+              p.x +
+              _rowShift(bendAmp, p.y.clamp(0, kBigTreeH - 1), kBigTreeH);
           final y = oy + p.y;
           _dot(x - 1, y);
           _dot(x + 1, y);
@@ -4284,14 +4678,22 @@ class _GardenFx {
       for (var i = k; i < bulbs.length; i += kBulbColors.length) {
         final p = bulbs[i];
         if (_lit(i)) {
-          _dot(ox + p.x + _rowShift(bendAmp, p.y.clamp(0, 45), 46), oy + p.y);
+          _dot(
+              ox +
+                  p.x +
+                  _rowShift(bendAmp, p.y.clamp(0, kBigTreeH - 1), kBigTreeH),
+              oy + p.y);
         }
       }
       _flush(canvas, c);
       for (var i = k; i < bulbs.length; i += kBulbColors.length) {
         final p = bulbs[i];
         if (!_lit(i)) {
-          _dot(ox + p.x + _rowShift(bendAmp, p.y.clamp(0, 45), 46), oy + p.y);
+          _dot(
+              ox +
+                  p.x +
+                  _rowShift(bendAmp, p.y.clamp(0, kBigTreeH - 1), kBigTreeH),
+              oy + p.y);
         }
       }
       _flush(canvas, Color.lerp(c, const Color(0xFF000000), .5)!);

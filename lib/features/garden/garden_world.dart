@@ -4,6 +4,10 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart';
 
 import '../../core/utils/pixel_canvas.dart';
+import '../farm/farm_crops_art.dart';
+import '../farm/farm_icons_art.dart';
+import '../farm/farm_rules.dart';
+import '../farm/farm_state.dart';
 import 'garden_cat_art.dart';
 import 'garden_builders_art.dart';
 import 'garden_decor_badges.dart';
@@ -24,7 +28,7 @@ import 'garden_time.dart';
 import 'garden_village.dart';
 
 export 'garden_cat_art.dart' show CatPose, kCatW, kCatH, kCatFootX;
-export 'garden_props.dart' show kPlantSize;
+export 'garden_props.dart' show kPlantSize, kBigTreeH, kBigTreeW, kBigTreeCx;
 export 'garden_time.dart';
 
 /// Aşk Bahçesi'nin saati, mevsimi, veri odaklı köy yerleşimi ve durağan
@@ -323,6 +327,37 @@ class GardenLayout {
   bool isWorldSpotFree(double wx, double wy, {int pad = 2}) =>
       isVillageSpotFree(wx.round(), (wy - ground).round(), pad: pad);
 
+  // Kümes başına bir kez tara. Yürüyüş boyunca her ara nokta boş
+  // kalır, her karede eşyalarla çarpışma sınaması gerekmez.
+  final _runs = <String, List<(int, int, int)>>{};
+  List<(int, int, int)> chickenRuns(GardenItem coop) =>
+      _runs.putIfAbsent(coop.uid, () {
+        final runs = <(int, int, int)>[];
+        for (final dy in [8, 16, 23, 4, -3, -10, -17, 12, 20, -22]) {
+          final y = coop.y + dy;
+          final reach = sqrt(28 * 28 - dy * dy).floor();
+          int? start;
+          for (var x = coop.x - reach; x <= coop.x + reach + 1; x++) {
+            if (x <= coop.x + reach && isVillageSpotFree(x, y, pad: 3)) {
+              start ??= x;
+            } else if (start != null) {
+              if (x - start >= 5 &&
+                  !runs.any((r) =>
+                      (r.$3 - worldY(y)).abs() < 7 &&
+                      start! < r.$2 + 8 &&
+                      x > r.$1 - 8)) {
+                // Dar geçitlerde kanatlar komşu eşyaya değmesin.
+                final inset = min(4, (x - start - 5) ~/ 2);
+                runs.add((start + inset, x - 1 - inset, worldY(y)));
+                if (runs.length == 3) return runs;
+              }
+              start = null;
+            }
+          }
+        }
+        return runs;
+      });
+
   void _computeFreeSpots() {
     const probes = [
       (0, 0),
@@ -473,12 +508,12 @@ GardenLightString _titleString(GardenLayout l) {
   );
 }
 
-/// Büyük çamın (32×46) sprite içi Noel teli ve ampul konumları.
+/// Büyük çamın (kBigTreeW×kBigTreeH) sprite içi Noel teli ve ampul konumları.
 final GardenLightString kPineLightOffsets = () {
   final wire = <Point<int>>[], bulbs = <Point<int>>[];
   for (final (top, bottom, half) in kPineTiers) {
     final y0 = top + (bottom - top) * .4, y1 = bottom - 1.0;
-    final x0 = 16 - half * .55, x1 = 16 + half * .85;
+    final x0 = kBigTreeCx - half * .55, x1 = kBigTreeCx + half * .85;
     final n = (x1 - x0).round();
     for (var k = 0; k <= n; k++) {
       final f = k / n;
@@ -988,7 +1023,8 @@ void _nightLights(GPx px, GardenLayout l, GardenTime t) {
     }
     for (final pine in l.itemsOfKind('bigPine')) {
       final tl = l.itemTopLeft(pine);
-      c.glow(tl.x + 16.5, tl.y + 2.5, 7, 7, const Color(0xFFFFF0A0), .5 * k);
+      c.glow(tl.x + kBigTreeCx + .5, tl.y + 2.5, 9, 9, const Color(0xFFFFF0A0),
+          .5 * k);
       for (var i = 0; i < kPineLightOffsets.bulbs.length; i++) {
         final b = kPineLightOffsets.bulbs[i];
         c.glow(
@@ -1068,6 +1104,33 @@ class GardenArt {
 
   ui.Image? lookSprite(GardenItem item, int level) =>
       props[lookKey(item.kind, item.variant, item.dir, level)];
+
+  /// Önbellek bu zaman dilimine ait. Aşama değişirken kare atlamamak
+  /// için yalnız ekilmiş türlerin dört aşamasını birlikte hazırla.
+  Future<bool> ensureFarm(GardenLayout scene, FarmState state) {
+    final wanted = <String, PixelCanvas Function(GardenTime)>{};
+    for (final job in state.jobs.values) {
+      wanted['good:${job.recipe}'] = (_) => paintGoodIcon(job.recipe);
+      if (job.spec?.isCrop == true) {
+        for (var stage = 0; stage < 4; stage++) {
+          wanted['crop:${job.recipe}:$stage'] =
+              (t) => paintCrop(job.recipe, stage, t);
+        }
+      }
+    }
+    if (scene.itemsOfKind('chickenCoop').isNotEmpty) {
+      for (var v = 0; v < 3; v++) {
+        for (var f = 0; f < 5; f++) {
+          wanted['hen:$v:$f'] = (t) => paintChicken(f, v, t);
+        }
+      }
+    }
+    if (scene.itemsOfKind(kCropPlot).isNotEmpty) {
+      wanted['buff:well'] = (_) => paintFarmUiIcon('water');
+      wanted['buff:scarecrow'] = (t) => paintLook('scarecrow', 0, 0, 1, t);
+    }
+    return ensureExtras(wanted);
+  }
 
   Future<bool> ensureLooks(Iterable<(GardenItem, int)> wanted) => ensureExtras({
         for (final (it, level) in wanted)

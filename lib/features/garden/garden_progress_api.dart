@@ -1,14 +1,16 @@
 // Bahçe Seviyesi için sunucu bağlantısı ve küçük durum deposu
-// ([GardenProgressStore.instance]). Aşk puanı, kumbaranın envanterinden
-// (bahçeye konmuş eşyalar) anında yerelde hesaplanır; alınan ödüller ve
+// ([GardenProgressStore.instance]). Aşk puanı, envanterden ve çiftlikten
+// anında yerelde hesaplanır; alınan ödüller ve
 // sunucudaki puan `/garden/progress`ten gelir. Hiçbir çağrı hata fırlatmaz:
 // bağlantı yoksa son bilinen durum gösterilir.
 
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart';
 
 import '../../core/services/social_bridge.dart';
+import '../farm/farm_state.dart';
 import '../shop/shop_contract.dart' show InventoryItem;
 import '../shop/wallet_store.dart';
 import 'garden_progress.dart';
@@ -118,12 +120,18 @@ class GardenProgressStore {
   ValueListenable<List<InventoryItem>>? _inv;
   int? _localCharm;
   int _serverCharm = 0;
+
+  /// Sunucunun bildirdiği sipariş puanı (`farm_xp`). Çiftlik henüz
+  /// yüklenmediyse ya da ortağın siparişi çiftlikte görünmeden geldiyse
+  /// seviye düşük görünmesin; puan yalnız artar, büyüğü alınır.
+  int _serverFarmXp = 0;
   Future<void>? _refreshing;
 
   /// Envanteri dinlemeye başlar ve sunucudan çeker (birden çok çağrı zararsız).
   /// [inventory] verilmezse ortak kumbaranın envanteri kullanılır.
   void start({ValueListenable<List<InventoryItem>>? inventory}) {
     final inv = inventory ?? WalletStore.instance.inventory;
+    if (_inv == null) FarmStore.instance.state.addListener(recompute);
     if (!identical(inv, _inv)) {
       _inv?.removeListener(recompute);
       _inv = inv..addListener(recompute);
@@ -135,6 +143,7 @@ class GardenProgressStore {
   /// Envanter dinlemeyi bırakır.
   void stop() {
     _inv?.removeListener(recompute);
+    FarmStore.instance.state.removeListener(recompute);
     _inv = null;
   }
 
@@ -143,7 +152,8 @@ class GardenProgressStore {
     final inv = _inv;
     if (inv == null) return;
     try {
-      _localCharm = charmOfInventory(inv.value, _clock());
+      _localCharm = charmOfInventory(inv.value, _clock()) +
+          max(FarmStore.instance.state.value.xp, _serverFarmXp);
     } catch (_) {
       _localCharm = null;
     }
@@ -169,6 +179,7 @@ class GardenProgressStore {
       final r = await _transport.get();
       if (r['connected'] == false || r['error'] != null) return;
       _serverCharm = (r['charm'] as num?)?.toInt() ?? _serverCharm;
+      _serverFarmXp = (r['farm_xp'] as num?)?.toInt() ?? _serverFarmXp;
       recompute();
       // Ödül kalıcıdır. Geciken GET, arada alınmış ödülü geri açmasın.
       _publish(
@@ -197,6 +208,7 @@ class GardenProgressStore {
       }
       final granted = (r['granted'] as num?)?.toInt() ?? 0;
       _serverCharm = (r['charm'] as num?)?.toInt() ?? _serverCharm;
+      _serverFarmXp = (r['farm_xp'] as num?)?.toInt() ?? _serverFarmXp;
       _publish(
           claimed: {..._progress.value.claimed, ..._claimedOf(r['claimed'])});
       if (granted > 0) {

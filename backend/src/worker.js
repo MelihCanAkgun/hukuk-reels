@@ -6,6 +6,7 @@ import {filmsRoute} from './films.js';
 import {swipeRoute, swipeSummary} from './swipe.js';
 import {weeklyRoute, weeklyTick} from './weekly.js';
 import {gardenRoute} from './garden.js';
+import {farmRoute} from './farm.js';
 import {walletRoute} from './wallet.js';
 import {progressRoute} from './progress.js';
 export {BattleRoom} from './battle-room.js';
@@ -239,6 +240,10 @@ export async function route(request, env, ctx) {
     const data = request.method === 'POST' ? await body(request) : undefined;
     return json(await gardenRoute(env, player, new URL(request.url), request.method, data));
   }
+  if (path === '/farm' || path.startsWith('/farm/')) {
+    const data = request.method === 'POST' ? await body(request) : undefined;
+    return json(await farmRoute(env, player, path, request.method, data));
+  }
   if (path === '/wallet' || path.startsWith('/wallet/') || path.startsWith('/shop/')) {
     if (!isTestPlayer && !player.active) fail('Önce oyuncu adını kaydet.', 403);
     const data = request.method === 'POST' ? await body(request) : undefined;
@@ -468,7 +473,12 @@ export default {
       try { response = await route(request, env, ctx); }
       catch (error) {
         if (!error.status) console.error('worker_failed', {type:error.name, stack:error.stack?.split('\n').slice(1,4)});
-        response = json({error:error.status ? error.message : 'Servise ulaşılamadı. Biraz sonra tekrar dene.'}, error.status || 500); }
+        const status = error.status || 500;
+        const path = new URL(request.url).pathname;
+        const payload = {error: error.status ? error.message : 'Servise ulaşılamadı. Biraz sonra tekrar dene.'};
+        if (path === '/farm' || path.startsWith('/farm/')) payload.status = status;
+        response = json(payload, status);
+      }
     }
     if (response.status === 101) return response;
     response = new Response(response.body, response);

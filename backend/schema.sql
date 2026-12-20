@@ -336,3 +336,21 @@ CREATE TABLE IF NOT EXISTS garden_obstacles (
  cleared_by INTEGER
 );
 CREATE INDEX IF NOT EXISTS garden_obstacles_open ON garden_obstacles(cleared_at);
+
+-- İki oyuncunun ortak çiftliği
+CREATE TABLE IF NOT EXISTS farm_jobs (
+ uid TEXT PRIMARY KEY, recipe TEXT NOT NULL, started_at INTEGER NOT NULL,
+ ready_at INTEGER NOT NULL, watered INTEGER NOT NULL DEFAULT 0,
+ yield INTEGER NOT NULL, by_player INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS farm_goods (
+ good TEXT PRIMARY KEY, qty INTEGER NOT NULL CHECK (qty >= 0)
+);
+CREATE TABLE IF NOT EXISTS farm_orders (
+ slot INTEGER PRIMARY KEY, items TEXT NOT NULL, gold INTEGER NOT NULL,
+ charm INTEGER NOT NULL, ready_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS farm_meta (
+ id INTEGER PRIMARY KEY CHECK (id = 1), xp INTEGER NOT NULL DEFAULT 0
+);
+INSERT OR IGNORE INTO farm_meta(id) VALUES (1);
