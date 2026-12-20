@@ -7,6 +7,7 @@ enum ShopShelf {
   buildings('Yapılar', 'toolShed'),
   decor('Süsler', 'gnome'),
   cats('Kedi köşesi', 'catHouse'),
+  farm('Çiftlik', 'cropPlot'),
   seasonal('Mevsimlik', 'snowman');
 
   const ShopShelf(this.label, this.icon);
@@ -17,6 +18,7 @@ ShopShelf shelfOf(ShopItem item) => switch (item.category) {
       ShopCategory.fences => ShopShelf.fences,
       ShopCategory.plants || ShopCategory.trees => ShopShelf.plants,
       ShopCategory.buildings => ShopShelf.buildings,
+      ShopCategory.farm => ShopShelf.farm,
       ShopCategory.cat => ShopShelf.cats,
       ShopCategory.seasonal => ShopShelf.seasonal,
       ShopCategory.furniture => switch (item.kind) {

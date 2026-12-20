@@ -18,6 +18,7 @@ import 'garden_decor_any.dart';
 import 'garden_decor_levels.dart' show paintLevelOverlay;
 import 'garden_facing.dart';
 import 'garden_look_art_decor.dart';
+import 'garden_look_art_farm.dart';
 import 'garden_look_art_houses.dart';
 import 'garden_look_art_seats.dart';
 import 'garden_time.dart';
@@ -50,6 +51,10 @@ const Map<String, (int top, int side)> kTierHeadroom = {
   'firePit': (10, 3),
   'stoneLantern': (8, 2),
   'birdBath': (8, 3),
+  'cropPlot': (4, 2),
+  'chickenCoop': (10, 3),
+  'barn': (12, 4),
+  'stoneOven': (10, 3),
 };
 
 Set<String> get kTieredKinds => kTierHeadroom.keys.toSet();
@@ -98,7 +103,8 @@ PixelCanvas paintLook(
   final box = lookBox(kind, dir);
   var c = paintSeatsLook(kind, variant, ad, lv, t) ??
       paintHousesLook(kind, variant, ad, lv, t) ??
-      paintDecorLook(kind, variant, ad, lv, t);
+      paintDecorLook(kind, variant, ad, lv, t) ??
+      paintFarmLook(kind, variant, ad, lv, t);
   if (c != null && (c.width != box.w || c.height != box.h)) c = null;
   c ??= _fallback(kind, variant, dir, lv, t, box);
   return facingMirrored(dir) ? _mirror(c) : c;

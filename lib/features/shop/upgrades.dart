@@ -23,6 +23,10 @@ const Set<String> kUpgradableKinds = {
   'firePit',
   'stoneLantern',
   'birdBath',
+  'cropPlot',
+  'chickenCoop',
+  'barn',
+  'stoneOven',
 };
 
 const int kMaxItemLevel = 5;

@@ -63,6 +63,7 @@ enum ShopCategory {
   furniture('Bahçe eşyası'),
   lights('Işıklar'),
   buildings('Yapılar'),
+  farm('Çiftlik'),
   cat('Kedi köşesi'),
   seasonal('Mevsimlik');
 

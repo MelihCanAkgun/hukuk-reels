@@ -71,6 +71,10 @@ export const SHOP_ITEMS = [
   ['stoneLantern', 140, null, null],
   ['firePit', 200, null, null],
   ['bunting', 90, null, null],
+  ['cropPlot', 25, null, null],
+  ['barn', 180, null, null],
+  ['chickenCoop', 150, null, null],
+  ['stoneOven', 260, null, null],
   ['windmill', 1200, null, null],
   ['tulipBed', 45, null, [0]],
   ['parasol', 90, null, [1]],
@@ -163,7 +167,8 @@ const INV_COLS = 'id, kind, variant, price, bought_by, at, placed_uid, level, up
 /** Yükseltilebilen türler (istemcideki kUpgradableKinds ile aynı). */
 export const UPGRADABLE = new Set(['picketFence', 'hedge', 'lamp', 'bench', 'well', 'fountain', 'gazebo',
   'catHouse', 'apiary', 'birdhouse', 'mailbox', 'toolShed', 'heartBench', 'catTree',
-  'swing', 'hammock', 'firePit', 'stoneLantern', 'birdBath']);
+  'swing', 'hammock', 'firePit', 'stoneLantern', 'birdBath',
+  'cropPlot', 'chickenCoop', 'barn', 'stoneOven']);
 export const MAX_LEVEL = 5;
 /** Aynı anda en çok iki inşaat (ikinizin birer ustası). */
 export const BUILDERS = 2;

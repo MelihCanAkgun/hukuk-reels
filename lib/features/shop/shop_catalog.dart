@@ -74,7 +74,12 @@ const List<ShopItem> kShopItems = [
   ShopItem('stoneLantern', 140, ShopCategory.lights, isNew: true),
   ShopItem('firePit', 200, ShopCategory.lights, isNew: true),
   ShopItem('bunting', 90, ShopCategory.lights, isNew: true),
-  ShopItem('windmill', 1200, ShopCategory.buildings, isNew: true),
+  // Çiftlik (farm_rules.dart: açılma seviyesi ve adet sınırı)
+  ShopItem('cropPlot', 25, ShopCategory.farm, isNew: true),
+  ShopItem('barn', 180, ShopCategory.farm, isNew: true),
+  ShopItem('chickenCoop', 150, ShopCategory.farm, isNew: true),
+  ShopItem('stoneOven', 260, ShopCategory.farm, isNew: true),
+  ShopItem('windmill', 1200, ShopCategory.farm, isNew: true),
   // Mevsimlik
   ShopItem('tulipBed', 45, ShopCategory.seasonal, seasons: {0}, isNew: true),
   ShopItem('parasol', 90, ShopCategory.seasonal, seasons: {1}, isNew: true),
