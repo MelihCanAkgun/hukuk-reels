@@ -100,8 +100,7 @@ const List<FarmRecipe> kFarmRecipes = [
   FarmRecipe(kCropPlot, 'carrot', 3, 20, 1, seedGold: 2),
   FarmRecipe(kCropPlot, 'corn', 3, 60, 2, seedGold: 3),
   FarmRecipe(kCropPlot, 'tomato', 3, 120, 3, seedGold: 5, flowering: true),
-  FarmRecipe(kCropPlot, 'strawberry', 3, 240, 4,
-      seedGold: 8, flowering: true),
+  FarmRecipe(kCropPlot, 'strawberry', 3, 240, 4, seedGold: 8, flowering: true),
   FarmRecipe(kCropPlot, 'pumpkin', 2, 480, 6, seedGold: 12, flowering: true),
   // Kümes
   FarmRecipe('chickenCoop', 'egg', 2, 30, 2, inputs: {'wheat': 2}),
@@ -135,8 +134,10 @@ const Set<String> kFarmBuildings = {
 };
 
 /// [building] yapısının tarifleri, listedeki sırayla.
-List<FarmRecipe> recipesOf(String building) =>
-    [for (final r in kFarmRecipes) if (r.building == building) r];
+List<FarmRecipe> recipesOf(String building) => [
+      for (final r in kFarmRecipes)
+        if (r.building == building) r
+    ];
 
 // ── Yeni market türleri ──
 

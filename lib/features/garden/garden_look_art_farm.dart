@@ -17,7 +17,12 @@ import 'garden_look.dart' show lookBox;
 import 'garden_shop_kinds.dart';
 import 'garden_time.dart';
 
-const Set<String> kFarmLookKinds = {'cropPlot', 'chickenCoop', 'barn', 'stoneOven'};
+const Set<String> kFarmLookKinds = {
+  'cropPlot',
+  'chickenCoop',
+  'barn',
+  'stoneOven'
+};
 
 PixelCanvas? paintFarmLook(
     String kind, int variant, int dir, int level, GardenTime t) {

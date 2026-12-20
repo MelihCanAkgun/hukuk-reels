@@ -586,10 +586,13 @@
       shopSell: '/shop/sell', shopPlace: '/shop/place', shopStash: '/shop/stash', shopUpgrade: '/shop/upgrade', shopRush: '/shop/rush', shopCollect: '/shop/collect', shopAdopt: '/shop/adopt',
       gardenWater: '/garden/water', gardenObstacleSpawn: '/garden/obstacle/spawn',
       gardenObstacleClear: '/garden/obstacle/clear',
-      gardenProgressGet: '/garden/progress', gardenProgressClaim: '/garden/progress/claim'};
+      gardenProgressGet: '/garden/progress', gardenProgressClaim: '/garden/progress/claim',
+      // Çiftlik (backend/src/farm.js)
+      farmGet: '/farm', farmStart: '/farm/start', farmWater: '/farm/water', farmHarvest: '/farm/harvest',
+      farmOrder: '/farm/order', farmSkip: '/farm/order/skip', farmSell: '/farm/sell'};
     if (walletPaths[action]) {
       if (!config.token || config.revoked || !config.url) return {connected: false};
-      return {...await api(walletPaths[action], action === 'walletGet' || action === 'gardenProgressGet' ? undefined : data), connected: true};
+      return {...await api(walletPaths[action], action === 'walletGet' || action === 'gardenProgressGet' || action === 'farmGet' ? undefined : data), connected: true};
     }
     throw new Error('İşlem bulunamadı.');
   }

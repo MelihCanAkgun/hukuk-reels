@@ -451,6 +451,10 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
     _publish();
   }
 
+  /// Çiftlik gibi başka uçlardan gelen güncel bakiyeyi işler (geçmişe
+  /// yazmaz; kazancı geçmişe işlemek için [noteServerGain]).
+  void noteServerGold(Map<String, dynamic> r) => _applyGold(r);
+
   /// Bahçeden gelen sunucu kazancını (engel temizleme) bakiyeye ve geçmişe
   /// işler; [r] sunucunun `gold` alanını taşır.
   Future<void> noteServerGain(
