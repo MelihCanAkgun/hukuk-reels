@@ -50,7 +50,7 @@ void main() {
     )));
     expect(find.text('Çit ×4'), findsOneWidget);
     expect(find.text('Yeni görünüm'), findsOneWidget);
-    expect(find.text('Anında · 24 altın'), findsOneWidget);
+    expect(find.text('Anında · Toplam 24 altın'), findsOneWidget);
   });
 
   testWidgets('panel süren inşaatları ve önerileri ayrı bölümlerde gösterir',
@@ -84,5 +84,23 @@ void main() {
     expect(tester.getTopLeft(find.text('Çardak')).dy, greaterThan(top));
     expect(tester.getTopLeft(find.text('Bank')).dy,
         greaterThan(tester.getTopLeft(find.text('Önerilen yükseltmeler')).dy));
+  });
+
+  testWidgets('Arı kovanı iki görünümü ve gerçek üretim artışlarını gösterir',
+      (tester) async {
+    await tester.pumpWidget(_host(const GardenUpgradePreview(
+        name: 'Kovan', kind: 'apiary', from: 3, cost: 360, duration: '4 sa')));
+    expect(find.text('Saatte altın 4 → 5', findRichText: true), findsOneWidget);
+    expect(find.text('Depo 32 → 40', findRichText: true), findsOneWidget);
+    expect(find.byType(UpgradePips), findsNWidgets(2));
+    expect(find.byIcon(Icons.home_repair_service_rounded), findsNothing);
+  });
+  testWidgets('Son seviyede sonraki görünüm ve maliyet gizlenir',
+      (tester) async {
+    await tester
+        .pumpWidget(_host(const GardenUpgradePreview(name: 'Bank', from: 5)));
+    expect(find.text('En yüksek seviye'), findsOneWidget);
+    expect(find.text('Seviye 6'), findsNothing);
+    expect(find.textContaining('altın'), findsNothing);
   });
 }

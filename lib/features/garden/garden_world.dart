@@ -15,6 +15,7 @@ import 'garden_decor_any.dart';
 import 'garden_decor_growth.dart';
 import 'garden_extras.dart';
 import 'garden_items.dart';
+import 'garden_look.dart';
 import 'garden_props.dart';
 import 'garden_shop_kinds.dart';
 import 'garden_px.dart';
@@ -107,12 +108,13 @@ class GardenLayout {
   Point<int> itemFoot(GardenItem it) => Point(it.x, ground + it.y);
 
   /// Eşya sprite'ının dünyadaki sol üst köşesi.
-  Point<int> itemTopLeft(GardenItem it) =>
-      Point(it.x - it.spec.ax, ground + it.y - it.spec.ay);
+  Point<int> itemTopLeft(GardenItem it) => Point(
+      it.x - lookBox(it.kind, it.dir).ax,
+      ground + it.y - lookBox(it.kind, it.dir).ay);
 
   /// Eşya sprite'ının dünyadaki kaplama dikdörtgeni.
   Rect itemRect(GardenItem it) {
-    final s = it.spec;
+    final s = lookBox(it.kind, it.dir);
     return Rect.fromLTWH(
       (it.x - s.ax).toDouble(),
       (ground + it.y - s.ay).toDouble(),
@@ -1064,48 +1066,52 @@ class GardenArt {
     return '$kind#$v@$stage${wilted ? 'w' : ''}';
   }
 
+  ui.Image? lookSprite(GardenItem item, int level) =>
+      props[lookKey(item.kind, item.variant, item.dir, level)];
+
+  Future<bool> ensureLooks(Iterable<(GardenItem, int)> wanted) => ensureExtras({
+        for (final (it, level) in wanted)
+          lookKey(it.kind, it.variant, it.dir, level): (t) =>
+              paintLook(it.kind, it.variant, it.dir, level, t),
+      });
+
   ui.Image? itemSprite(GardenItem item, {int? stage, bool wilted = false}) =>
-      props[spriteKey(item.kind, item.variant, stage: stage, wilted: wilted)];
+      stage == null
+          ? lookSprite(item, 1)
+          : props[
+              spriteKey(item.kind, item.variant, stage: stage, wilted: wilted)];
 
-  /// Eksik sprite'ları (yeni yerleştirilen market eşyaları, bitkinin yeni
-  /// aşaması) pişirip ekler. Bir şey eklendiyse true.
+  /// Büyüme aşamaları eski resimleri, tam boy eşyalar görünüşleri kullanır.
   Future<bool> ensureSprites(
-      Iterable<(String kind, int variant, int? stage, bool wilted)>
-          wanted) async {
-    final jobs = <String, Future<ui.Image>>{};
-    for (final (kind, variant, stage, wilted) in wanted) {
-      if (gardenKind(kind) == null) continue;
-      final key = spriteKey(kind, variant, stage: stage, wilted: wilted);
-      if (props.containsKey(key) || jobs.containsKey(key)) continue;
-      jobs[key] =
-          paintAnyKind(kind, variant, time, stage: stage, wilted: wilted)
-              .toImage();
-    }
-    if (jobs.isEmpty) return false;
-    for (final e in jobs.entries) {
-      final img = await e.value;
-      if (_disposed) {
-        img.dispose();
-        continue;
-      }
-      props[e.key]?.dispose();
-      props[e.key] = img;
-    }
-    return !_disposed;
-  }
+          Iterable<(String kind, int variant, int? stage, bool wilted)>
+              wanted) =>
+      ensureExtras({
+        for (final (kind, variant, stage, wilted) in wanted)
+          if (gardenKind(kind) != null)
+            if (stage == null)
+              lookKey(kind, variant, 0, 1): (t) =>
+                  paintLook(kind, variant, 0, 1, t)
+            else
+              spriteKey(kind, variant, stage: stage, wilted: wilted): (t) =>
+                  paintAnyKind(kind, variant, t, stage: stage, wilted: wilted),
+      });
 
-  /// Ek sprite'ları (yükseltme süsleri, iskele, toplama baloncuğu, engeller)
+  final _baking = <String>{};
+
+  /// Ek sprite'ları (görünüşler, iskele, toplama baloncuğu, engeller)
   /// [time] ile pişirip [props] içine ekler; anahtar zaten varsa atlanır.
   /// Bir şey eklendiyse true.
   Future<bool> ensureExtras(
       Map<String, PixelCanvas Function(GardenTime t)> wanted) async {
     final jobs = <String, Future<ui.Image>>{
       for (final e in wanted.entries)
-        if (!props.containsKey(e.key)) e.key: e.value(time).toImage(),
+        if (!props.containsKey(e.key) && _baking.add(e.key))
+          e.key: e.value(time).toImage(),
     };
     if (jobs.isEmpty) return false;
     for (final e in jobs.entries) {
       final img = await e.value;
+      _baking.remove(e.key);
       if (_disposed) {
         img.dispose();
         continue;
@@ -1170,9 +1176,9 @@ class GardenArt {
     };
     for (final it in l.items) {
       if (it.kind == 'snowman' && !t.winter) continue;
-      final key = spriteKey(it.kind, it.variant);
+      final key = lookKey(it.kind, it.variant, it.dir, 1);
       props.putIfAbsent(
-          key, () => paintAnyKind(it.kind, it.variant, t).toImage());
+          key, () => paintLook(it.kind, it.variant, it.dir, 1, t).toImage());
     }
     return GardenArt._(
       t,

@@ -46,9 +46,10 @@ export async function gardenRoute(env, player, url, method, data) {
       }
     }
     const {results: moves} = await env.DB.prepare(
-      'SELECT uid, x, y, at, by_player AS by, kind, variant FROM garden_moves WHERE at > ? ORDER BY uid')
+      'SELECT uid, x, y, at, by_player AS by, kind, variant, dir FROM garden_moves WHERE at > ? ORDER BY uid')
       .bind(meta.reset_at).all();
     // Yalnız market eşyaları kind/variant taşır; köy eşyalarının biçimi değişmez.
+    for (const m of moves) if (m.dir == null) delete m.dir;
     for (const m of moves) if (m.kind === null) { delete m.kind; delete m.variant; }
     const plants = await listPlants(env);
     const obstacles = await listObstacles(env);
@@ -59,7 +60,8 @@ export async function gardenRoute(env, player, url, method, data) {
 
   if (path === '/garden/move' && method === 'POST') {
     if (!data || typeof data !== 'object' || Array.isArray(data)) fail('Geçersiz istek.');
-    const {uid, x, y, at} = data;
+    const {uid, x, y, at, dir} = data;
+    if (dir !== undefined && (!Number.isInteger(dir) || dir < 0 || dir > 3)) fail('Geçersiz yön.');
     if (typeof uid !== 'string' || !UID_RE.test(uid)) fail('Geçersiz eşya kimliği.');
     if (!validCoord(x) || !validCoord(y)) fail('Geçersiz konum.');
     const now = Date.now();
@@ -72,14 +74,15 @@ export async function gardenRoute(env, player, url, method, data) {
     if (at <= meta.reset_at) return {rev: meta.rev, applied: false};
 
     // Atomik LWW: yalnızca at > reset_at ve (yoksa ya da at > eski at) yazar.
-    const changed = await env.DB.prepare(`INSERT INTO garden_moves(uid, x, y, at, by_player)
-      SELECT ?, ?, ?, ?, ?
+    const changed = await env.DB.prepare(`INSERT INTO garden_moves(uid, x, y, at, by_player, dir)
+      SELECT ?, ?, ?, ?, ?, ?
       WHERE ? > (SELECT reset_at FROM garden_meta WHERE id = 1)
       ON CONFLICT(uid) DO UPDATE SET
-        x = excluded.x, y = excluded.y, at = excluded.at, by_player = excluded.by_player
+        x = excluded.x, y = excluded.y, at = excluded.at, by_player = excluded.by_player,
+        dir = COALESCE(excluded.dir, garden_moves.dir)
       WHERE excluded.at > garden_moves.at
       RETURNING uid`)
-      .bind(uid, x, y, at, player.id, at).first();
+      .bind(uid, x, y, at, player.id, dir ?? null, at).first();
     if (!changed) {
       const cur = await readMeta(env);
       return {rev: cur.rev, applied: false};

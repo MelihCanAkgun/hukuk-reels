@@ -1,0 +1,1 @@
+ALTER TABLE garden_moves ADD COLUMN dir INTEGER;

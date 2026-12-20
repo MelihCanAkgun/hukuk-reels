@@ -1,4 +1,8 @@
-import 'dart:async';
+import '../garden/garden_facing.dart';
+import 'collectors.dart';
+import 'gold_toast.dart';
+import 'shop_categories.dart';
+import 'upgrades.dart';
 
 import 'package:flutter/material.dart';
 
@@ -64,118 +68,185 @@ class ShopScreen extends StatefulWidget {
 }
 
 class _ShopScreenState extends State<ShopScreen> {
-  var _cat = ShopCategory.values.first;
-
-  List<ShopItem> get _items => [
-        for (final i in kShopItems)
-          if (i.category == _cat) i
-      ];
+  ShopShelf? _cat;
+  ShopSort _sort = ShopSort.ascending;
+  final wallet = WalletStore.instance;
 
   @override
   Widget build(BuildContext context) {
-    final pad = MediaQuery.paddingOf(context);
+    final items = shelfItems(kShopItems, _cat, _sort);
     return Scaffold(
-      backgroundColor: const Color(0xFF8FBF6A),
-      body: Column(children: [
-        _Header(top: pad.top, onClose: () => Navigator.of(context).pop()),
-        _tabs(),
-        Expanded(
-          child: LayoutBuilder(builder: (context, c) {
-            final cols = (c.maxWidth / 150).floor().clamp(2, 6);
-            return GridView.builder(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: cols,
-                  mainAxisSpacing: 10,
-                  crossAxisSpacing: 10,
-                  childAspectRatio: .78),
-              itemCount: _items.length,
-              itemBuilder: (context, i) =>
-                  _ItemCard(item: _items[i], onTap: () => _confirm(_items[i])),
-            );
-          }),
-        ),
-        _footer(pad.bottom),
-      ]),
-    );
-  }
-
-  Widget _tabs() => Container(
-        height: 46,
-        color: _woodDark,
-        child: ListView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-          children: [
-            for (final c in ShopCategory.values)
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: GestureDetector(
-                  onTap: () => setState(() => _cat = c),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: c == _cat ? _paper : _wood,
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(color: _ink, width: 2),
-                    ),
-                    child: Text(c.label,
-                        style: TextStyle(
-                            fontFamily: _font,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: c == _cat ? _ink : _paper)),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      );
-
-  Widget _footer(double bottom) => Container(
-        padding: EdgeInsets.fromLTRB(12, 8, 12, 8 + bottom),
-        color: _woodDark,
-        child: Row(children: [
+        backgroundColor: _woodDark,
+        body: SafeArea(
+            child: Column(children: [
+          SizedBox(
+              height: 58,
+              child: Stack(children: [
+                Positioned.fill(child: CustomPaint(painter: _AwningPainter())),
+                Padding(
+                    padding: const EdgeInsets.fromLTRB(7, 3, 7, 11),
+                    child: Row(children: [
+                      _WoodButton(
+                          label: 'Kapat',
+                          square: true,
+                          onTap: () => Navigator.pop(context)),
+                      const SizedBox(width: 6),
+                      ValueListenableBuilder(
+                          valueListenable: wallet.inventory,
+                          builder: (context, inv, _) => _WoodButton(
+                              label:
+                                  'ÇANTA (${inv.where((i) => !i.placed).length})',
+                              onTap: () =>
+                                  showBag(context, onPlace: widget.onPlace))),
+                      Expanded(
+                          child: Center(
+                              child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Container(
+                                      color: _woodDark,
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 12, vertical: 5),
+                                      child:
+                                          const PixelText('PAZAR', px: 3))))),
+                      Tooltip(
+                          message: 'Ortak kumbara',
+                          child: GoldPill(onTap: () => _history(context))),
+                      const SizedBox(width: 6),
+                      Tooltip(
+                          message: 'Altın nasıl kazanılır?',
+                          child: _WoodButton(
+                              label: '?',
+                              square: true,
+                              onTap: () => _goldInfo(context))),
+                    ]))
+              ])),
+          SizedBox(
+              height: 44,
+              child: Row(children: [
+                Expanded(
+                    child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.fromLTRB(6, 2, 0, 6),
+                        children: [
+                      for (final c in <ShopShelf?>[null, ...ShopShelf.values])
+                        _choice(
+                            active: c == _cat,
+                            onTap: () => setState(() => _cat = c),
+                            child:
+                                Row(mainAxisSize: MainAxisSize.min, children: [
+                              SizedBox.square(
+                                  dimension: 22,
+                                  child: Center(
+                                      child: KindSprite(c?.icon ?? 'crates',
+                                          fill: true))),
+                              const SizedBox(width: 5),
+                              Text(c?.label ?? 'Hepsi')
+                            ]))
+                    ])),
+                Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: _choice(
+                        active: false,
+                        onTap: () => setState(() => _sort = ShopSort.values[
+                            (_sort.index + 1) % ShopSort.values.length]),
+                        child: Text(_sort.label))),
+              ])),
           Expanded(
-            child: ValueListenableBuilder<List<InventoryItem>>(
-              valueListenable: WalletStore.instance.inventory,
-              builder: (context, inv, _) {
-                final n = inv.where((i) => !i.placed).length;
-                return _WoodButton(
-                  label: 'ÇANTA ($n)',
-                  onTap: () => showBag(context, onPlace: widget.onPlace),
-                );
-              },
-            ),
-          ),
-          const SizedBox(width: 10),
-          _WoodButton(label: 'KUMBARA', onTap: () => _history(context)),
-        ]),
-      );
+              child: ColoredBox(
+                  color: const Color(0xFF8DAF62),
+                  child: ListenableBuilder(
+                      listenable:
+                          Listenable.merge([wallet.inventory, wallet.gold]),
+                      builder: (context, _) =>
+                          LayoutBuilder(builder: (context, c) {
+                            return GridView.builder(
+                                key: ValueKey((_cat, _sort)),
+                                primary: false,
+                                padding: const EdgeInsets.all(9),
+                                gridDelegate:
+                                    SliverGridDelegateWithFixedCrossAxisCount(
+                                        crossAxisCount: (c.maxWidth / 145)
+                                            .floor()
+                                            .clamp(2, 8),
+                                        mainAxisExtent: 172,
+                                        mainAxisSpacing: 10,
+                                        crossAxisSpacing: 8),
+                                itemCount: items.length,
+                                itemBuilder: (context, index) {
+                                  final item = items[index];
+                                  return _ItemCard(
+                                      item: item,
+                                      gold: wallet.gold.value,
+                                      inventory: wallet.inventory.value,
+                                      onTap: () => _confirm(item));
+                                });
+                          })))),
+        ])));
+  }
 
   Future<void> _confirm(ShopItem item) async {
     final bought = await showModalBottomSheet<int>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (_) => _BuySheet(item: item),
-    );
-    if (bought != null && bought > 0 && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        backgroundColor: _woodDark,
-        duration: const Duration(seconds: 2),
-        // Alt çubuğun (ÇANTA, KUMBARA) üstünde dursun, düğmeleri kapatmasın.
-        behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.fromLTRB(12, 0, 12, 76),
-        content: Text(
-            bought > 1
-                ? '$bought × ${shopName(item)} çantana eklendi'
-                : '${shopName(item)} çantana eklendi',
-            style: const TextStyle(fontFamily: _font, color: _paper)),
-      ));
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (_) => ShopDetail(item: item));
+    if (mounted && bought != null && bought > 0) {
+      GoldToast.show(context, 0, purchased: bought);
     }
   }
+
+  void _goldInfo(BuildContext context) => showDialog<void>(
+      context: context,
+      builder: (d) => Dialog(
+          backgroundColor: _paper,
+          insetPadding: const EdgeInsets.all(14),
+          child: Container(
+              width: 346,
+              padding: const EdgeInsets.all(14),
+              decoration: _frame(_paper),
+              child: SingleChildScrollView(
+                  child: DefaultTextStyle(
+                      style: _type(14),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        Row(children: [
+                          const GoldCoin(px: 2),
+                          const SizedBox(width: 6),
+                          Expanded(
+                              child: Text('Altın nasıl kazanılır?',
+                                  style: _type(18))),
+                          IconButton(
+                              tooltip: 'Kapat',
+                              onPressed: () => Navigator.pop(d),
+                              icon: const Icon(Icons.close, color: _ink))
+                        ]),
+                        Text(
+                            'Oyunlar · Kişi başı günde en çok $kEarnDailyCap altın'),
+                        const SizedBox(height: 6),
+                        Container(
+                            decoration: _frame(const Color(0xFFFFE7AD)),
+                            padding: const EdgeInsets.all(8),
+                            child: Column(children: [
+                              Text('Oyun başına en fazla',
+                                  style: _type(13, _wood)),
+                              for (final s in EarnSource.values)
+                                if (s != EarnSource.daily)
+                                  Row(children: [
+                                    Expanded(child: Text(_games[s.name]!)),
+                                    Text('${kEarnMaxPerEvent[s]}'),
+                                    const SizedBox(width: 4),
+                                    const GoldCoin(px: 1.3)
+                                  ])
+                            ])),
+                        const SizedBox(height: 8),
+                        Text(
+                            'İlk açılış hediyesi · Günde ${kEarnMaxPerEvent[EarnSource.daily]} altın'),
+                        Text(
+                            'Bal ve meyve · Günde toplam $kCollectDailyCap altın',
+                            textAlign: TextAlign.center),
+                        Text('Hediye ve ortak hasat oyun sınırına dahil değil.',
+                            style: _type(12, _wood),
+                            textAlign: TextAlign.center)
+                      ]))))));
 
   void _history(BuildContext context) => showModalBottomSheet<void>(
         context: context,
@@ -192,13 +263,19 @@ class _ShopScreenState extends State<ShopScreen> {
                 builder: (context, e, _) => Text(
                     'Bugün kazandığın: $e / $kEarnDailyCap',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontFamily: _font, color: _ink)),
+                    style: const TextStyle(
+                        fontFamily: _font,
+                        fontFamilyFallback: ['Inter'],
+                        color: _ink)),
               ),
               const SizedBox(height: 10),
               if (h.isEmpty)
                 const Text('Henüz hareket yok. Oyunlarda altın topla!',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontFamily: _font, color: _ink)),
+                    style: TextStyle(
+                        fontFamily: _font,
+                        fontFamilyFallback: ['Inter'],
+                        color: _ink)),
               for (final e in h.take(30))
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 3),
@@ -206,10 +283,14 @@ class _ShopScreenState extends State<ShopScreen> {
                     Expanded(
                         child: Text(_reason(e.reason),
                             style: const TextStyle(
-                                fontFamily: _font, fontSize: 15, color: _ink))),
+                                fontFamily: _font,
+                                fontFamilyFallback: ['Inter'],
+                                fontSize: 15,
+                                color: _ink))),
                     Text('${e.delta > 0 ? '+' : ''}${formatGold(e.delta)}',
                         style: TextStyle(
                             fontFamily: _font,
+                            fontFamilyFallback: const ['Inter'],
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
                             color: e.delta >= 0
@@ -229,49 +310,28 @@ class _ShopScreenState extends State<ShopScreen> {
       [final a, final b] => (a, b),
       _ => (r, ''),
     };
-    const games = {
-      'subway': 'Subway Cat',
-      'flappy': 'Flappy Cat',
-      'tower': 'Kule',
-      'yumak': 'Silly Yumak',
-      'block': 'Block Blast',
-      'battle': '1v1',
-      'daily': 'Günlük hediye',
-    };
+
     return switch (k) {
-      'earn' => games[v] ?? v,
+      'earn' => _games[v] ?? 'Oyun',
       'buy' => '${gardenKind(v)?.label ?? v} alındı',
       'sell' => '${gardenKind(v)?.label ?? v} satıldı',
-      _ => r,
+      'upgrade' => '${gardenKind(v)?.label} yükseltildi',
+      'collect' => '${gardenKind(v)?.label} hasadı',
+      'rush' => '${gardenKind(v)?.label} hızlandırıldı',
+      _ => 'Kumbara hareketi',
     };
   }
 }
 
-class _Header extends StatelessWidget {
-  const _Header({required this.top, required this.onClose});
-  final double top;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-        height: top + 86,
-        child: Stack(children: [
-          Positioned.fill(child: CustomPaint(painter: _AwningPainter())),
-          Positioned(
-            top: top + 8,
-            left: 8,
-            child: _WoodButton(label: '✕', onTap: onClose, square: true),
-          ),
-          Positioned(
-            top: top + 12,
-            left: 0,
-            right: 0,
-            child: const Center(child: PixelText('PAZAR', px: 4)),
-          ),
-          Positioned(top: top + 12, right: 10, child: const GoldPill()),
-        ]),
-      );
-}
+const _games = {
+  'subway': 'Subway Cat',
+  'flappy': 'Flappy Cat',
+  'tower': 'Kule',
+  'yumak': 'Silly Yumak',
+  'block': 'Block Blast',
+  'battle': '1v1',
+  'daily': 'Günlük hediye',
+};
 
 /// Çizgili tente ve dalgalı saçak (mevsime göre renk).
 class _AwningPainter extends CustomPainter {
@@ -303,192 +363,238 @@ class _AwningPainter extends CustomPainter {
   bool shouldRepaint(_AwningPainter old) => false;
 }
 
+TextStyle _type(double size, [Color color = _ink]) => TextStyle(
+    fontFamily: _font,
+    fontFamilyFallback: const ['Inter'],
+    fontWeight: FontWeight.w700,
+    fontSize: size,
+    color: color,
+    height: 1.15);
+BoxDecoration _frame(Color color) => BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(color: _ink, width: 2),
+        boxShadow: const [
+          BoxShadow(color: Color(0x66411B0C), offset: Offset(0, 3))
+        ]);
+Widget _choice(
+        {required bool active,
+        required VoidCallback onTap,
+        required Widget child}) =>
+    Semantics(
+        button: true,
+        selected: active,
+        child: GestureDetector(
+            onTap: onTap,
+            child: Container(
+                height: 36,
+                constraints: const BoxConstraints(minWidth: 36),
+                margin: const EdgeInsets.only(right: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                decoration: _frame(active ? const Color(0xFFFFD36A) : _wood),
+                child: Center(
+                    widthFactor: 1,
+                    child: DefaultTextStyle(
+                        style: _type(14, active ? _ink : _paper),
+                        child: child)))));
+String _rate(String kind, int level) =>
+    'Saatte ${produceRate(kind, level).toString().replaceFirst(RegExp(r'\.0$'), '').replaceAll('.', ',')} altın';
+
 class _ItemCard extends StatelessWidget {
-  const _ItemCard({required this.item, required this.onTap});
+  const _ItemCard(
+      {required this.item,
+      required this.gold,
+      required this.inventory,
+      required this.onTap});
   final ShopItem item;
+  final int gold;
+  final List<InventoryItem> inventory;
   final VoidCallback onTap;
+
+  Widget badge(String text, Color color) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      decoration:
+          BoxDecoration(color: color, borderRadius: BorderRadius.circular(3)),
+      child: Text(text, style: _type(11, Colors.white)));
 
   @override
   Widget build(BuildContext context) {
     final sale = onSale(item);
+    final missing = item.price - gold;
+    final owned = inventory.where((i) =>
+        i.kind == item.kind &&
+        (item.variant == null || item.variant == i.variant));
+    final bag = owned.where((i) => !i.placed).length,
+        garden = owned.length - bag;
     return Semantics(
-      button: true,
-      label: '${shopName(item)}, ${item.price} altın',
-      child: GestureDetector(
-        onTap: sale ? onTap : null,
-        child: Container(
-          decoration: BoxDecoration(
-            color: _paper,
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: _ink, width: 2),
-            boxShadow: const [
-              BoxShadow(color: Color(0x55000000), offset: Offset(0, 3))
-            ],
-          ),
-          child: Stack(children: [
-            Column(children: [
-              Expanded(
-                child: Container(
-                  margin: const EdgeInsets.fromLTRB(6, 6, 6, 0),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFBFE3A0),
-                    borderRadius: BorderRadius.circular(4),
-                    border: const Border(
-                        bottom: BorderSide(color: _woodLight, width: 6)),
-                  ),
-                  alignment: Alignment.bottomCenter,
-                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 2),
-                  // Tohum/fidan da olsa büyüyünce ne olacağı görünsün.
-                  child: KindSprite(item.kind,
-                      variant: item.variant ?? 0, fill: true, maxScale: 8),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(6, 5, 6, 2),
-                child: Text(shopName(item),
-                    maxLines: 2,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                        fontFamily: _font,
-                        fontSize: 14,
-                        height: 1.05,
-                        fontWeight: FontWeight.w700,
-                        color: _ink)),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 7),
-                child:
-                    Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  const GoldCoin(px: 1.5),
-                  const SizedBox(width: 4),
-                  Text(formatGold(item.price),
-                      style: const TextStyle(
-                          fontFamily: _font,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF8A5A00))),
-                ]),
-              ),
-            ]),
-            if (item.isNew && sale)
-              Positioned(
-                top: 2,
-                right: 2,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                  decoration: BoxDecoration(
-                      color: const Color(0xFFD9483B),
-                      borderRadius: BorderRadius.circular(3)),
-                  child: const Text('YENİ',
-                      style: TextStyle(
-                          fontFamily: _font,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white)),
-                ),
-              ),
-            if (!sale)
-              Positioned.fill(
-                child: Container(
-                  decoration: BoxDecoration(
-                      color: const Color(0xAA2E2018),
-                      borderRadius: BorderRadius.circular(4)),
-                  alignment: Alignment.center,
-                  child: Text('${_seasonNames[item.seasons!.first]}\ngelir',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                          fontFamily: _font,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: _paper)),
-                ),
-              ),
-          ]),
-        ),
-      ),
-    );
+        button: true,
+        label: '${shopName(item)}, ${item.price} altın',
+        child: GestureDetector(
+            key: ValueKey(item.id),
+            onTap: onTap,
+            child: Container(
+                decoration: _frame(
+                    sale && missing <= 0 ? _paper : const Color(0xFFE1D4BE)),
+                padding: const EdgeInsets.all(5),
+                child: Column(children: [
+                  Expanded(
+                      child: Container(
+                          decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(4),
+                              gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: sale && missing <= 0
+                                      ? const [
+                                          Color(0xFFFFE9AC),
+                                          Color(0xFFC9E9A2),
+                                          Color(0xFFA1CC77)
+                                        ]
+                                      : const [
+                                          Color(0xFFE7DDC7),
+                                          Color(0xFFB4BCA1)
+                                        ]),
+                              border: const Border(
+                                  bottom:
+                                      BorderSide(color: _woodLight, width: 4))),
+                          child: Stack(children: [
+                            Positioned.fill(
+                                top: bag + garden > 0 ||
+                                        item.isNew ||
+                                        item.seasons != null
+                                    ? 17
+                                    : 3,
+                                bottom: 3,
+                                child: Center(
+                                    child: KindSprite(item.kind,
+                                        variant: item.variant ?? 0,
+                                        fill: true))),
+                            Positioned(
+                                top: 0,
+                                left: 0,
+                                right: 0,
+                                child: FittedBox(
+                                    alignment: Alignment.topLeft,
+                                    fit: BoxFit.scaleDown,
+                                    child: Row(children: [
+                                      if (item.seasons != null)
+                                        badge(_seasonNames[item.seasons!.first],
+                                            _wood)
+                                      else if (item.isNew)
+                                        badge('YENİ', const Color(0xFFAD4025)),
+                                      if (bag > 0)
+                                        badge('Çantada $bag',
+                                            const Color(0xFF33614B)),
+                                      if (garden > 0)
+                                        badge('Bahçede $garden', _wood)
+                                    ])))
+                          ]))),
+                  SizedBox(
+                      height: 24,
+                      child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(shopName(item), style: _type(15)))),
+                  if (kUpgradableKinds.contains(item.kind) ||
+                      kProducers.containsKey(item.kind))
+                    SizedBox(
+                        height: 18,
+                        child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(children: [
+                              if (kUpgradableKinds.contains(item.kind))
+                                badge("Sv $kMaxItemLevel'e kadar",
+                                    const Color(0xFF74508D)),
+                              if (kProducers.containsKey(item.kind))
+                                badge(_rate(item.kind, 1),
+                                    const Color(0xFF34634C)),
+                            ]))),
+                  const SizedBox(height: 3),
+                  Container(
+                      height: 26,
+                      decoration: BoxDecoration(
+                          color: sale && missing <= 0
+                              ? const Color(0xFFFFD466)
+                              : const Color(0xFFF8E9CE),
+                          borderRadius: BorderRadius.circular(4)),
+                      alignment: Alignment.center,
+                      child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            const GoldCoin(px: 1.6),
+                            const SizedBox(width: 4),
+                            Text(formatGold(item.price), style: _type(15)),
+                            if (!sale || missing > 0)
+                              Text(
+                                  !sale
+                                      ? ' · Kapalı'
+                                      : ' · ${formatGold(missing)} eksik',
+                                  style: _type(12, const Color(0xFF993321)))
+                          ])))
+                ]))));
   }
 }
 
-class _BuySheet extends StatefulWidget {
-  const _BuySheet({required this.item});
+class ShopDetail extends StatefulWidget {
+  const ShopDetail({super.key, required this.item});
   final ShopItem item;
-
   @override
-  State<_BuySheet> createState() => _BuySheetState();
+  State<ShopDetail> createState() => _ShopDetailState();
 }
 
-class _BuySheetState extends State<_BuySheet>
-    with SingleTickerProviderStateMixin {
+class _ShopDetailState extends State<ShopDetail> {
   late int _variant = widget.item.variant ?? 0;
-  String? _error;
-  var _busy = false;
-  var _count = 1;
-  Timer? _repeat;
-  late final _shake = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 360));
-
-  /// Altının yettiği en çok adet (en az 1, en çok [kMaxBuyCount]).
-  int get _maxCount => (WalletStore.instance.gold.value ~/ widget.item.price)
-      .clamp(1, kMaxBuyCount);
-
-  void _step(int d) {
-    final next = (_count + d).clamp(1, _maxCount);
-    if (next == _count) return;
-    SfxService.instance.garden('fence_tap', rate: d > 0 ? 1.25 : .9);
-    setState(() {
-      _count = next;
-      _error = null;
-    });
-  }
-
-  /// Basılı tutunca hızlanarak artar/azalır.
-  void _hold(int d) {
-    _repeat?.cancel();
-    var n = 0;
-    _repeat = Timer.periodic(const Duration(milliseconds: 90), (_) {
-      if (++n > 3) _step(d * (n > 15 ? 5 : 1));
-    });
-  }
-
-  void _release() {
-    _repeat?.cancel();
-    _repeat = null;
-  }
-
-  @override
-  void dispose() {
-    _repeat?.cancel();
-    _shake.dispose();
-    super.dispose();
-  }
+  int _index = 0, _level = 1, _count = 1;
+  bool _busy = false, _failed = false;
 
   Future<void> _buy() async {
-    if (_busy) return;
     final item = widget.item;
-    final gold = WalletStore.instance.gold.value;
-    final total = item.price * _count;
-    if (gold < total) {
-      setState(() => _error =
-          'Altın yetmiyor: ${formatGold(total - gold)} altın daha lazım.\nOyunlarda altın toplayabilirsin!');
-      _shake.forward(from: 0);
-      SfxService.instance.garden('fence_tap', rate: .7);
+    if (_busy ||
+        !onSale(item) ||
+        WalletStore.instance.gold.value < item.price * _count) {
       return;
     }
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _failed = false;
+    });
     final ok =
         await WalletStore.instance.buy(item, variant: _variant, count: _count);
     if (!mounted) return;
     if (ok) {
       SfxService.instance.garden('heart_pop');
-      Navigator.of(context).pop(_count);
+      Navigator.pop(context, _count);
     } else {
       setState(() {
         _busy = false;
-        _error = 'Satın alınamadı. İnternet bağlantını kontrol et.';
+        _failed = true;
       });
     }
+  }
+
+  Widget _preview() {
+    final item = widget.item;
+    final cycle = facingCycle(item.kind);
+    Widget arrow(int step) => IconButton(
+        tooltip: step < 0 ? 'Sola döndür' : 'Sağa döndür',
+        onPressed: () =>
+            setState(() => _index = (_index + step) % cycle.length),
+        icon: Icon(step < 0 ? Icons.chevron_left : Icons.chevron_right,
+            color: _woodDark));
+    return Container(
+        height: 178,
+        decoration: _frame(const Color(0xFFC4DE95)),
+        child: Row(children: [
+          if (cycle.length > 1) arrow(-1),
+          Expanded(
+              child: Center(
+                  child: KindSprite(item.kind,
+                      variant: _variant,
+                      dir: cycle[_index],
+                      level: _level,
+                      fill: true,
+                      maxScale: 12))),
+          if (cycle.length > 1) arrow(1)
+        ]));
   }
 
   @override
@@ -496,221 +602,125 @@ class _BuySheetState extends State<_BuySheet>
     final item = widget.item;
     final kind = gardenKind(item.kind)!;
     final grow = kGrowthSpecs[item.kind];
-    final pickVariant = item.variant == null && kind.variants > 1;
-    return AnimatedBuilder(
-      animation: _shake,
-      builder: (context, child) => Transform.translate(
-          offset: Offset(
-              8 * (1 - _shake.value) * (_shake.value * 20).remainder(2) -
-                  4 * (_shake.isAnimating ? 1 : 0),
-              0),
-          child: child),
-      child: Container(
-        padding: EdgeInsets.fromLTRB(
-            18, 16, 18, 16 + MediaQuery.paddingOf(context).bottom),
-        decoration: const BoxDecoration(
-          color: _paper,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
-          border: Border(top: BorderSide(color: _ink, width: 3)),
-        ),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Container(
-            height: 150,
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: const Color(0xFFBFE3A0),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: _ink, width: 2),
-            ),
-            alignment: Alignment.center,
-            child: FittedBox(
-              child: Padding(
-                padding: const EdgeInsets.all(8),
-                child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      if (grow != null) ...[
-                        KindSprite(item.kind,
-                            variant: _variant, stage: 0, scale: 8),
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 6),
-                          child: Text('→',
-                              style: TextStyle(fontSize: 22, color: _ink)),
-                        ),
-                      ],
-                      KindSprite(item.kind, variant: _variant, scale: 8),
-                    ]),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(shopName(item),
-              style: const TextStyle(
-                  fontFamily: _font,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  color: _ink)),
-          if (grow != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                  '${grow.days.round()} günde büyür. Her gün sulamayı unutma; '
-                  'sulanmazsa büyümesi durur.',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      fontFamily: _font, fontSize: 14, color: _ink)),
-            ),
-          if (pickVariant) ...[
-            const SizedBox(height: 10),
-            Wrap(spacing: 8, children: [
+    final tiered = kUpgradableKinds.contains(item.kind);
+    var duration = Duration.zero;
+    for (var i = 2; i <= _level; i++) {
+      duration += upgradeDuration(item.kind, item.price, i);
+    }
+    final total = item.price * _count;
+    final controls = Column(mainAxisSize: MainAxisSize.min, children: [
+      Text(shopName(item), textAlign: TextAlign.center, style: _type(20)),
+      if (grow != null)
+        Text('${grow.days.round()} gün · Her gün sula',
+            style: _type(14, _wood)),
+      if (item.variant == null && kind.variants > 1)
+        Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Wrap(runSpacing: 5, children: [
               for (var v = 0; v < kind.variants; v++)
-                GestureDetector(
-                  onTap: () => setState(() => _variant = v),
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: v == _variant
-                          ? const Color(0xFFFFE08A)
-                          : const Color(0xFFEADCC2),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: _ink, width: 2),
-                    ),
-                    child: SizedBox(
-                        width: 48,
-                        height: 48,
+                _choice(
+                    active: v == _variant,
+                    onTap: () => setState(() => _variant = v),
+                    child: SizedBox.square(
+                        dimension: 28,
                         child: Center(
                             child:
-                                KindSprite(item.kind, variant: v, fill: true))),
-                  ),
-                ),
+                                KindSprite(item.kind, variant: v, fill: true))))
+            ])),
+      if (tiered) ...[
+        const SizedBox(height: 7),
+        Wrap(
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text('Seviye  ', style: _type(14)),
+              for (var i = 1; i <= kMaxItemLevel; i++)
+                _choice(
+                    active: i == _level,
+                    onTap: () => setState(() => _level = i),
+                    child: Text('$i'))
             ]),
-          ],
-          const SizedBox(height: 12),
-          _CountStepper(
-            count: _count,
-            max: _maxCount,
-            onStep: _step,
-            onHold: _hold,
-            onRelease: _release,
-          ),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Text(_error!,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      fontFamily: _font,
-                      fontSize: 15,
-                      color: Color(0xFFB03A2E))),
-            ),
-          const SizedBox(height: 14),
-          Row(children: [
-            Expanded(
-                child: _WoodButton(
-                    label: 'VAZGEÇ',
-                    onTap: () => Navigator.of(context).pop(0))),
-            const SizedBox(width: 10),
-            Expanded(
-              flex: 2,
-              child: _WoodButton(
-                label: 'SATIN AL · ${formatGold(item.price * _count)}',
-                coin: true,
-                primary: true,
-                onTap: _buy,
-              ),
-            ),
-          ]),
-        ]),
-      ),
-    );
+        const SizedBox(height: 6),
+        Text(
+            'Toplam ${formatGold(investedIn(item.price, _level))} altın · ${formatUpgradeTime(duration)}',
+            style: _type(14, _wood))
+      ],
+      if (kProducers.containsKey(item.kind))
+        Text(
+            '${_rate(item.kind, _level)} · Depo ${storeCap(item.kind, _level)} altın',
+            style: _type(14, const Color(0xFF33614B))),
+      if (item.price <= 60)
+        Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child:
+                Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Text('Adet  ', style: _type(14)),
+              for (final n in const [1, 5, 10])
+                if (n <= kMaxBuyCount)
+                  _choice(
+                      active: n == _count,
+                      onTap: () => setState(() => _count = n),
+                      child: Text('×$n'))
+            ])),
+      const SizedBox(height: 10),
+      ValueListenableBuilder(
+          valueListenable: WalletStore.instance.gold,
+          builder: (context, gold, _) {
+            final sale = onSale(item);
+            final enabled = sale && gold >= total && !_busy;
+            return Column(children: [
+              if (!sale || gold < total || _failed)
+                Text(
+                    !sale
+                        ? '${_seasonNames[item.seasons!.first]} satışta'
+                        : _failed
+                            ? 'Satın alınamadı. Tekrar dene.'
+                            : '${formatGold(total - gold)} altın eksik',
+                    style: _type(14, const Color(0xFF983525))),
+              Row(children: [
+                _WoodButton(
+                    label: 'Kapat',
+                    square: true,
+                    onTap: () => Navigator.pop(context)),
+                const SizedBox(width: 6),
+                Expanded(
+                    child: _WoodButton(
+                        label: _busy
+                            ? 'Alınıyor…'
+                            : '${tiered ? 'Sv 1 · ' : ''}Satın al · ${formatGold(total)}',
+                        coin: true,
+                        primary: true,
+                        onTap: enabled ? _buy : null))
+              ])
+            ]);
+          })
+    ]);
+    return PopScope(
+        canPop: !_busy,
+        child: AbsorbPointer(
+            absorbing: _busy,
+            child: SafeArea(
+                child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 640),
+                    child: Container(
+                        decoration: _frame(_paper),
+                        padding: const EdgeInsets.all(12),
+                        child: SingleChildScrollView(
+                            child: LayoutBuilder(
+                                builder: (context, c) => c.maxWidth >= 464
+                                    ? Row(children: [
+                                        Expanded(flex: 4, child: _preview()),
+                                        const SizedBox(width: 12),
+                                        Expanded(flex: 6, child: controls)
+                                      ])
+                                    : Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                            _preview(),
+                                            const SizedBox(height: 8),
+                                            controls
+                                          ]))))))));
   }
-}
-
-/// Adet seçici: − 3 +  (basılı tutunca hızlanır).
-class _CountStepper extends StatelessWidget {
-  const _CountStepper(
-      {required this.count,
-      required this.max,
-      required this.onStep,
-      required this.onHold,
-      required this.onRelease});
-  final int count, max;
-  final void Function(int d) onStep, onHold;
-  final VoidCallback onRelease;
-
-  Widget _key(String label, int d, bool enabled) => Semantics(
-        button: true,
-        enabled: enabled,
-        label: d > 0 ? 'Bir tane daha' : 'Bir tane eksik',
-        child: GestureDetector(
-          onTap: enabled ? () => onStep(d) : null,
-          onLongPressStart: enabled ? (_) => onHold(d) : null,
-          onLongPressEnd: (_) => onRelease(),
-          onLongPressCancel: onRelease,
-          child: Opacity(
-            opacity: enabled ? 1 : .35,
-            child: Container(
-              width: 52,
-              height: 44,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: _wood,
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: _ink, width: 2),
-                boxShadow: const [
-                  BoxShadow(color: Color(0x66000000), offset: Offset(0, 3))
-                ],
-              ),
-              child: Text(label,
-                  style: const TextStyle(
-                      fontFamily: _font,
-                      fontSize: 26,
-                      fontWeight: FontWeight.w700,
-                      color: _paper)),
-            ),
-          ),
-        ),
-      );
-
-  @override
-  Widget build(BuildContext context) =>
-      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        _key('−', -1, count > 1),
-        Container(
-          width: 84,
-          height: 44,
-          margin: const EdgeInsets.symmetric(horizontal: 10),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: const Color(0xFFFFF3D6),
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: _ink, width: 2),
-          ),
-          child: Text('$count adet',
-              style: const TextStyle(
-                  fontFamily: _font,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: _ink)),
-        ),
-        _key('+', 1, count < max),
-        const SizedBox(width: 10),
-        // Altının yettiği kadar.
-        GestureDetector(
-          onTap: count < max ? () => onStep(max - count) : null,
-          child: Opacity(
-            opacity: count < max ? 1 : .35,
-            child: const Text('EN ÇOK',
-                style: TextStyle(
-                    fontFamily: _font,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    decoration: TextDecoration.underline,
-                    color: _ink)),
-          ),
-        ),
-      ]);
 }
 
 class _WoodButton extends StatelessWidget {
@@ -721,22 +731,27 @@ class _WoodButton extends StatelessWidget {
       this.coin = false,
       this.primary = false});
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final bool square, coin, primary;
 
   @override
   Widget build(BuildContext context) => Semantics(
         button: true,
         label: label,
+        enabled: onTap != null,
         child: GestureDetector(
           onTap: onTap,
           child: Container(
-            height: 44,
-            width: square ? 44 : null,
+            height: 40,
+            width: square ? 40 : null,
             alignment: Alignment.center,
             padding: EdgeInsets.symmetric(horizontal: square ? 0 : 12),
             decoration: BoxDecoration(
-              color: primary ? const Color(0xFF3F8A3A) : _wood,
+              color: onTap == null
+                  ? const Color(0xFF766D60)
+                  : primary
+                      ? const Color(0xFF3F8A3A)
+                      : _wood,
               borderRadius: BorderRadius.circular(6),
               border: Border.all(color: _ink, width: 2),
               boxShadow: const [
@@ -745,15 +760,21 @@ class _WoodButton extends StatelessWidget {
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               if (coin) ...[const GoldCoin(px: 1.5), const SizedBox(width: 6)],
-              Flexible(
-                child: Text(label,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontFamily: _font,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: _paper)),
-              ),
+              if (square && label == 'Kapat')
+                const Icon(Icons.close, color: _paper, size: 22)
+              else
+                Flexible(
+                  child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(label,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontFamily: _font,
+                              fontFamilyFallback: ['Inter'],
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: _paper))),
+                ),
             ]),
           ),
         ),

@@ -60,7 +60,10 @@ Future<void> showBag(BuildContext outer,
                     SizedBox(height: 10),
                     Text('Çantan boş. Pazardan bir şey al!',
                         style: TextStyle(
-                            fontFamily: _font, fontSize: 16, color: _ink)),
+                            fontFamily: _font,
+                            fontFamilyFallback: ['Inter'],
+                            fontSize: 16,
+                            color: _ink)),
                   ]),
                 ),
               for (final g in groups.values)
@@ -81,13 +84,19 @@ Future<void> showBag(BuildContext outer,
                 ExpansionTile(
                   title: Text('Bahçede (${placed.length})',
                       style: const TextStyle(
-                          fontFamily: _font, fontSize: 16, color: _ink)),
+                          fontFamily: _font,
+                          fontFamilyFallback: ['Inter'],
+                          fontSize: 16,
+                          color: _ink)),
                   children: [
                     for (final g in {
                       for (final i in placed)
-                        (i.kind, i.variant): [
+                        (i.kind, i.variant, i.level): [
                           for (final j in placed)
-                            if (j.kind == i.kind && j.variant == i.variant) j
+                            if (j.kind == i.kind &&
+                                j.variant == i.variant &&
+                                j.level == i.level)
+                              j
                         ]
                     }.values)
                       ListTile(
@@ -96,16 +105,22 @@ Future<void> showBag(BuildContext outer,
                             height: 56,
                             child: Center(
                                 child: KindSprite(g.first.kind,
-                                    variant: g.first.variant, fill: true))),
+                                    variant: g.first.variant,
+                                    level: g.first.shownLevel(
+                                        DateTime.now().millisecondsSinceEpoch),
+                                    fill: true))),
                         title: Text(
                             '${gardenKind(g.first.kind)?.label ?? g.first.kind}'
                             '${g.length > 1 ? ' ×${g.length}' : ''}',
                             style: const TextStyle(
-                                fontFamily: _font, color: _ink)),
+                                fontFamily: _font,
+                                fontFamilyFallback: ['Inter'],
+                                color: _ink)),
                         subtitle: Text(
                             'Bahçede dokunup sürükleyerek taşıyabilirsin',
                             style: TextStyle(
                                 fontFamily: _font,
+                                fontFamilyFallback: const ['Inter'],
                                 color: _ink.withValues(alpha: .6))),
                       ),
                   ],
@@ -147,7 +162,8 @@ class _BagRow extends StatelessWidget {
                 borderRadius: BorderRadius.circular(4)),
             alignment: Alignment.bottomCenter,
             padding: const EdgeInsets.all(4),
-            child: KindSprite(item.kind, variant: item.variant, fill: true),
+            child: KindSprite(item.kind,
+                variant: item.variant, level: item.level, fill: true),
           ),
           if (count > 1)
             Positioned(
@@ -163,6 +179,7 @@ class _BagRow extends StatelessWidget {
                 child: Text('×$count',
                     style: const TextStyle(
                         fontFamily: _font,
+                        fontFamilyFallback: ['Inter'],
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
                         color: _ink)),
@@ -178,6 +195,7 @@ class _BagRow extends StatelessWidget {
                   : gardenKind(item.kind)?.label ?? item.kind,
               style: const TextStyle(
                   fontFamily: _font,
+                  fontFamilyFallback: ['Inter'],
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
                   color: _ink)),
@@ -204,7 +222,7 @@ class _BagRow extends StatelessWidget {
                       child: const Text('Vazgeç')),
                   FilledButton(
                       onPressed: () => Navigator.pop(d, true),
-                      child: const Text('Sat')),
+                      child: Text(back > 0 ? 'Sat' : 'Kaldır')),
                 ],
               ),
             );

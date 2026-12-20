@@ -129,6 +129,29 @@ void main() {
     return SharedPreferences.getInstance();
   }
 
+  test('Yön kayıt, taşıma ve eşitlemede korunur', () async {
+    final prefs = await freshPrefs();
+    final transport = _FakeGardenTransport();
+    final sync = GardenSync.forTesting(transport: transport, prefs: prefs);
+    addTearDown(sync.dispose);
+    const m = GardenMove('bench-1', 44, 50, 1000, dir: 1);
+    await sync.save(m);
+    expect(transport.postedMoves.single.toJson()['dir'], 1);
+    expect(GardenMove.fromJson(m.toJson())!.dir, 1);
+    expect(const GardenMove('old', 1, 2, 3).toJson().containsKey('dir'), false);
+    const bench = GardenItem('bench-1', 'bench', 0, 0);
+    final it = applyMoves([bench], sync.moves).single.moved(5, 6);
+    expect((it.dir, it.spec.fw, it.spec.fh), (1, 6, 20));
+    transport.remoteMove(const GardenMove('bench-1', 44, 50, 1001, dir: 3));
+    await sync.refresh();
+    expect(applyMoves([bench], sync.moves).single.dir, 3);
+    expect(
+        applyMoves([], const {
+          'shop-1': GardenMove('shop-1', 1, 2, 3, kind: 'lamp', dir: 1)
+        }).single.dir,
+        0);
+  });
+
   test('GardenSync.instance implements GardenSyncApi', () {
     final GardenSyncApi api = GardenSync.instance;
     expect(api.moves, isA<Map<String, GardenMove>>());

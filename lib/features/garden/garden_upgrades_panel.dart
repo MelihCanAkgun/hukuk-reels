@@ -9,6 +9,10 @@ import 'package:flutter/material.dart';
 
 import '../../core/widgets/pressable.dart';
 
+import '../shop/upgrades.dart';
+import 'garden_upgrade_groups.dart';
+import 'garden_upgrade_preview.dart' show UpgradePips;
+
 const _font = 'PixelifySans';
 const _fontFallback = ['Inter'];
 const _paper = Color(0xFFFFF4DE);
@@ -21,7 +25,6 @@ const _coin = Color(0xFFFFC23D);
 const _coinRim = Color(0xFF9A6612);
 const _red = Color(0xFFC0392B);
 const _activeGreen = Color(0xFF347222);
-const _instantGreen = Color(0xFF3E7F28);
 
 /// Paneldeki tek bir yükseltme önerisi (ya da sürmekte olan inşaat).
 class UpgradeSuggestion {
@@ -32,17 +35,19 @@ class UpgradeSuggestion {
     required this.cost,
     required this.duration,
     this.thumb,
+    this.group,
     this.upgrading = false,
     this.left,
   });
 
   /// Bahçe eşyasının benzersiz kimliği.
   final String uid;
+  final UpgradeGroup? group;
 
   /// Eşyanın Türkçe adı.
   final String label;
 
-  /// Şimdiki düzey (1..2).
+  /// Şimdiki düzey (1..5).
   final int level;
 
   /// Yükseltme bedeli (altın).
@@ -66,15 +71,27 @@ class UpgradeSuggestion {
 class GardenUpgradesPanel extends StatelessWidget {
   const GardenUpgradesPanel({
     super.key,
-    required this.items,
+    this.items = const [],
+    this.groups = const [],
+    this.thumbFor,
+    this.onUpgradeGroup,
+    this.onRush,
     required this.gold,
     required this.freeBuilders,
-    required this.totalBuilders,
+    this.totalBuilders = kUpgradeBuilders,
     required this.onPick,
     required this.onClose,
   });
 
-  /// Çağırının belirlediği sıradaki yükseltme önerileri (yeniden sıralanmaz).
+  /// groupUpgrades sonucunu aynı altın ve boş usta sayısıyla verin.
+  final List<UpgradeGroup> groups;
+  final ui.Image? Function(String uid)? thumbFor;
+
+  /// Yalnız düğmede gösterilen adet kadar kimlik iletilir.
+  final ValueChanged<List<String>>? onUpgradeGroup;
+  final ValueChanged<String>? onRush;
+
+  /// Eski ekran için tekil satırlar. Çağırının belirlediği sıradaki yükseltme önerileri (yeniden sıralanmaz).
   final List<UpgradeSuggestion> items;
 
   /// Oyuncunun elindeki altın.
@@ -112,6 +129,20 @@ class GardenUpgradesPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final rows = [
+      ...items,
+      for (final g in groups)
+        UpgradeSuggestion(
+            group: g,
+            uid: g.first.uid,
+            label: g.first.label,
+            level: g.fromLevel,
+            cost: g.unitCost,
+            duration: g.duration,
+            thumb: thumbFor?.call(g.first.uid),
+            upgrading: g.upgrading,
+            left: g.left)
+    ];
     return LayoutBuilder(
       builder: (context, constraints) {
         final availH = constraints.hasBoundedHeight
@@ -148,11 +179,12 @@ class GardenUpgradesPanel extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _Header(
+                      gold: gold,
                       freeBuilders: freeBuilders,
                       totalBuilders: totalBuilders,
                       onClose: onClose,
                     ),
-                    if (items.isEmpty)
+                    if (rows.isEmpty)
                       const _EmptyState()
                     else
                       Flexible(
@@ -165,14 +197,14 @@ class GardenUpgradesPanel extends StatelessWidget {
                                 (
                                   'Süren inşaatlar',
                                   [
-                                    for (final x in items)
+                                    for (final x in rows)
                                       if (x.upgrading) x
                                   ]
                                 ),
                                 (
                                   'Önerilen yükseltmeler',
                                   [
-                                    for (final x in items)
+                                    for (final x in rows)
                                       if (!x.upgrading) x
                                   ]
                                 ),
@@ -189,7 +221,8 @@ class GardenUpgradesPanel extends StatelessWidget {
                                     _SuggestionRow(
                                       item: list[i],
                                       gold: gold,
-                                      freeBuilders: freeBuilders,
+                                      onUpgradeGroup: onUpgradeGroup,
+                                      onRush: onRush,
                                       onTap: () => onPick(list[i].uid),
                                     ),
                                   ],
@@ -222,7 +255,8 @@ class _Section extends StatelessWidget {
           title,
           style: const TextStyle(
             fontFamily: _font,
-            fontSize: 11,
+            fontFamilyFallback: _fontFallback,
+            fontSize: 12,
             fontWeight: FontWeight.w700,
             color: Color(0xFF8A6440),
           ),
@@ -230,84 +264,74 @@ class _Section extends StatelessWidget {
       );
 }
 
+TextStyle _style(double size, [Color color = _ink]) => TextStyle(
+    fontFamily: _font,
+    fontFamilyFallback: _fontFallback,
+    fontWeight: FontWeight.w700,
+    fontSize: size,
+    color: color,
+    height: 1.15);
+
 class _Header extends StatelessWidget {
-  const _Header({
-    required this.freeBuilders,
-    required this.totalBuilders,
-    required this.onClose,
-  });
-
-  final int freeBuilders;
-  final int totalBuilders;
+  const _Header(
+      {required this.gold,
+      required this.freeBuilders,
+      required this.totalBuilders,
+      required this.onClose});
+  final int gold, freeBuilders, totalBuilders;
   final VoidCallback onClose;
-
   @override
-  Widget build(BuildContext context) {
-    final hasFree = freeBuilders > 0;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(8, 4, 4, 4),
+  Widget build(BuildContext context) => Container(
       decoration: const BoxDecoration(
-        color: _headerBg,
-        border: Border(bottom: BorderSide(color: _divider, width: 1)),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.hardware_rounded, size: 15, color: _border),
-          const SizedBox(width: 5),
-          const Expanded(
-            child: Text(
-              'Yükseltmeler',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: _font,
-                fontFamilyFallback: _fontFallback,
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: _ink,
-                height: 1.05,
-              ),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-            decoration: BoxDecoration(
-              color:
-                  hasFree ? const Color(0xFFE7D1A4) : const Color(0xFFF6D4CC),
-              borderRadius: BorderRadius.circular(4),
-              border: Border.all(
-                color:
-                    hasFree ? const Color(0xFFC29E66) : const Color(0xFFD9958B),
-                width: 1,
-              ),
-            ),
-            child: Text(
-              'Usta $freeBuilders/$totalBuilders',
-              maxLines: 1,
-              style: TextStyle(
-                fontFamily: _font,
-                fontFamilyFallback: _fontFallback,
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: hasFree ? _ink : _red,
-                height: 1.1,
-              ),
-            ),
-          ),
-          const SizedBox(width: 2),
-          Pressable(
+          color: _headerBg,
+          border: Border(bottom: BorderSide(color: _divider))),
+      padding: const EdgeInsets.fromLTRB(9, 5, 3, 5),
+      child: Row(children: [
+        Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Yükseltmeler', style: _style(16)),
+          const SizedBox(height: 2),
+          FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(children: [
+                for (var i = 0; i < totalBuilders; i++)
+                  Icon(Icons.engineering_rounded,
+                      size: 15,
+                      color: i < freeBuilders ? _activeGreen : _muted),
+                const SizedBox(width: 3),
+                Text('Ustalar $freeBuilders/$totalBuilders boşta',
+                    style: _style(11, freeBuilders > 0 ? _activeGreen : _red))
+              ]))
+        ])),
+        ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 84),
+            child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Container(
+                    decoration: BoxDecoration(
+                        color: _border,
+                        borderRadius: BorderRadius.circular(12)),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                    child: Row(children: [
+                      Container(
+                          width: 11,
+                          height: 11,
+                          decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: _coin,
+                              border: Border.all(color: _coinRim))),
+                      const SizedBox(width: 4),
+                      Text('$gold altın', style: _style(12, _paper))
+                    ])))),
+        Pressable(
             semanticLabel: 'Kapat',
             onTap: onClose,
-            child: const Padding(
-              padding: EdgeInsets.all(3),
-              child: Icon(Icons.close_rounded, size: 17, color: _ink),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+            child: const SizedBox.square(
+                dimension: 34,
+                child: Icon(Icons.close_rounded, size: 20, color: _ink)))
+      ]));
 }
 
 class _EmptyState extends StatelessWidget {
@@ -337,90 +361,6 @@ class _EmptyState extends StatelessWidget {
   }
 }
 
-class _SuggestionRow extends StatelessWidget {
-  const _SuggestionRow({
-    required this.item,
-    required this.gold,
-    required this.freeBuilders,
-    required this.onTap,
-  });
-
-  final UpgradeSuggestion item;
-  final int gold;
-  final int freeBuilders;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final unaffordable = !item.upgrading && item.cost > gold;
-    final noBuilder =
-        !item.upgrading && item.duration > Duration.zero && freeBuilders <= 0;
-    final dimmed = unaffordable || noBuilder;
-
-    return Pressable(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      pressedScale: 0.98,
-      child: Opacity(
-        opacity: dimmed ? 0.55 : 1.0,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 34),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-          color: item.upgrading ? const Color(0x185BA63A) : null,
-          child: Row(
-            children: [
-              _ThumbBox(image: item.thumb),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: _font,
-                        fontFamilyFallback: _fontFallback,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: _ink,
-                        height: 1.1,
-                      ),
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      '${item.level} → ${item.level + 1}',
-                      maxLines: 1,
-                      style: TextStyle(
-                        fontFamily: _font,
-                        fontFamilyFallback: _fontFallback,
-                        fontSize: 10.5,
-                        color: item.upgrading ? _activeGreen : _muted,
-                        height: 1.05,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 6),
-              if (item.upgrading)
-                _UpgradingStatus(left: item.left)
-              else
-                _CostAndDuration(
-                  cost: item.cost,
-                  duration: item.duration,
-                  unaffordable: unaffordable,
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _ThumbBox extends StatelessWidget {
   const _ThumbBox({required this.image});
 
@@ -429,8 +369,8 @@ class _ThumbBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 24,
-      height: 24,
+      width: 40,
+      height: 40,
       decoration: BoxDecoration(
         color: const Color(0xFFECD8B4),
         borderRadius: BorderRadius.circular(4),
@@ -440,8 +380,8 @@ class _ThumbBox extends StatelessWidget {
         child: image != null
             ? RawImage(
                 image: image,
-                width: 22,
-                height: 22,
+                width: 36,
+                height: 36,
                 fit: BoxFit.contain,
                 filterQuality: FilterQuality.none,
               )
@@ -455,121 +395,167 @@ class _ThumbBox extends StatelessWidget {
   }
 }
 
-class _CostAndDuration extends StatelessWidget {
-  const _CostAndDuration({
-    required this.cost,
-    required this.duration,
-    required this.unaffordable,
-  });
-
-  final int cost;
-  final Duration duration;
-  final bool unaffordable;
-
-  @override
-  Widget build(BuildContext context) {
-    final instant = duration <= Duration.zero;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 5.5, vertical: 1.5),
-          decoration: BoxDecoration(
-            color: unaffordable
-                ? const Color(0xFFFFF3EC)
-                : const Color(0xFFF0DCBA),
-            borderRadius: BorderRadius.circular(4),
-            border: Border.all(
-              color: unaffordable
-                  ? const Color(0xFFD6857B)
-                  : const Color(0xFFC49E68),
-              width: 1,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 7,
-                height: 7,
-                decoration: BoxDecoration(
-                  color: _coin,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: _coinRim, width: 1),
-                ),
-              ),
-              const SizedBox(width: 3.5),
-              Text(
-                '$cost',
-                maxLines: 1,
-                style: TextStyle(
-                  fontFamily: _font,
-                  fontFamilyFallback: _fontFallback,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: unaffordable ? _red : _ink,
-                  height: 1.05,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 1.5),
-        Text(
-          GardenUpgradesPanel.formatShortDuration(duration),
-          maxLines: 1,
-          style: TextStyle(
-            fontFamily: _font,
-            fontFamilyFallback: _fontFallback,
-            fontSize: 10,
-            color: instant ? _instantGreen : _muted,
-            height: 1.05,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _UpgradingStatus extends StatelessWidget {
-  const _UpgradingStatus({required this.left});
-
-  final Duration? left;
+class _SuggestionRow extends StatelessWidget {
+  const _SuggestionRow(
+      {required this.item,
+      required this.gold,
+      required this.onTap,
+      required this.onUpgradeGroup,
+      required this.onRush});
+  final UpgradeSuggestion item;
+  final int gold;
+  final VoidCallback onTap;
+  final ValueChanged<List<String>>? onUpgradeGroup;
+  final ValueChanged<String>? onRush;
 
   @override
   Widget build(BuildContext context) {
-    final text = left == null
-        ? 'Yapılıyor'
-        : left! <= Duration.zero
-            ? 'Bitiyor'
-            : '${GardenUpgradesPanel.formatShortDuration(left!)} kaldı';
+    final g = item.group;
+    final count = g?.count ?? 1;
+    final n = g?.startableCount ?? 0;
+    final left = item.left;
+    final rush = g?.rushCost ?? rushCost(left?.inMilliseconds ?? 0);
+    final busy = item.upgrading;
+    final disabled = busy ? rush > gold : n == 0;
+    final action = busy
+        ? '⚡ $rush'
+        : n == 0
+            ? (item.cost > gold ? 'Altın yetmiyor' : 'Ustalar meşgul')
+            : n == 1
+                ? 'Yükselt'
+                : 'Yükselt ×$n';
+    final time = GardenUpgradesPanel.formatShortDuration(left ?? item.duration);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
-      decoration: BoxDecoration(
-        color: const Color(0xFFE3F2D4),
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: const Color(0xFF8BBF68), width: 1),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.schedule_rounded, size: 12, color: _activeGreen),
-          const SizedBox(width: 3),
-          Text(
-            text,
-            maxLines: 1,
-            style: const TextStyle(
-              fontFamily: _font,
-              fontFamilyFallback: _fontFallback,
-              fontSize: 10.5,
-              fontWeight: FontWeight.w600,
-              color: _activeGreen,
-              height: 1.05,
-            ),
-          ),
-        ],
-      ),
-    );
+        color: busy ? const Color(0xFFEAF3D6) : _paper,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: Row(children: [
+          Expanded(
+              child: Pressable(
+                  onTap: onTap,
+                  behavior: HitTestBehavior.opaque,
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(children: [
+                          _ThumbBox(image: item.thumb),
+                          const SizedBox(width: 6),
+                          Expanded(
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                Row(children: [
+                                  Flexible(
+                                      child: Text(item.label,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: _style(14))),
+                                  if (count > 1)
+                                    Container(
+                                        margin: const EdgeInsets.only(left: 4),
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 4, vertical: 1),
+                                        decoration: BoxDecoration(
+                                            color: _border,
+                                            borderRadius:
+                                                BorderRadius.circular(5)),
+                                        child: Text('×$count',
+                                            style: _style(12, _paper)))
+                                ]),
+                                FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Row(children: [
+                                      Text(
+                                          'Sv ${item.level} → ${item.level + 1}',
+                                          style: _style(11, _muted)),
+                                      const SizedBox(width: 5),
+                                      UpgradePips(item.level,
+                                          highlightNext: true)
+                                    ])),
+                                if (busy &&
+                                    left != null &&
+                                    item.duration > Duration.zero)
+                                  Padding(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      child: LinearProgressIndicator(
+                                          value: (1 -
+                                                  left.inMilliseconds /
+                                                      item.duration
+                                                          .inMilliseconds)
+                                              .clamp(0.0, 1.0),
+                                          color: _activeGreen,
+                                          backgroundColor: _divider,
+                                          minHeight: 6,
+                                          borderRadius:
+                                              BorderRadius.circular(4)))
+                              ]))
+                        ]),
+                        if (!busy)
+                          Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                      count > 1
+                                          ? '${item.cost} altın/adet · Toplam ${g!.totalCost} altın'
+                                          : '${item.cost} altın',
+                                      style: _style(11.5,
+                                          item.cost > gold ? _red : _muted))))
+                      ]))),
+          const SizedBox(width: 5),
+          SizedBox(
+              width: 90,
+              child: Column(children: [
+                FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(busy ? '$time kaldı' : time,
+                        style: _style(
+                            11.5,
+                            busy || item.duration == Duration.zero
+                                ? _activeGreen
+                                : _muted))),
+                const SizedBox(height: 3),
+                if (busy ? onRush != null : onUpgradeGroup != null && g != null)
+                  Pressable(
+                      onTap: disabled
+                          ? null
+                          : busy
+                              ? () => onRush!(item.uid)
+                              : () => onUpgradeGroup!(g!.startableUids),
+                      semanticLabel: busy ? 'Hızlandır, $rush altın' : action,
+                      child: Container(
+                          height: 32,
+                          alignment: Alignment.center,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          decoration: BoxDecoration(
+                              color: disabled
+                                  ? _headerBg
+                                  : busy
+                                      ? _coin
+                                      : _activeGreen,
+                              borderRadius: BorderRadius.circular(7),
+                              border: Border.all(
+                                  color: disabled
+                                      ? _divider
+                                      : busy
+                                          ? _coinRim
+                                          : const Color(0xFF24531C)),
+                              boxShadow: disabled
+                                  ? null
+                                  : const [
+                                      BoxShadow(
+                                          color: _border, offset: Offset(0, 2))
+                                    ]),
+                          child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(action,
+                                  style: _style(
+                                      disabled ? 11 : 13,
+                                      disabled
+                                          ? _red
+                                          : busy
+                                              ? _ink
+                                              : Colors.white)))))
+              ]))
+        ]));
   }
 }

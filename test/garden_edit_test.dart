@@ -5,7 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hukuk_reels/features/garden/garden_edit.dart';
 import 'package:hukuk_reels/features/garden/garden_gifts.dart';
+import 'package:hukuk_reels/features/garden/garden_facing.dart';
 import 'package:hukuk_reels/features/garden/garden_items.dart';
+import 'package:hukuk_reels/features/garden/garden_look.dart';
 import 'package:hukuk_reels/features/garden/garden_screen.dart';
 import 'package:hukuk_reels/features/garden/garden_world.dart';
 
@@ -93,6 +95,60 @@ Offset _worldToScreen(WidgetTester tester, Offset world) {
 }
 
 void main() {
+  test('Görünüş önbelleği yönü ve seviyeyi ayırır, ayak noktası sabit kalır',
+      () async {
+    final layout = GardenLayout(0);
+    final art =
+        await GardenArt.load(layout, GardenTime.at(DateTime(2027, 7, 3, 11)));
+    addTearDown(art.dispose);
+    final bench = layout.itemsOfKind('bench').first;
+    final side = bench.turned(3);
+    expect(art.lookSprite(bench, 1), isNotNull);
+    expect(await art.ensureLooks([(side, 1), (side, 5)]), isTrue);
+    expect(await art.ensureLooks([(side, 5)]), isFalse);
+    final img = art.lookSprite(side, 5)!;
+    expect(img, isNot(same(art.lookSprite(side, 1))));
+    final box = lookBox(side.kind, side.dir);
+    expect((img.width, img.height), (box.w, box.h));
+    final r = layout.itemRect(side);
+    expect(Offset(r.left + box.ax, r.top + box.ay),
+        Offset(bench.x.toDouble(), layout.worldY(bench.y).toDouble()));
+  });
+
+  test('Yön döngüsü ve engelli yönün atlanması', () {
+    expect([for (var i = 0; i < 4; i++) nextFacing('bench', i)], [1, 2, 3, 0]);
+    expect(nextFacing('lamp', 0), 0);
+    expect(nextFacing('oak', 0), 3);
+    expect(nextFacing('oak', 3), 0);
+    final v = _testVillage();
+    const it = GardenItem('bench-1', 'bench', 140, 80);
+    expect(nextFittingFacing(it, v, [it], winter: true)?.dir, 1);
+    expect(
+        nextFittingFacing(
+                it, v, [it, const GardenItem('lamp-2', 'lamp', 140, 65)],
+                winter: true)
+            ?.dir,
+        2);
+    expect(
+        nextFittingFacing(
+            it, v, [it, const GardenItem('lamp-2', 'lamp', 140, 80)],
+            winter: true),
+        isNull);
+  });
+  test('Çit sırası ve iki uç yönü korur', () {
+    for (final kind in ['picketFence', 'hedge']) {
+      final a = GardenItem('a', kind, 50, 60, dir: 3);
+      final b = GardenItem('b', kind, 50, 84, dir: 1);
+      final items = [b, a, GardenItem('c', kind, 50, 108)];
+      expect(gardenRow(a, items), [a, b]);
+      expect(gardenChainEnds(a, items).map((o) => (o.x, o.y, o.dir)),
+          [(50, 108, 3), (50, 36, 3)]);
+      final h = a.turned(2);
+      final n = b.turned(0).moved(50 + h.spec.fw + 1, 60);
+      expect(gardenRow(h, [h, n]), [h, n]);
+    }
+  });
+
   setUpAll(() async {
     for (final (family, asset) in [
       ('PixelifySans', 'assets/fonts/PixelifySans.ttf'),
@@ -324,6 +380,28 @@ void main() {
       }
       throw StateError('Test için uygun taşınabilir eşya bulunamadı');
     }
+
+    testWidgets('Bankın yönü aynı konumda yeni taşıma olarak kaydedilir',
+        (tester) async {
+      final (layout, sync) = await pumpFullVillage(tester);
+      final it = layout.itemsOfKind('bench').firstWhere((it) =>
+          nextFittingFacing(it, layout.village, layout.items, winter: false) !=
+          null);
+      final expected =
+          nextFittingFacing(it, layout.village, layout.items, winter: false)!;
+      await tester.tapAt(_worldToScreen(tester, layout.itemRect(it).center));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tap(find.text('Döndür'));
+      await tester.pump(const Duration(milliseconds: 200));
+      final move = sync.saved.single;
+      expect((move.uid, move.x, move.y, move.dir),
+          (it.uid, it.x, it.y, expected.dir));
+      await tester.tap(find.text('Döndür'));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(sync.saved.last.at, greaterThan(move.at));
+      expect(sync.saved.last.dir, isNot(move.dir));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
 
     testWidgets(
       'uzun basıp geçerli noktaya sürükleyip bırakınca save ızgara koordinatıyla çağrılır',

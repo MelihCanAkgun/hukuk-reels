@@ -375,7 +375,8 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
     final sameValue = existing != null &&
         existing.at == move.at &&
         existing.x == move.x &&
-        existing.y == move.y;
+        existing.y == move.y &&
+        existing.dir == move.dir;
     if (existing != null && existing.at == move.at && !sameValue) return;
 
     if (!sameValue) {
@@ -662,7 +663,8 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
       final cur = nextMoves[sm.uid];
       if (cur == null ||
           sm.at > cur.at ||
-          (sm.at == cur.at && (sm.x != cur.x || sm.y != cur.y))) {
+          (sm.at == cur.at &&
+              (sm.x != cur.x || sm.y != cur.y || sm.dir != cur.dir))) {
         nextMoves[sm.uid] = sm;
       }
       final pend = _pending[sm.uid];
@@ -956,6 +958,7 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
     for (final entry in a.entries) {
       final other = b[entry.key];
       if (other == null ||
+          other.dir != entry.value.dir ||
           other.x != entry.value.x ||
           other.y != entry.value.y ||
           other.at != entry.value.at) {

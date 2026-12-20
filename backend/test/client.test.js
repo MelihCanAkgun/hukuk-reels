@@ -248,6 +248,10 @@ test('garden bridge: sends auth header, supports ?rev, reset, offline errors and
   const moved=await c.call('gardenMove',{uid:'tree-1',x:40,y:50,at:1000});
   assert.deepEqual(moved,{rev:2,applied:true,connected:true});
   assert.deepEqual(JSON.parse(c.requests.at(-1).body),{uid:'tree-1',x:40,y:50,at:1000});
+  await c.call('gardenMove',{uid:'bench-1',x:40,y:50,at:1001,dir:1});
+  assert.deepEqual(JSON.parse(c.requests.at(-1).body),{uid:'bench-1',x:40,y:50,at:1001,dir:1});
+  await c.call('gardenMove',{uid:'bench-1',x:40,y:50,at:1002,dir:9});
+  assert.deepEqual(JSON.parse(c.requests.at(-1).body),{uid:'bench-1',x:40,y:50,at:1002});
 
   const reset=await c.call('gardenReset');
   assert.deepEqual(reset,{rev:3,reset_at:9000,connected:true});
@@ -288,4 +292,15 @@ test('wallet bridge: local mode without login, then routes each action to its en
     assert.equal(r.method,'POST'); assert.ok(r.url.endsWith(p),a);
     assert.equal(r.headers.Authorization,'Bearer '+'a'.repeat(43));
   }
+});
+test('garden progress bridge: GET summary and POST claim',async()=>{
+  const c=client();
+  await c.call('init',{url:'https://worker.example'});
+  assert.deepEqual(await c.call('gardenProgressGet'),{connected:false});
+  await c.call('join',{token:'a'.repeat(43),name:'A',score:0});
+  const seen=async(action,data)=>{ c.requests.length=0; await c.call(action,data).catch(()=>{}); return c.requests.at(-1); };
+  let r=await seen('gardenProgressGet',{});
+  assert.equal(r.method,'GET'); assert.ok(r.url.endsWith('/garden/progress'));
+  r=await seen('gardenProgressClaim',{level:2});
+  assert.equal(r.method,'POST'); assert.ok(r.url.endsWith('/garden/progress/claim')); assert.deepEqual(JSON.parse(r.body),{level:2});
 });

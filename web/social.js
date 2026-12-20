@@ -572,7 +572,10 @@
     }
     if (action === 'gardenMove') {
       if (!config.token || config.revoked || !config.url) return {connected: false};
-      return {...await api('/garden/move', {uid: data.uid, x: data.x, y: data.y, at: data.at}), connected: true};
+      const body = {uid: data.uid, x: data.x, y: data.y, at: data.at};
+      // Yön (0 ön, 1 sağ, 2 arka, 3 sol) yalnız döndürülmüş eşyada gönderilir.
+      if (Number.isInteger(data.dir) && data.dir >= 0 && data.dir <= 3) body.dir = data.dir;
+      return {...await api('/garden/move', body), connected: true};
     }
     if (action === 'gardenReset') {
       if (!config.token || config.revoked || !config.url) return {connected: false};
@@ -582,10 +585,11 @@
     const walletPaths = {walletGet: '/wallet', walletEarn: '/wallet/earn', shopBuy: '/shop/buy',
       shopSell: '/shop/sell', shopPlace: '/shop/place', shopStash: '/shop/stash', shopUpgrade: '/shop/upgrade', shopRush: '/shop/rush', shopCollect: '/shop/collect', shopAdopt: '/shop/adopt',
       gardenWater: '/garden/water', gardenObstacleSpawn: '/garden/obstacle/spawn',
-      gardenObstacleClear: '/garden/obstacle/clear'};
+      gardenObstacleClear: '/garden/obstacle/clear',
+      gardenProgressGet: '/garden/progress', gardenProgressClaim: '/garden/progress/claim'};
     if (walletPaths[action]) {
       if (!config.token || config.revoked || !config.url) return {connected: false};
-      return {...await api(walletPaths[action], action === 'walletGet' ? undefined : data), connected: true};
+      return {...await api(walletPaths[action], action === 'walletGet' || action === 'gardenProgressGet' ? undefined : data), connected: true};
     }
     throw new Error('İşlem bulunamadı.');
   }

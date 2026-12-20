@@ -71,7 +71,13 @@ class _GoldPillState extends State<GoldPill> {
                     const Color(0xFF2B1A0E),
                     gain ? const Color(0xFF6B4A10) : const Color(0xFF7A1E1E),
                     flash),
-                borderRadius: BorderRadius.circular(4 * widget.px),
+                borderRadius: BorderRadius.circular(12 * widget.px),
+                boxShadow: const [
+                  BoxShadow(
+                      color: Color(0xFF482715),
+                      offset: Offset(0, 2),
+                      spreadRadius: 1)
+                ],
                 border: Border.all(
                     color: const Color(0xFFFFC93C), width: widget.px * .75),
               ),
@@ -81,7 +87,8 @@ class _GoldPillState extends State<GoldPill> {
                   child: GoldCoin(px: widget.px),
                 ),
                 SizedBox(width: 4 * widget.px),
-                PixelText(formatGold(v), px: widget.px),
+                PixelText(formatGold(v),
+                    px: widget.px, color: const Color(0xFFFFE294)),
               ]),
             );
           },

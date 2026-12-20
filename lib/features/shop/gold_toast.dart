@@ -12,18 +12,23 @@ import 'gold_coin.dart';
 class GoldToast {
   static OverlayEntry? _entry;
 
-  static void show(BuildContext context, int amount, {bool capped = false}) {
+  static void show(BuildContext context, int amount,
+      {bool capped = false, int? purchased}) {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
-    if (overlay == null || (amount <= 0 && !capped)) return;
+    if (overlay == null || (amount <= 0 && !capped && purchased == null)) {
+      return;
+    }
     _entry?.remove();
     late final OverlayEntry entry;
     entry = OverlayEntry(
       builder: (_) => IgnorePointer(
         child: _GoldToastView(
           amount: amount,
+          purchased: purchased,
           capped: capped,
           onDone: () {
-            if (_entry == entry) _entry = null;
+            if (_entry != entry) return;
+            _entry = null;
             entry.remove();
           },
         ),
@@ -36,8 +41,12 @@ class GoldToast {
 
 class _GoldToastView extends StatefulWidget {
   const _GoldToastView(
-      {required this.amount, required this.capped, required this.onDone});
+      {this.purchased,
+      required this.amount,
+      required this.capped,
+      required this.onDone});
   final int amount;
+  final int? purchased;
   final bool capped;
   final VoidCallback onDone;
 
@@ -48,7 +57,8 @@ class _GoldToastView extends StatefulWidget {
 class _GoldToastViewState extends State<_GoldToastView>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 2600))
+      vsync: this,
+      duration: Duration(milliseconds: widget.purchased == null ? 2600 : 1250))
     ..addStatusListener((s) {
       if (s == AnimationStatus.completed) widget.onDone();
     })
@@ -124,6 +134,8 @@ class _GoldToastViewState extends State<_GoldToastView>
                   ],
                 ),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (widget.purchased != null)
+                    PixelText('ÇANTAYA EKLENDİ +${widget.purchased}', px: 2),
                   if (widget.amount > 0) ...[
                     Transform.scale(
                       scale: 1 + .25 * sin(min(1.0, t * 3) * pi),

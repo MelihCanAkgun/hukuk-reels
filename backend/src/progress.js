@@ -1,0 +1,128 @@
+// Bahçe Seviyesi ve Aşk puanı (Clash of Clans'taki Belediye Binası / XP gibi
+// uzun vadeli hedef). Kurallar lib/features/garden/garden_progress.dart ile
+// aynıdır; test/progress.test.js eşitliği denetler.
+//
+// Aşk puanı yalnız BAHÇEYE KONMUŞ eşyalardan gelir (inventory.placed_uid dolu):
+//   taban  = max(1, round(sqrt(fiyat)))
+//   puan   = round(taban × çarpan[düzey])       çarpan: 1, 1.6, 2.4, 3.4, 4.6
+// Köyden sahiplenilen bedava eşya (free) yalnız yükseltmeyle eklenen kısmı
+// verir: puan − taban (1. düzeyde 0). Bedava gelen eşya kendi başına seviye
+// atlatmaz, ama ona emek verilince sayılır. Süren yükseltme bitmeden sayılmaz
+// (bitmiş düzey kullanılır). Çantadaki eşya puan vermez.
+//
+// Seviye eşikleri: eşik[L] = round(10 × (L−1)^1.6), L = 1..30.
+// Ödül: her seviyeye bir kez 15 + 5×L altın (ikinize ortak, wallet_ledger'da
+// ref 'glevel-<L>' tekil olduğu için iki kez verilmez). Seviye 2..30 toplamı
+// 2755 altın. Puan düşse bile (eşya çantaya alınırsa) alınan ödül geri alınmaz.
+import {istanbulDay} from './wallet.js';
+
+const fail = (message, status = 400) => { throw Object.assign(new Error(message), {status}); };
+
+export const CHARM_LEVEL_MUL = [1, 1.6, 2.4, 3.4, 4.6];
+export const GARDEN_MAX_LEVEL = 30;
+export const GARDEN_LEVEL_THRESHOLDS = [
+  0, 10, 30, 58, 92, 131, 176, 225, 279, 336,
+  398, 464, 533, 606, 682, 762, 844, 931, 1020, 1112,
+  1207, 1305, 1406, 1509, 1616, 1725, 1836, 1951, 2068, 2187,
+];
+export const GARDEN_LEVEL_TITLES = [
+  'Tohum', 'Filiz', 'Fide', 'Tomurcuk', 'Gonca',
+  'Çiçek', 'Papatya Bahçesi', 'Lale Bahçesi', 'Menekşe Köşesi', 'Gül Bahçesi',
+  'Leylak Yolu', 'Yasemin Çardağı', 'Sümbül Tarhı', 'Nergis Bahçesi', 'Manolya Avlusu',
+  'Kiraz Bahçesi', 'Erguvan Tepesi', 'Lavanta Tarlası', 'Ihlamur Gölgesi', 'Çınar Altı',
+  'Bülbül Yuvası', 'Kelebek Bahçesi', 'Ay Işığı Bahçesi', 'Yıldız Bahçesi', 'Sevda Bahçesi',
+  'Gönül Bahçesi', 'Cennet Köşesi', 'Masal Bahçesi', 'Sonsuz Bahar', 'Aşk Bahçesi',
+];
+
+/** Tek eşyanın aşk puanı (fiyat, tamamlanmış düzey, bedava mı). */
+export function charmOf(price, level, free = false) {
+  const base = Math.max(1, Math.round(Math.sqrt(Math.max(0, price))));
+  const l = Math.min(CHARM_LEVEL_MUL.length, Math.max(1, Math.trunc(level) || 1));
+  const full = Math.round(base * CHARM_LEVEL_MUL[l - 1]);
+  return free ? full - base : full;
+}
+
+/** Puana karşılık gelen bahçe seviyesi (1..30). */
+export function gardenLevelFor(charm) {
+  let level = 1;
+  while (level < GARDEN_MAX_LEVEL && charm >= GARDEN_LEVEL_THRESHOLDS[level]) level++;
+  return level;
+}
+
+/** [level] seviyesine ulaşmak için gereken toplam puan. */
+export const thresholdOf = level => GARDEN_LEVEL_THRESHOLDS[Math.min(GARDEN_MAX_LEVEL, Math.max(1, level)) - 1];
+
+/** [level] seviyesinin tek seferlik altın ödülü (1. seviyede yok). */
+export const rewardOf = level => (level >= 2 && level <= GARDEN_MAX_LEVEL ? 15 + 5 * level : 0);
+
+export const titleOf = level => GARDEN_LEVEL_TITLES[Math.min(GARDEN_MAX_LEVEL, Math.max(1, level)) - 1];
+
+const REF_PREFIX = 'glevel-';
+
+/** Sunucudaki bahçeye konmuş eşyalardan toplam puan. */
+export async function serverCharm(env, now = Date.now()) {
+  const {results} = await env.DB.prepare(
+    'SELECT price, level, upgrade_until, free FROM inventory WHERE placed_uid IS NOT NULL').all();
+  let total = 0;
+  for (const r of results) {
+    const level = r.upgrade_until && r.upgrade_until > now ? (r.level || 1) - 1 : (r.level || 1);
+    total += charmOf(r.price, level, !!r.free);
+  }
+  return total;
+}
+
+async function claimedLevels(env) {
+  const {results} = await env.DB.prepare(
+    "SELECT ref FROM wallet_ledger WHERE ref LIKE 'glevel-%'").all();
+  return results.map(r => Number(r.ref.slice(REF_PREFIX.length)))
+    .filter(n => Number.isSafeInteger(n) && n >= 2 && n <= GARDEN_MAX_LEVEL).sort((a, b) => a - b);
+}
+
+const gold = async env =>
+  (await env.DB.prepare('SELECT COALESCE(SUM(delta), 0) AS g FROM wallet_ledger').first()).g;
+
+function summary(charm, claimed) {
+  const level = gardenLevelFor(charm);
+  const next = level < GARDEN_MAX_LEVEL
+    ? {level: level + 1, need: thresholdOf(level + 1), left: thresholdOf(level + 1) - charm,
+      reward: rewardOf(level + 1), title: titleOf(level + 1)}
+    : null;
+  const claimable = [];
+  for (let l = 2; l <= level; l++) if (!claimed.includes(l)) claimable.push(l);
+  return {charm, level, title: titleOf(level), claimed, claimable, next};
+}
+
+/** `/garden/progress` (GET), `/garden/progress/claim` (POST {level}). */
+export async function progressRoute(env, player, path, method, data) {
+  if (player.id === 0) {
+    if (path === '/garden/progress' && method === 'GET') return summary(0, []);
+    if (method === 'POST') fail('Bu bölüm yalnız kayıtlı oyunculara açıktır.', 403);
+    fail('Bulunamadı.', 404);
+  }
+  if (player.id !== 1 && player.id !== 2) fail('Bu bölüm yalnız kayıtlı oyunculara açıktır.', 403);
+  if (!player.active) fail('Önce oyuncu adını kaydet.', 403);
+
+  if (path === '/garden/progress' && method === 'GET')
+    return summary(await serverCharm(env), await claimedLevels(env));
+
+  if (path === '/garden/progress/claim' && method === 'POST') {
+    const level = data && data.level;
+    if (!Number.isSafeInteger(level) || level < 2 || level > GARDEN_MAX_LEVEL) fail('Geçersiz seviye.');
+    const now = Date.now();
+    const charm = await serverCharm(env, now);
+    if (gardenLevelFor(charm) < level) fail('Bu seviyeye henüz ulaşmadınız.', 409);
+    const ref = REF_PREFIX + level, reward = rewardOf(level);
+    let row = null;
+    try {
+      row = await env.DB.prepare(`INSERT INTO wallet_ledger(player, delta, reason, day, at, ref)
+        SELECT ?, ?, 'reward:glevel', ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM wallet_ledger WHERE ref = ?)
+        RETURNING delta`).bind(player.id, reward, istanbulDay(now), now, ref, ref).first();
+    } catch (e) {
+      if (!/UNIQUE|constraint/i.test(String(e && e.message))) throw e;
+    }
+    if (!row) fail('Bu ödül zaten alındı.', 409); // partner az önce aldı
+    const claimed = await claimedLevels(env);
+    return {...summary(charm, claimed), granted: row.delta, gold: await gold(env)};
+  }
+  fail('Bulunamadı.', 404);
+}

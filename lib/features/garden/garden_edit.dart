@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'dart:ui';
 
+import 'garden_facing.dart';
 import 'garden_items.dart';
 
 /// Uzun basma süresi, sürükleme eşiği, kenar kaydırma marjı ve ızgara adımı.
@@ -451,4 +452,62 @@ class GardenEditController {
     final p = (age / _bounceDuration).clamp(0.0, 1.0);
     return (sin(p * pi * 1.5).abs() * (1 - p) * 2.2);
   }
+}
+
+/// Mevcut yönü atlayarak ilk sığan yönü bulur.
+GardenItem? nextFittingFacing(
+    GardenItem it, GardenVillage village, List<GardenItem> items,
+    {required bool winter}) {
+  var dir = it.dir;
+  for (var n = 1; n < facingCycle(it.kind).length; n++) {
+    dir = nextFacing(it.kind, dir);
+    final candidate = it.turned(dir);
+    if (canPlaceGardenItem(candidate, it.x, it.y, village, items,
+        winter: winter)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+/// Yan çitler derinliğe, ön ve arka çitler enine uzar.
+List<GardenItem> gardenRow(GardenItem it, List<GardenItem> items) {
+  final vertical = it.dir.isOdd;
+  int axis(GardenItem o) => vertical ? o.y : o.x;
+  final same = [
+    for (final o in items)
+      if (o.kind == it.kind &&
+          o.dir.isOdd == vertical &&
+          (vertical ? o.x == it.x : o.y == it.y))
+        o
+  ]..sort((a, b) => axis(a).compareTo(axis(b)));
+  final step = vertical ? it.spec.fh : it.spec.fw;
+  bool joined(GardenItem a, GardenItem b) {
+    final d = axis(b) - axis(a);
+    // Köyün yatay çitlerinde küçük aralıklar var.
+    return d >= step && d <= step + (vertical ? 0 : 2);
+  }
+
+  final i = same.indexWhere((o) => o.uid == it.uid);
+  if (i < 0) return [it];
+  var lo = i, hi = i;
+  while (lo > 0 && joined(same[lo - 1], same[lo])) {
+    lo--;
+  }
+  while (hi < same.length - 1 && joined(same[hi], same[hi + 1])) {
+    hi++;
+  }
+  return same.sublist(lo, hi + 1);
+}
+
+List<GardenItem> gardenChainEnds(GardenItem anchor, List<GardenItem> items) {
+  final row = gardenRow(anchor, items);
+  final dx = anchor.dir.isOdd ? 0 : anchor.spec.fw;
+  final dy = anchor.dir.isOdd ? anchor.spec.fh : 0;
+  final ghost = GardenItem('shop-ghost', anchor.kind, 0, 0,
+      variant: anchor.variant, dir: anchor.dir);
+  return [
+    ghost.moved(row.last.x + dx, row.last.y + dy),
+    ghost.moved(row.first.x - dx, row.first.y - dy)
+  ];
 }

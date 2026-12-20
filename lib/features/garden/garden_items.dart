@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import 'garden_facing.dart';
 import 'garden_shop_kinds.dart';
 
 /// Köydeki yerleştirilmiş bir eşya.
@@ -15,7 +16,8 @@ import 'garden_shop_kinds.dart';
 /// sırası da bu y'ye göredir (büyük y önde çizilir).
 @immutable
 class GardenItem {
-  const GardenItem(this.uid, this.kind, this.x, this.y, {this.variant = 0});
+  const GardenItem(this.uid, this.kind, this.x, this.y,
+      {this.variant = 0, this.dir = 0});
 
   /// Kalıcı kimlik ('tree-3', 'bed-0', 'lamp-2'...). Taşımalar bu kimlikle
   /// kaydedilir; bir sürümden ötekine aynı eşya aynı uid'yi korur.
@@ -28,10 +30,14 @@ class GardenItem {
   /// 0..[GardenKind.variants]-1
   final int variant;
 
-  GardenKind get spec => gardenKind(kind)!;
+  final int dir;
+  GardenKind get spec => facedKind(kind, dir);
+
+  GardenItem turned(int dir) =>
+      GardenItem(uid, kind, x, y, variant: variant, dir: normFacing(kind, dir));
 
   GardenItem moved(int nx, int ny) =>
-      GardenItem(uid, kind, nx, ny, variant: variant);
+      GardenItem(uid, kind, nx, ny, variant: variant, dir: dir);
 
   /// Sprite'ın köydeki sol üst köşesi.
   Point<int> get spriteTopLeft => Point(x - spec.ax, y - spec.ay);
@@ -288,14 +294,14 @@ class GardenVillage {
 @immutable
 class GardenMove {
   const GardenMove(this.uid, this.x, this.y, this.at,
-      {this.kind, this.variant});
+      {this.kind, this.variant, this.dir});
   final String uid;
   final int x, y;
 
   /// Marketten alınıp yerleştirilen eşyalarda (uid 'shop-…') türü ve
   /// varyantı: varsayılan köyde olmayan bu eşyalar taşımalardan doğar.
   final String? kind;
-  final int? variant;
+  final int? variant, dir;
 
   /// Taşımanın zamanı (ms, epoch). Aynı uid için büyük olan kazanır.
   final int at;
@@ -305,6 +311,7 @@ class GardenMove {
         'x': x,
         'y': y,
         'at': at,
+        if (dir != null) 'dir': dir!,
         if (kind != null) 'kind': kind!,
         if (variant != null) 'variant': variant!,
       };
@@ -315,6 +322,7 @@ class GardenMove {
     if (uid is! String || x is! num || y is! num || at is! num) return null;
     final kind = j['kind'], variant = j['variant'];
     return GardenMove(uid, x.toInt(), y.toInt(), at.toInt(),
+        dir: j['dir'] is int ? j['dir'] as int : null,
         kind: kind is String ? kind : null,
         variant: variant is num ? variant.toInt() : null);
   }
@@ -333,14 +341,18 @@ List<GardenItem> applyMoves(
   return [
     for (final it in items)
       if (moves[it.uid] case final m?)
-        if (m.kind != kGoneKind) it.moved(m.x, m.y) else ...const []
+        if (m.kind != kGoneKind)
+          it.moved(m.x, m.y).turned(m.dir ?? it.dir)
+        else
+          ...const []
       else
         it,
     for (final m in moves.values)
       if (!known.contains(m.uid) &&
           m.kind != null &&
           gardenKind(m.kind!) != null)
-        GardenItem(m.uid, m.kind!, m.x, m.y, variant: m.variant ?? 0),
+        GardenItem(m.uid, m.kind!, m.x, m.y,
+            variant: m.variant ?? 0, dir: normFacing(m.kind!, m.dir ?? 0)),
   ];
 }
 

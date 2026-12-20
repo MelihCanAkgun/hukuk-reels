@@ -22,6 +22,8 @@ const dart = f => readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
 async function setup() {
   const db = new DatabaseSync(':memory:');
   db.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
+  if (!db.prepare('PRAGMA table_info(garden_moves)').all().some(c => c.name === 'dir'))
+    db.exec(readFileSync(new URL('../migrations/0024_garden_dir.sql', import.meta.url), 'utf8'));
   for (let i = 0; i < 2; i++)
     db.prepare('INSERT INTO players(id, token_hash, name, active) VALUES (?, ?, ?, 1)')
       .run(i + 1, await tokenHash(tokens[i]), ['mqcan', 'ari'][i]);

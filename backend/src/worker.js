@@ -7,6 +7,7 @@ import {swipeRoute, swipeSummary} from './swipe.js';
 import {weeklyRoute, weeklyTick} from './weekly.js';
 import {gardenRoute} from './garden.js';
 import {walletRoute} from './wallet.js';
+import {progressRoute} from './progress.js';
 export {BattleRoom} from './battle-room.js';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
@@ -222,6 +223,11 @@ export async function route(request, env, ctx) {
     if (!player.active) fail('Önce oyuncu adını kaydet.', 403);
     const data = request.method === 'POST' ? await body(request) : undefined;
     return json(await weeklyRoute(env, ctx, player, path, request.method, data, deliver));
+  }
+  // Bahçe Seviyesi (progress.js): misafir boş özet görür, POST 403.
+  if (path === '/garden/progress' || path.startsWith('/garden/progress/')) {
+    const data = request.method === 'POST' ? await body(request) : undefined;
+    return json(await progressRoute(env, player, path, request.method, data));
   }
   if (path === '/garden' || path.startsWith('/garden/')) {
     if (isTestPlayer) {

@@ -271,7 +271,8 @@ CREATE TABLE IF NOT EXISTS garden_moves (
  at INTEGER NOT NULL,
  by_player INTEGER NOT NULL REFERENCES players(id),
  kind TEXT,
- variant INTEGER
+ variant INTEGER,
+ dir INTEGER
 );
 CREATE TABLE IF NOT EXISTS garden_meta (
  id INTEGER PRIMARY KEY CHECK (id = 1),

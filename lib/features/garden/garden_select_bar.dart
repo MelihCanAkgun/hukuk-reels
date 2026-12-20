@@ -58,6 +58,7 @@ class GardenSelectBar extends StatelessWidget {
     this.subtitle,
     this.level,
     this.progress,
+    this.onRotate,
     required this.actions,
     required this.onClose,
   });
@@ -65,13 +66,14 @@ class GardenSelectBar extends StatelessWidget {
   final String title;
   final String? subtitle;
 
-  /// 1..3; null ise düzey gösterilmez (yükseltilemeyen eşya).
+  /// 1..5; null ise düzey gösterilmez (yükseltilemeyen eşya).
   final int? level;
 
   /// Yükseltme sürüyorsa 0..1 ilerleme.
   final double? progress;
   final List<GardenSelectAction> actions;
   final VoidCallback onClose;
+  final VoidCallback? onRotate;
 
   @override
   Widget build(BuildContext context) {
@@ -162,6 +164,9 @@ class GardenSelectBar extends StatelessWidget {
               ),
             ),
           ),
+          if (onRotate != null)
+            _ActionButton(GardenSelectAction(
+                Icons.rotate_right_rounded, 'Döndür', onRotate!)),
           if (actions.isNotEmpty) ...[
             const SizedBox(width: 5),
             for (var i = 0; i < actions.length; i++) ...[

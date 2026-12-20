@@ -14,6 +14,8 @@ const setNow = ms => { Date.now = () => ms; };
 async function setup({withTestPlayer = false} = {}) {
   const db = new DatabaseSync(':memory:');
   db.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
+  if (!db.prepare('PRAGMA table_info(garden_moves)').all().some(c => c.name === 'dir'))
+    db.exec(readFileSync(new URL('../migrations/0024_garden_dir.sql', import.meta.url), 'utf8'));
   for (let i = 0; i < 2; i++) {
     db.prepare('INSERT INTO players(id, token_hash, name, active) VALUES (?, ?, ?, 1)')
       .run(i + 1, await tokenHash(tokens[i]), ['mqcan', 'ari'][i]);
@@ -216,4 +218,30 @@ test('auth: requires active player 1 or 2; test player gets empty read and 403 o
   assert.deepEqual((await call('/garden')).data.moves, [
     {uid: 'tree-1', x: 40, y: 50, at: BASE, by: 1},
   ]);
+});
+
+test('0024 eski taşımalara boş yön ekler', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE players(id INTEGER PRIMARY KEY); INSERT INTO players VALUES (1)');
+  db.exec(readFileSync(new URL('../migrations/0017_garden_layout.sql', import.meta.url), 'utf8'));
+  db.exec("INSERT INTO garden_moves(uid,x,y,at,by_player) VALUES ('bench-1',3,4,10,1)");
+  db.exec(readFileSync(new URL('../migrations/0024_garden_dir.sql', import.meta.url), 'utf8'));
+  assert.deepEqual({...db.prepare('SELECT x,y,dir FROM garden_moves').get()}, {x:3,y:4,dir:null});
+  db.close();
+});
+
+test('yön doğrulanır, eski istemci taşırken korunur, son taşıma kazanır', async () => {
+  const {call} = await setup();
+  const move = (at, dir) => call('/garden/move', {uid:'bench-1', x:at, y:10, at, dir});
+  const get = async () => (await call('/garden')).data.moves[0];
+  for (const dir of [-1, 4, 0.5, '2', null, false]) assert.equal((await move(1, dir)).status, 400);
+  await move(2);
+  assert.equal('dir' in await get(), false);
+  await move(4, 3);
+  await move(5);
+  await move(3, 1);
+  assert.equal((await get()).dir, 3);
+  assert.equal((await get()).x, 5);
+  await move(6, 0);
+  assert.equal((await get()).dir, 0);
 });

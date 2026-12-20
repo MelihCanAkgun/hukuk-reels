@@ -77,6 +77,27 @@ List<GardenSelectAction> _sampleActions(int count) {
 }
 
 void main() {
+  testWidgets('Döndür yalnız etkinleştirilince görünür ve tek satıra sığar',
+      (tester) async {
+    var turns = 0;
+    for (final enabled in [false, true]) {
+      await tester.pumpWidget(_wrapBar(
+          GardenSelectBar(
+              title: 'Bank',
+              level: 5,
+              onRotate: enabled ? () => turns++ : null,
+              actions: _sampleActions(3),
+              onClose: () {}),
+          width: 320));
+      expect(find.text('Döndür'), enabled ? findsOneWidget : findsNothing);
+      expect(tester.getSize(find.byType(GardenSelectBar)).height,
+          lessThanOrEqualTo(48));
+    }
+    await tester.tap(find.byIcon(Icons.rotate_right_rounded));
+    await tester.pumpAndSettle();
+    expect(turns, 1);
+  });
+
   setUpAll(_loadFonts);
 
   testWidgets('yükseklik ilerleme olmadan <= 48, ilerlemeyle <= 52',

@@ -11,6 +11,7 @@ import 'package:hukuk_reels/features/garden/garden_decor_badges.dart';
 import 'package:hukuk_reels/features/garden/garden_time.dart';
 import 'package:hukuk_reels/features/garden/garden_upgrades_panel.dart';
 
+import 'package:hukuk_reels/features/garden/garden_upgrade_groups.dart';
 import 'preview_sheet.dart';
 
 File? _findMaterialIconsFont() {
@@ -231,7 +232,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: 'width=$width');
         expect(find.text('Yükseltmeler'), findsOneWidget);
-        expect(find.text('Usta 1/2'), findsOneWidget);
+        expect(find.text('Ustalar 1/2 boşta'), findsOneWidget);
         expect(find.text('anında'), findsOneWidget);
         expect(find.text('1 sa 18 dk kaldı'), findsOneWidget);
       }
@@ -286,7 +287,7 @@ void main() {
       // Kaydırarak son eşyaya ulaşıp dokunulabilmeli.
       final scrollFinder = find.byType(SingleChildScrollView);
       expect(scrollFinder, findsOneWidget);
-      await tester.drag(scrollFinder, const Offset(0, -450));
+      await tester.ensureVisible(find.text('Eşya 11'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Eşya 11'));
@@ -294,78 +295,75 @@ void main() {
       expect(picked, 'item-11');
     });
 
-    testWidgets('onPick, onClose, kırmızı fiyat, anında, soluklaştırma ve sıra',
+    testWidgets(
+        'Grup eylemleri usta ve altın sınırına uyar, satır ilk eşyayı seçer',
         (tester) async {
-      final picked = <String>[];
-      var closed = 0;
-      final items = _sampleItems();
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Align(
-              alignment: Alignment.topRight,
-              child: GardenUpgradesPanel(
-                items: items,
-                gold: 480,
-                freeBuilders: 0,
-                totalBuilders: 2,
-                onPick: picked.add,
-                onClose: () => closed++,
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Sıra korunur (yeniden sıralanmaz).
-      final yGazebo = tester.getTopLeft(find.text('Çardak')).dy;
-      final yFence = tester.getTopLeft(find.text('Çit')).dy;
-      final yFountain = tester.getTopLeft(find.text('Çeşme')).dy;
-      expect(yGazebo, lessThan(yFence));
-      expect(yFence, lessThan(yFountain));
-
-      // Anında metni görünür.
-      expect(find.text('anında'), findsOneWidget);
-
-      // Pahalı eşyanın fiyatı kırmızı (0xFFC0392B), ucuzun fiyatı mürekkep.
-      final expensiveCost = tester.widget<Text>(find.text('850'));
-      expect(expensiveCost.style?.color, const Color(0xFFC0392B));
-      final cheapCost = tester.widget<Text>(find.text('50'));
-      expect(cheapCost.style?.color, const Color(0xFF2E2018));
-
-      // Opaklık kuralları (freeBuilders=0, gold=480):
-      // - Çardak (upgrading): soluk değil (1.0)
-      // - Çit (duration=0, cost=50<=480): soluk değil (1.0)
-      // - Sokak lambası (duration>0, freeBuilders=0): soluk (0.55)
-      // - Çeşme (cost=850>480): soluk (0.55)
-      double rowOpacity(String label) {
-        final opacities = tester.widgetList<Opacity>(
-          find.ancestor(of: find.text(label), matching: find.byType(Opacity)),
-        );
-        // Satırın kendi Opacity'si (Pressable'ın 1.0 opaklığından içeride).
-        return opacities.first.opacity;
+      String? picked, rushed;
+      List<String>? started;
+      var closed = false;
+      Future<void> show(int gold, int free) async {
+        final groups = groupUpgrades([
+          const UpgradeCandidate(
+              uid: 'a',
+              kind: 'gazebo',
+              label: 'Çardak',
+              level: 2,
+              price: 144,
+              upgradeUntil: 4320000),
+          for (final k in ['bench', 'hedge'])
+            for (int i = 0; i < 5; i++)
+              UpgradeCandidate(
+                  uid: '$k$i',
+                  kind: k,
+                  label: k == 'bench' ? 'Bank' : 'Çalı',
+                  level: 1,
+                  price: k == 'bench' ? 20 : 5)
+        ], gold: gold, freeBuilders: free, now: 0);
+        await tester.pumpWidget(MaterialApp(
+            home: Scaffold(
+                body: Center(
+                    child: SizedBox(
+                        width: 240,
+                        child: GardenUpgradesPanel(
+                            groups: groups,
+                            gold: gold,
+                            freeBuilders: free,
+                            onPick: (v) => picked = v,
+                            onRush: (v) => rushed = v,
+                            onUpgradeGroup: (v) => started = v,
+                            onClose: () => closed = true))))));
+        await tester.pumpAndSettle();
       }
 
-      expect(rowOpacity('Çardak'), 1.0);
-      expect(rowOpacity('Çit'), 1.0);
-      expect(rowOpacity('Sokak lambası'), closeTo(0.55, 0.01));
-      expect(rowOpacity('Çeşme'), closeTo(0.55, 0.01));
-
-      // Hem normal hem soluk satıra dokunulunca onPick tetiklenir.
-      await tester.tap(find.text('Çit'));
-      await tester.pump(const Duration(milliseconds: 150));
-      await tester.tap(find.text('Çeşme'));
-      await tester.pump(const Duration(milliseconds: 150));
-      expect(picked, ['fence-1', 'fountain-1']);
-
-      // Kapat düğmesi (Semantics 'Kapat') onClose tetikler.
+      await show(80, 2);
+      expect(find.text('Bank'), findsOneWidget);
+      expect(find.text('×5'), findsNWidgets(2));
+      expect(find.text('20 altın/adet · Toplam 100 altın'), findsOneWidget);
+      expect(find.text('80 altın'), findsOneWidget);
+      expect(
+          tester
+              .widget<LinearProgressIndicator>(
+                  find.byType(LinearProgressIndicator))
+              .value,
+          0.5);
+      await tester.tap(find.text('⚡ 12'));
+      expect(rushed, 'a');
+      await tester.tap(find.text('Bank'));
+      expect(picked, 'bench0');
+      await tester.tap(find.text('Yükselt ×2'));
+      expect(started, ['bench0', 'bench1']);
+      await show(80, 0);
+      expect(find.text('Ustalar meşgul'), findsOneWidget);
+      await tester.tap(find.text('Yükselt ×5'));
+      expect(started!.length, 5);
+      await show(10, 1);
+      await tester.tap(find.text('Altın yetmiyor'), warnIfMissed: false);
+      expect(started!.length, 5);
+      await tester.tap(find.text('Yükselt ×2'));
+      expect(started, ['hedge0', 'hedge1']);
       await tester.tap(find.bySemanticsLabel('Kapat'));
-      await tester.pump(const Duration(milliseconds: 150));
-      expect(closed, 1);
+      expect(closed, isTrue);
     });
-
     testWidgets('boş liste tek satır durum metnini gösterir', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
