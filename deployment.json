@@ -1,8 +1,8 @@
 {
-  "source_commit": "2d3a214f0f7c9187bcf9f5198a8d5acf7024f450",
-  "built_at": "2026-12-11T12:36:37Z",
+  "source_commit": "2e1d3e6d4001d7a68482b8385301b3b0ee81582c",
+  "built_at": "2026-12-20T21:05:34Z",
   "checks": "flutter analyze (no errors); flutter test; release build with base-href /hukuk-reels/",
-  "change": "Aşk Bahçesi: yükseltme önizlemesi (yeni görünüm ve artan özellikler), panelde süren inşaatlar ve önerilen yükseltmeler bölümleri, çekiçte sayı rozeti; taşınan çitin saydam zinciri yeni yere geçer; Dz yerine Seviye",
+  "change": "Rehber maskotu: işaret eden el düzeltildi",
   "pubspec_lock_sha256": "b6af5c71d9f0c982b4aef7ec780d562b3e4eb39fc4f5ce3ae80938c482319f8f",
-  "app_build": "beb585cfb3c823c1"
+  "app_build": "dc32e5243a51e0fb"
 }
