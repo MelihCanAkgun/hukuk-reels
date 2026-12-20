@@ -199,9 +199,7 @@ class _Summary extends StatelessWidget {
               const Spacer(),
               Flexible(
                 child: Text(
-                  p.maxed
-                      ? 'En yüksek seviye!'
-                      : 'Sonraki seviyeye ${p.toNext} aşk puanı',
+                  p.maxed ? 'En yüksek seviye!' : 'Sonrakine ${p.toNext} puan',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: _text(10, color: _muted),

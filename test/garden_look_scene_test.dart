@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hukuk_reels/features/garden/garden_gifts.dart';
 import 'package:hukuk_reels/features/garden/garden_items.dart';
+import 'package:hukuk_reels/features/garden/garden_level_chip.dart';
 import 'package:hukuk_reels/features/garden/garden_screen.dart';
 import 'package:hukuk_reels/features/garden/garden_world.dart';
 
@@ -60,6 +61,7 @@ void main() {
     for (final (family, asset) in [
       ('PixelifySans', 'assets/fonts/PixelifySans.ttf'),
       ('Inter', 'assets/fonts/Inter.ttf'),
+      ('MaterialIcons', 'fonts/MaterialIcons-Regular.otf'),
     ]) {
       await (FontLoader(family)..addFont(rootBundle.load(asset))).load();
     }
@@ -141,4 +143,56 @@ void main() {
       await tester.pump();
     });
   }
+
+  // Yatay telefonda yükseltme paneli ve bahçe seviyesi paneli.
+  testWidgets('landscape upgrades panel and level sheet', (tester) async {
+    final gifts = [
+      for (final g in kGardenGifts)
+        GardenGift(
+            id: g.id,
+            title: g.title,
+            date: g.date,
+            plant: g.plant,
+            open: (_) async {}),
+    ];
+    tester.view.physicalSize = const Size(2532, 1170);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final key = GlobalKey();
+    await tester.pumpWidget(MaterialApp(
+      home: RepaintBoundary(
+        key: key,
+        child: GardenScreen(
+            clock: () => DateTime(2027, 7, 3, 11),
+            gifts: gifts,
+            random: Random(7),
+            sync: _TestSync()),
+      ),
+    ));
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 600)));
+    await tester.pump(const Duration(seconds: 2));
+    Future<void> shot(String name) async {
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.takeException(), isNull);
+      if (_previewDir.isEmpty) return;
+      await tester.runAsync(() async {
+        await Directory(_previewDir).create(recursive: true);
+        final rb =
+            key.currentContext!.findRenderObject() as RenderRepaintBoundary;
+        final img = await rb.toImage(pixelRatio: 1.0);
+        final png = await img.toByteData(format: ui.ImageByteFormat.png);
+        await File('$_previewDir/$name.png')
+            .writeAsBytes(png!.buffer.asUint8List());
+        img.dispose();
+      });
+    }
+
+    await tester.tap(find.byIcon(Icons.construction_rounded));
+    await shot('panel_yukseltme');
+    await tester.tap(find.byType(GardenLevelChip));
+    await shot('panel_seviye');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+  });
 }

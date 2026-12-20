@@ -21,7 +21,7 @@ void main() {
     )));
     expect(find.textContaining('Bahçe Seviyesi'), findsOneWidget);
     expect(find.text('35'), findsOneWidget);
-    expect(find.text('Sonraki seviyeye 23 aşk puanı'), findsOneWidget);
+    expect(find.text('Sonrakine 23 puan'), findsOneWidget);
     expect(find.text('Eşya yerleştir'), findsOneWidget);
     expect(find.text('Yükselt'), findsOneWidget);
     expect(find.byKey(const ValueKey('glevel-done-2')), findsOneWidget);
