@@ -11,7 +11,8 @@ const _ink = Color(0xff402816), _leaf = Color(0xff386431);
 Future<void> farmSheet(
     BuildContext context, String icon, String title, WidgetBuilder body) {
   final store = FarmStore.instance;
-  if (!store.state.value.loaded) unawaited(store.refresh());
+  // Her açılışta tazele: eşin yaptığı hasat/teslim hemen görünsün.
+  unawaited(store.refresh());
   return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
