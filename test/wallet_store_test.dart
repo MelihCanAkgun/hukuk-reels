@@ -261,16 +261,33 @@ void main() {
   });
 
   test('yükseltme formülleri sunucuyla aynı örnek sonuçları verir', () {
-    expect([upgradeCost(12, 2), upgradeCost(300, 3), upgradeCost(3, 2)],
-        [12, 600, 5]);
+    expect([
+      upgradeCost(12, 2),
+      upgradeCost(300, 3),
+      upgradeCost(3, 2),
+      upgradeCost(80, 4),
+      upgradeCost(80, 5),
+    ], [
+      12,
+      600,
+      5,
+      320,
+      560
+    ]);
     expect([
       upgradeDuration('well', 300, 2).inMinutes,
       upgradeDuration('gazebo', 750, 3).inMinutes,
       upgradeDuration('hedge', 18, 3).inMinutes,
+      upgradeDuration('bench', 80, 4).inMinutes,
+      upgradeDuration('bench', 80, 5).inMinutes,
+      upgradeDuration('gazebo', 750, 5).inMinutes,
     ], [
       300,
       720,
-      0
+      0,
+      240,
+      320,
+      1440
     ]);
     expect(rushCost(61 * 60000), 11);
     expect(investedIn(300, 3), 1200);

@@ -161,21 +161,24 @@ const INV_COLS = 'id, kind, variant, price, bought_by, at, placed_uid, level, up
 // ---- Yükseltmeler (Clash of Clans usulü) ----
 /** Yükseltilebilen türler (istemcideki kUpgradableKinds ile aynı). */
 export const UPGRADABLE = new Set(['picketFence', 'hedge', 'lamp', 'bench', 'well', 'fountain', 'gazebo',
-  'catHouse', 'apiary', 'birdhouse', 'mailbox', 'toolShed', 'heartBench', 'catTree']);
-export const MAX_LEVEL = 3;
+  'catHouse', 'apiary', 'birdhouse', 'mailbox', 'toolShed', 'heartBench', 'catTree',
+  'swing', 'hammock', 'firePit', 'stoneLantern', 'birdBath']);
+export const MAX_LEVEL = 5;
 /** Aynı anda en çok iki inşaat (ikinizin birer ustası). */
 export const BUILDERS = 2;
 /** Çit ve çalı CoC duvarları gibi anında yükselir, usta gerektirmez. */
 export const INSTANT_UPGRADE = new Set(['picketFence', 'hedge']);
 const MIN = 60000;
-/** [toLevel] düzeyine yükseltme bedeli: 2. düzey alış fiyatı, 3. düzey iki katı. */
-export const upgradeCost = (price, toLevel) => Math.max(5, Math.round(price * (toLevel === 2 ? 1 : 2)));
-/** Yükseltme süresi (ms): fiyatla büyür; 2. düzey 10 dk..6 sa, 3. düzey 30 dk..12 sa. */
+/** Seviyeye göre bedel çarpanı (upgrades.dart _costMul): 2→1, 3→2, 4→4, 5→7. */
+const costMul = toLevel => (toLevel <= 2 ? 1 : toLevel === 3 ? 2 : toLevel === 4 ? 4 : 7);
+/** [toLevel] düzeyine yükseltme bedeli (en az 5 altın). */
+export const upgradeCost = (price, toLevel) => Math.max(5, Math.round(price * costMul(toLevel)));
+/** Yükseltme süresi (ms): 2. seviye 10 dk..6 sa, 3. 30 dk..12 sa, 4. 1..18 sa, 5. 2..24 sa. */
 export function upgradeMs(kind, price, toLevel) {
   if (INSTANT_UPGRADE.has(kind)) return 0;
-  return toLevel === 2
-    ? Math.min(6 * 60, Math.max(10, price)) * MIN
-    : Math.min(12 * 60, Math.max(30, price * 2)) * MIN;
+  const [mul, lo, hi] = toLevel <= 2 ? [1, 10, 6 * 60] : toLevel === 3 ? [2, 30, 12 * 60]
+    : toLevel === 4 ? [3, 60, 18 * 60] : [4, 120, 24 * 60];
+  return Math.min(hi, Math.max(lo, price * mul)) * MIN;
 }
 /** Kalan süreyi hemen bitirme bedeli: her başlayan 6 dakika için 1 altın. */
 export const rushCost = leftMs => Math.max(1, Math.ceil(leftMs / (6 * MIN)));

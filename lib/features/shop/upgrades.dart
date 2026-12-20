@@ -18,9 +18,14 @@ const Set<String> kUpgradableKinds = {
   'toolShed',
   'heartBench',
   'catTree',
+  'swing',
+  'hammock',
+  'firePit',
+  'stoneLantern',
+  'birdBath',
 };
 
-const int kMaxItemLevel = 3;
+const int kMaxItemLevel = 5;
 
 /// Aynı anda en çok iki inşaat (ikinizin birer ustası).
 const int kUpgradeBuilders = 2;
@@ -30,19 +35,27 @@ const Set<String> kInstantUpgradeKinds = {'picketFence', 'hedge'};
 
 const _min = 60000;
 
-/// [toLevel] düzeyine yükseltme bedeli: 2. düzey alış fiyatı, 3. düzey iki
-/// katı (en az 5 altın).
+/// Seviyeye göre bedel çarpanı: 2. seviye alış fiyatı, 3. iki, 4. dört,
+/// 5. yedi katı.
+int _costMul(int toLevel) =>
+    switch (toLevel) { <= 2 => 1, 3 => 2, 4 => 4, _ => 7 };
+
+/// [toLevel] düzeyine yükseltme bedeli (en az 5 altın).
 int upgradeCost(int price, int toLevel) {
-  final c = (price * (toLevel == 2 ? 1 : 2)).round();
+  final c = price * _costMul(toLevel);
   return c < 5 ? 5 : c;
 }
 
-/// Yükseltme süresi: fiyatla büyür; 2. düzey 10 dk..6 sa, 3. düzey
-/// 30 dk..12 sa. Çit ve çalıda sıfır.
+/// Yükseltme süresi: fiyatla büyür; 2. seviye 10 dk..6 sa, 3. seviye
+/// 30 dk..12 sa, 4. seviye 1..18 sa, 5. seviye 2..24 sa. Çit ve çalıda sıfır.
 Duration upgradeDuration(String kind, int price, int toLevel) {
   if (kInstantUpgradeKinds.contains(kind)) return Duration.zero;
-  final minutes =
-      toLevel == 2 ? price.clamp(10, 6 * 60) : (price * 2).clamp(30, 12 * 60);
+  final minutes = switch (toLevel) {
+    <= 2 => price.clamp(10, 6 * 60),
+    3 => (price * 2).clamp(30, 12 * 60),
+    4 => (price * 3).clamp(60, 18 * 60),
+    _ => (price * 4).clamp(120, 24 * 60),
+  };
   return Duration(milliseconds: minutes * _min);
 }
 

@@ -356,12 +356,14 @@ test('upgrade: costs gold, uses one of two builders, finishes by time; fences ar
   assert.equal(r.data.item.upgrade_until, null);
   assert.equal((await call('/wallet')).data.gold, before - r.data.cost);
   assert.equal((await call('/shop/rush', {id: well.id})).status, 409);
-  // 3. düzey iki kat; 4. düzey yok.
+  // 3. seviye iki kat; 5. seviyeden öte yok.
   r = await call('/shop/upgrade', {id: well.id});
   assert.equal(r.data.cost, 600);
   assert.equal(r.data.item.level, 3);
   await call('/shop/rush', {id: well.id});
+  db.prepare('UPDATE inventory SET level = 5 WHERE id = ?').run(well.id);
   assert.equal((await call('/shop/upgrade', {id: well.id})).status, 409);
+  db.prepare('UPDATE inventory SET level = 3 WHERE id = ?').run(well.id);
   // Yükseltilemeyen tür.
   const rock = await buy('rock');
   assert.equal((await call('/shop/upgrade', {id: rock.id})).status, 409);
@@ -393,8 +395,9 @@ test('parity: upgrade rules match upgrades.dart', () => {
   assert.equal(Number(src.match(/kUpgradeBuilders = (\d+)/)[1]), BUILDERS);
   assert.equal(Number(src.match(/kMaxItemLevel = (\d+)/)[1]), MAX_LEVEL);
   // Dart formülleri birkaç örnekte aynı sonucu vermeli (Dart testinde de aynı sayılar).
-  assert.deepEqual([upgradeCost(12, 2), upgradeCost(300, 3), upgradeCost(3, 2)], [12, 600, 5]);
-  assert.deepEqual([upgradeMs('well', 300, 2), upgradeMs('gazebo', 750, 3), upgradeMs('hedge', 18, 3)].map(x => x / 60000), [300, 720, 0]);
+  assert.deepEqual([upgradeCost(12, 2), upgradeCost(300, 3), upgradeCost(3, 2), upgradeCost(80, 4), upgradeCost(80, 5)], [12, 600, 5, 320, 560]);
+  assert.deepEqual([upgradeMs('well', 300, 2), upgradeMs('gazebo', 750, 3), upgradeMs('hedge', 18, 3),
+    upgradeMs('bench', 80, 4), upgradeMs('bench', 80, 5), upgradeMs('gazebo', 750, 5)].map(x => x / 60000), [300, 720, 0, 240, 320, 1440]);
   assert.equal(rushCost(61 * 60000), 11);
 });
 
