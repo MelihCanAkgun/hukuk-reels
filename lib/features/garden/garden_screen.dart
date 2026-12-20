@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,6 +17,10 @@ import '../shop/earn.dart';
 import '../shop/gold_pill.dart';
 import '../shop/shop_catalog.dart';
 import 'garden_decor_badges.dart';
+import 'garden_level_chip.dart';
+import 'garden_level_sheet.dart';
+import 'garden_progress_api.dart';
+import 'garden_upgrade_groups.dart';
 import 'garden_upgrade_preview.dart';
 import 'garden_upgrades_panel.dart';
 import '../shop/shop_contract.dart';
@@ -513,10 +518,31 @@ class _GardenScreenState extends State<GardenScreen>
   /// Altın değişince (engel, hediye, ortağın kazancı) düğmelerin ve panelin
   /// alınabilir/kırmızı hâli tazelenir.
   void _onGold() {
-    if (mounted && (_upOpen || _sel != null)) setState(() {});
+    if (mounted) setState(() {});
+  }
+
+  final _progress = GardenProgressStore.instance;
+  bool _levelOpen = false;
+  Map<int, String?>? _placements;
+
+  Future<void> _claimLevel(int level) async {
+    final result = await _progress.claim(level);
+    if (!mounted) return;
+    _say(result.error ??
+        (result.granted > 0
+            ? '+${result.granted} altın · Seviye $level ödülü'
+            : 'Bu ödül zaten alındı.'));
   }
 
   void _onInventory() {
+    // Çantadan satış dahil, yerleştirme ve kaldırmayı tek yerden izle.
+    final placements = {
+      for (final i in WalletStore.instance.inventory.value) i.id: i.placedUid
+    };
+    if (_placements != null && !mapEquals(_placements, placements)) {
+      unawaited(_progress.refresh());
+    }
+    _placements = placements;
     final now = _nowMs;
     _invByUid = {
       for (final i in WalletStore.instance.inventory.value)
@@ -630,7 +656,9 @@ class _GardenScreenState extends State<GardenScreen>
     }
     final it = _layout.itemByUid(sel);
     final invs = _upgradeTargets(sel, rush: false);
-    if (it == null || invs.isEmpty) return null;
+    if (it == null || invs.isEmpty || armed != _upgradeKey(sel, invs)) {
+      return null;
+    }
     final i = invs.first;
     final from = i.level, to = i.level + 1;
     final cost =
@@ -649,7 +677,8 @@ class _GardenScreenState extends State<GardenScreen>
       count: invs.length,
       blocker: cost > WalletStore.instance.gold.value
           ? 'Altın yetmiyor'
-          : dur > Duration.zero && _busyBuilders >= kUpgradeBuilders
+          : dur > Duration.zero &&
+                  _busyBuilders + invs.length > kUpgradeBuilders
               ? 'Ustalar meşgul'
               : null,
     );
@@ -713,7 +742,10 @@ class _GardenScreenState extends State<GardenScreen>
       _edit.triggerBounce(uid);
       _say('${it.spec.label} ${inv.level}. seviyeye yükseldi!');
     }
-    if (done.isNotEmpty) _ensureExtras();
+    if (done.isNotEmpty) {
+      _progress.recompute();
+      _ensureExtras();
+    }
     final sel = _sel;
     // Seçili eşyanın ya da açık Yükseltmeler panelinin geri sayımı akar.
     if (done.isNotEmpty ||
@@ -723,6 +755,10 @@ class _GardenScreenState extends State<GardenScreen>
     }
   }
 
+  // Partnerin değiştirdiği bir grubu eski onayla yükseltme.
+  String _upgradeKey(String uid, List<InventoryItem> items) =>
+      'u:$uid:${items.map((i) => "${i.placedUid}@${i.level}").join(",")}';
+
   /// Seçili eşya (ya da seçili çit sırası) için yükseltme / hızlandırma.
   Future<void> _upgradeSelected({required bool rush}) async {
     final sel = _sel;
@@ -730,13 +766,14 @@ class _GardenScreenState extends State<GardenScreen>
     var invs = _upgradeTargets(sel, rush: rush);
     if (invs.isEmpty) return;
     var uids = [for (final i in invs) i.placedUid!];
-    final key = '${rush ? 'r' : 'u'}:$sel:${uids.length}';
+    final key = rush ? 'r:$sel:1' : _upgradeKey(sel, invs);
     if (_armed != key) {
       setState(() => _armed = key);
       _sfx('fence_tap', 0, 0, gain: .6, rate: 1.3);
       return;
     }
     setState(() {
+      _panelTargets = null;
       _armed = null;
       _upBusy = true;
     });
@@ -757,22 +794,43 @@ class _GardenScreenState extends State<GardenScreen>
         if (_building.containsKey(u)) u
     };
     String? err;
-    var ok = 0;
+    final succeeded = <String>[];
     for (final i in invs) {
+      final current = _invByUid[i.placedUid];
+      if (current == null ||
+          current.level != i.level ||
+          current.upgrading(_nowMs) != rush) {
+        err = 'Eşyanın durumu değişti.';
+        break;
+      }
+      if (!rush) {
+        if (WalletStore.instance.gold.value <
+            upgradeCost(i.price, i.level + 1)) {
+          err = 'Altın yetmiyor';
+          break;
+        }
+        if (!kInstantUpgradeKinds.contains(i.kind) &&
+            _busyBuilders >= kUpgradeBuilders) {
+          err = 'Ustalar meşgul';
+          break;
+        }
+      }
       final e = rush
           ? await WalletStore.instance.rush(i.id)
           : await WalletStore.instance.upgrade(i.id);
       if (e == null) {
-        ok++;
+        succeeded.add(i.placedUid!);
       } else {
-        err ??= e;
+        err = e;
+        break;
       }
     }
     if (!mounted) return;
     setState(() => _upBusy = false);
+    final ok = succeeded.length;
     if (ok > 0) {
       final now = _nowMs;
-      for (final u in uids) {
+      for (final u in succeeded) {
         final it = _layout.itemByUid(u);
         final inv = _invByUid[u];
         if (it == null || inv == null) continue;
@@ -789,81 +847,47 @@ class _GardenScreenState extends State<GardenScreen>
               spread: 9, up: -8);
         }
       }
-      // Köy eşyası sahiplenince kimliği değişir: seçimin eski uid'si değil.
-      final first = uids.map((u) => _invByUid[u]).nonNulls.firstOrNull;
-      if (first != null && first.upgrading(now)) {
-        _say(
-            'İnşaat başladı: ${formatUpgradeTime(Duration(milliseconds: first.upgradeUntil! - now))} sürecek.');
-      } else if (first != null) {
-        _say(ok > 1
-            ? '$ok parça ${first.level}. seviyeye yükseldi!'
-            : '${gardenKind(first.kind)?.label ?? 'Eşya'} ${first.level}. seviyeye yükseldi!');
-      }
+      final first = _invByUid[succeeded.first] ?? invs.first;
+      final label = gardenKind(first.kind)?.label ?? 'Eşya';
+      final name = ok == 1 ? label : '$ok ${label.toLowerCase()}';
+      final summary = first.upgrading(now)
+          ? '$name yükseltmesi başladı'
+          : '$name yükseltildi';
+      _say(err == null ? summary : '$summary · $err');
+    } else {
+      _say(err ?? 'Yükseltilemedi.');
     }
-    if (err != null && ok < invs.length) _say(err);
   }
 
-  /// Onaylanınca yükseltilecek (ya da hızlandırılacak) eşyalar. Sıra
-  /// seçiliyse yalnız seçili parçayla aynı düzeydekiler: düğmede gösterilen
-  /// fiyat neyse harcanan da o.
-  /// "Yükseltmeler" paneli açık mı (açıkken eşyaların üstünde ok döner).
   bool _upOpen = false;
 
-  /// Yükseltilebilecek eşyalar: sürenler önce, sonra alınabilir olanlar
-  /// ucuzdan pahalıya. Çit ve çalı (anında) tür ve düzeye göre tek satır.
-  List<(UpgradeSuggestion, List<String>)> _suggestions() {
-    final now = _nowMs;
-    final gold = WalletStore.instance.gold.value;
-    final free = _busyBuilders < kUpgradeBuilders;
-    final grouped = <String, List<GardenItem>>{};
-    final out = <(UpgradeSuggestion, List<String>, int)>[];
-    for (final it in _layout.items) {
-      if (!kUpgradableKinds.contains(it.kind)) continue;
-      final i = _upInv(it.uid);
-      if (i == null) continue;
-      final up = i.upgrading(now);
-      if (!up && i.level >= kMaxItemLevel) continue;
-      if (!up && kInstantUpgradeKinds.contains(i.kind)) {
-        (grouped['${i.kind}:${i.variant}:${i.level}'] ??= []).add(it);
-        continue;
-      }
-      final cost = upgradeCost(i.price, i.level + 1);
-      final ok = cost <= gold && free;
-      out.add((
-        UpgradeSuggestion(
-          uid: it.uid,
-          label: it.spec.label,
-          level: up ? i.level - 1 : i.level,
-          cost: cost,
-          duration: upgradeDuration(i.kind, i.price, i.level + 1),
-          thumb: _art?.lookSprite(it, _shownLevel(it)),
-          upgrading: up,
-          left: up ? Duration(milliseconds: i.upgradeUntil! - now) : null,
-        ),
-        [it.uid],
-        up ? -1 : (ok ? cost : 100000 + cost),
-      ));
+  List<UpgradeGroup> _groups(int freeBuilders) => groupUpgrades([
+        for (final it in _layout.items)
+          if (kUpgradableKinds.contains(it.kind))
+            if (_upInv(it.uid) case final i?)
+              UpgradeCandidate(
+                  uid: it.uid,
+                  kind: it.kind,
+                  variant: it.variant,
+                  label: it.spec.label,
+                  level: i.level,
+                  price: i.price,
+                  upgradeUntil: i.upgradeUntil),
+      ],
+          gold: WalletStore.instance.gold.value,
+          freeBuilders: freeBuilders,
+          now: _nowMs);
+
+  // Panel grubu farklı konumlardaki eşyaları kapsar; sıra gibi taşınamaz.
+  List<String>? _panelTargets;
+
+  void _panelAction(List<String> uids, {bool rush = false}) {
+    if (_upBusy || uids.isEmpty || _layout.itemByUid(uids.first) == null) {
+      return;
     }
-    for (final g in grouped.values) {
-      final first = g.first, i = _upInv(first.uid)!;
-      final cost = upgradeCost(i.price, i.level + 1);
-      out.add((
-        UpgradeSuggestion(
-          uid: first.uid,
-          label: g.length > 1
-              ? '${first.spec.label} ×${g.length}'
-              : first.spec.label,
-          level: i.level,
-          cost: cost,
-          duration: Duration.zero,
-          thumb: _art?.lookSprite(first, _shownLevel(first)),
-        ),
-        [for (final it in g) it.uid],
-        cost <= gold ? cost : 100000 + cost,
-      ));
-    }
-    out.sort((a, b) => a.$3.compareTo(b.$3));
-    return [for (final o in out) (o.$1, o.$2)];
+    _pickSuggestion(uids.first);
+    _panelTargets = rush ? null : uids;
+    unawaited(_upgradeSelected(rush: rush));
   }
 
   /// Şu an yükseltilebilecek (sürmeyen, en üst düzeyde olmayan) eşyalar.
@@ -899,10 +923,14 @@ class _GardenScreenState extends State<GardenScreen>
     if (i == null) return const [];
     if (rush) return i.upgrading(_nowMs) ? [i] : const [];
     if (i.level >= kMaxItemLevel) return const [];
-    final uids = _selRow.length > 1 ? _selRow : {sel};
+    final Iterable<String> uids =
+        _panelTargets ?? (_selRow.length > 1 ? _selRow : {sel});
+    final now = _nowMs;
     return [
       for (final u in uids)
-        if (_upInv(u) case final r? when r.level == i.level) r
+        if (_upInv(u) case final r?
+            when r.kind == i.kind && r.level == i.level && !r.upgrading(now))
+          r
     ];
   }
 
@@ -1017,9 +1045,10 @@ class _GardenScreenState extends State<GardenScreen>
     final cost =
         row.fold<int>(0, (a, r) => a + upgradeCost(r.price, r.level + 1));
     final dur = upgradeDuration(i.kind, i.price, i.level + 1);
-    final key = 'u:${it.uid}:${row.length}';
+    final key = _upgradeKey(it.uid, row);
     final armed = _armed == key;
-    final busy = _busyBuilders >= kUpgradeBuilders && dur > Duration.zero;
+    final busy =
+        _busyBuilders + row.length > kUpgradeBuilders && dur > Duration.zero;
     return [
       GardenSelectAction(
           Icons.arrow_upward_rounded, armed ? 'Onayla' : 'Yükselt', () {
@@ -1144,6 +1173,7 @@ class _GardenScreenState extends State<GardenScreen>
         if (mounted) GoldRewards.instance.maybeClaimDaily(context).ignore();
       });
     }
+    _progress.start();
     WalletStore.instance.inventory.addListener(_onInventory);
     WalletStore.instance.gold.addListener(_onGold);
     _onInventory();
@@ -1207,6 +1237,7 @@ class _GardenScreenState extends State<GardenScreen>
   @override
   void dispose() {
     _toastTimer?.cancel();
+    _progress.stop();
     WalletStore.instance.inventory.removeListener(_onInventory);
     WalletStore.instance.gold.removeListener(_onGold);
     _upTimer?.cancel();
@@ -1986,6 +2017,8 @@ class _GardenScreenState extends State<GardenScreen>
         }
         if (mounted) {
           setState(() {
+            _armed = null;
+            _panelTargets = null;
             _sel = null;
             _selRow = const {};
             _chain = null;
@@ -2077,9 +2110,13 @@ class _GardenScreenState extends State<GardenScreen>
   void _select(String? uid) {
     if (uid == _sel && _selRow.isEmpty) return;
     setState(() {
-      if (uid != null) _upOpen = false;
+      if (uid != null) {
+        _upOpen = false;
+        _levelOpen = false;
+      }
       _sel = uid;
       _selRow = const {};
+      _panelTargets = null;
       _armed = null;
     });
     if (uid != null) _edit.triggerBounce(uid);
@@ -2103,6 +2140,7 @@ class _GardenScreenState extends State<GardenScreen>
       _say('Döndürecek yer yok');
       return;
     }
+    _panelTargets = null;
     _armed = null;
     _startChain(it.kind, it.variant, it.x, it.y, next.dir);
     _sfx('fence_tap', it.x, _layout.worldY(it.y));
@@ -2117,6 +2155,7 @@ class _GardenScreenState extends State<GardenScreen>
     setState(() {
       _sel = it.uid;
       _selRow = {for (final r in row) r.uid};
+      _panelTargets = null;
       _armed = null;
     });
     for (final r in row) {
@@ -2833,6 +2872,8 @@ class _GardenScreenState extends State<GardenScreen>
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
     final l = _layout, art = _art;
+    final freeBuilders = max(0, kUpgradeBuilders - _busyBuilders);
+    final groups = _groups(freeBuilders);
     final stage = SizedBox(
       width: l.w.toDouble(),
       height: l.h.toDouble(),
@@ -2907,107 +2948,141 @@ class _GardenScreenState extends State<GardenScreen>
           Positioned(
             right: 10,
             top: mq.padding.top + 8,
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Builder(builder: (_) {
-                // Rozet: şimdi alınabilecek yükseltme sayısı (CoC usulü).
-                final gold = WalletStore.instance.gold.value;
-                final free = _busyBuilders < kUpgradeBuilders;
-                final ready = _suggestions()
-                    .where((s) =>
-                        !s.$1.upgrading &&
-                        s.$1.cost <= gold &&
-                        (free || s.$1.duration == Duration.zero))
-                    .length;
-                return Pressable(
-                  semanticLabel: 'Yükseltmeler',
-                  onTap: () => setState(() {
-                    _upOpen = !_upOpen;
-                    if (_upOpen) _select(null);
-                  }),
-                  child: Stack(clipBehavior: Clip.none, children: [
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: _upOpen
-                            ? const Color(0xFFFFCB45)
-                            : const Color(0xFFB07A4C),
-                        border: Border.all(
-                            color: const Color(0xFF7A4A2E), width: 2),
-                        borderRadius: BorderRadius.circular(6),
+            left: 58,
+            child: Align(
+                alignment: Alignment.centerRight,
+                child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      ValueListenableBuilder<GardenProgress>(
+                        valueListenable: _progress.progress,
+                        builder: (_, progress, __) => GardenLevelChip(
+                            progress: progress,
+                            onTap: () {
+                              setState(() {
+                                _levelOpen = !_levelOpen;
+                                _upOpen = false;
+                              });
+                              if (_levelOpen) {
+                                _select(null);
+                                unawaited(_progress.refresh());
+                              }
+                            }),
                       ),
-                      child: const Icon(Icons.construction_rounded,
-                          color: _ink, size: 20),
-                    ),
-                    if (ready > 0 && !_upOpen)
-                      Positioned(
-                        right: -5,
-                        top: -5,
+                      const SizedBox(width: 6),
+                      Builder(builder: (_) {
+                        final ready = groups.fold<int>(
+                            0, (sum, g) => sum + g.startableCount);
+                        return Pressable(
+                          semanticLabel: 'Yükseltmeler',
+                          onTap: () => setState(() {
+                            _levelOpen = false;
+                            _upOpen = !_upOpen;
+                            if (_upOpen) _select(null);
+                          }),
+                          child: Stack(clipBehavior: Clip.none, children: [
+                            Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: _upOpen
+                                    ? const Color(0xFFFFCB45)
+                                    : const Color(0xFFB07A4C),
+                                border: Border.all(
+                                    color: const Color(0xFF7A4A2E), width: 2),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: const Icon(Icons.construction_rounded,
+                                  color: _ink, size: 20),
+                            ),
+                            if (ready > 0 && !_upOpen)
+                              Positioned(
+                                right: -5,
+                                top: -5,
+                                child: Container(
+                                  constraints: const BoxConstraints(
+                                      minWidth: 16, minHeight: 16),
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 3),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF4CAF50),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                        color: const Color(0xFF1E5A22)),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Text('${min(ready, 99)}',
+                                      style: const TextStyle(
+                                          fontFamily: 'PixelifySans',
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                          color: Colors.white)),
+                                ),
+                              ),
+                          ]),
+                        );
+                      }),
+                      const SizedBox(width: 6),
+                      GoldPill(onTap: _openShop),
+                      const SizedBox(width: 6),
+                      Pressable(
+                        semanticLabel: 'Pazar',
+                        onTap: _openShop,
                         child: Container(
-                          constraints:
-                              const BoxConstraints(minWidth: 16, minHeight: 16),
-                          padding: const EdgeInsets.symmetric(horizontal: 3),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF4CAF50),
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: const Color(0xFF1E5A22)),
-                          ),
+                          height: 38,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
                           alignment: Alignment.center,
-                          child: Text('${min(ready, 99)}',
-                              style: const TextStyle(
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFD9483B),
+                            border: Border.all(
+                                color: const Color(0xFF7A2A20), width: 2),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: const Text('PAZAR',
+                              style: TextStyle(
                                   fontFamily: 'PixelifySans',
-                                  fontSize: 10,
+                                  fontSize: 15,
                                   fontWeight: FontWeight.w700,
-                                  color: Colors.white)),
+                                  color: Color(0xFFFFF4DE))),
                         ),
                       ),
-                  ]),
-                );
-              }),
-              const SizedBox(width: 6),
-              GoldPill(onTap: _openShop),
-              const SizedBox(width: 6),
-              Pressable(
-                semanticLabel: 'Pazar',
-                onTap: _openShop,
-                child: Container(
-                  height: 38,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFD9483B),
-                    border:
-                        Border.all(color: const Color(0xFF7A2A20), width: 2),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: const Text('PAZAR',
-                      style: TextStyle(
-                          fontFamily: 'PixelifySans',
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFFFFF4DE))),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Pressable(
-                semanticLabel: 'Çanta',
-                onTap: () => showBag(context,
-                    onPlace: (i) => unawaited(_placeFromBag(i))),
-                child: Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFB07A4C),
-                    border:
-                        Border.all(color: const Color(0xFF7A4A2E), width: 2),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child:
-                      const Icon(Icons.backpack_rounded, color: _ink, size: 20),
-                ),
-              ),
-            ]),
+                      const SizedBox(width: 6),
+                      Pressable(
+                        semanticLabel: 'Çanta',
+                        onTap: () => showBag(context,
+                            onPlace: (i) => unawaited(_placeFromBag(i))),
+                        child: Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFB07A4C),
+                            border: Border.all(
+                                color: const Color(0xFF7A4A2E), width: 2),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: const Icon(Icons.backpack_rounded,
+                              color: _ink, size: 20),
+                        ),
+                      ),
+                    ]))),
           ),
+          if (_levelOpen)
+            Positioned(
+              right: 10,
+              top: mq.padding.top + 52,
+              bottom: mq.padding.bottom + 10,
+              child: Align(
+                alignment: Alignment.topRight,
+                child: ListenableBuilder(
+                    listenable: Listenable.merge(
+                        [_progress.progress, _progress.claiming]),
+                    builder: (_, __) => GardenLevelSheet(
+                        progress: _progress.progress.value,
+                        claimingLevel: _progress.claiming.value,
+                        onClaim: _claimLevel,
+                        onClose: () => setState(() => _levelOpen = false))),
+              ),
+            ),
           if (_upOpen)
             Positioned(
               right: 10,
@@ -3016,9 +3091,17 @@ class _GardenScreenState extends State<GardenScreen>
               child: Align(
                 alignment: Alignment.topRight,
                 child: GardenUpgradesPanel(
-                  items: [for (final s in _suggestions()) s.$1],
+                  groups: groups,
+                  thumbFor: (uid) {
+                    final it = _layout.itemByUid(uid);
+                    return it == null
+                        ? null
+                        : _art?.lookSprite(it, _shownLevel(it));
+                  },
+                  onUpgradeGroup: _panelAction,
+                  onRush: (uid) => _panelAction([uid], rush: true),
                   gold: WalletStore.instance.gold.value,
-                  freeBuilders: max(0, kUpgradeBuilders - _busyBuilders),
+                  freeBuilders: freeBuilders,
                   totalBuilders: kUpgradeBuilders,
                   onPick: _pickSuggestion,
                   onClose: () => setState(() => _upOpen = false),

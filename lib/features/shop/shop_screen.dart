@@ -312,6 +312,7 @@ class _ShopScreenState extends State<ShopScreen> {
     };
 
     return switch (k) {
+      'reward' when v == 'glevel' => 'Bahçe seviyesi ödülü',
       'earn' => _games[v] ?? 'Oyun',
       'buy' => '${gardenKind(v)?.label ?? v} alındı',
       'sell' => '${gardenKind(v)?.label ?? v} satıldı',

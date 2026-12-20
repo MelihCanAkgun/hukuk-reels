@@ -8,6 +8,10 @@ import 'package:hukuk_reels/features/garden/garden_gifts.dart';
 import 'package:hukuk_reels/features/garden/garden_facing.dart';
 import 'package:hukuk_reels/features/garden/garden_items.dart';
 import 'package:hukuk_reels/features/garden/garden_look.dart';
+import 'package:hukuk_reels/features/garden/garden_level_chip.dart';
+import 'package:hukuk_reels/features/garden/garden_level_sheet.dart';
+import 'package:hukuk_reels/features/garden/garden_upgrades_panel.dart';
+import 'package:hukuk_reels/features/garden/garden_upgrade_preview.dart';
 import 'package:hukuk_reels/features/garden/garden_screen.dart';
 import 'package:hukuk_reels/features/garden/garden_world.dart';
 
@@ -380,6 +384,41 @@ void main() {
       }
       throw StateError('Test için uygun taşınabilir eşya bulunamadı');
     }
+
+    testWidgets('Yatay ekranda seviye ve yükseltme panelleri, grup önizlemesi',
+        (tester) async {
+      await pumpFullVillage(tester);
+      tester.view.physicalSize = const Size(740, 360);
+      await tester.pump();
+      final hammer = find.byIcon(Icons.construction_rounded);
+      final chip = find.byType(GardenLevelChip);
+      final panel = find.byType(GardenUpgradesPanel);
+      final sheet = find.byType(GardenLevelSheet);
+      await tester.tap(hammer);
+      await tester.pump();
+      expect(panel, findsOneWidget);
+      await tester.tap(chip);
+      await tester.pump();
+      expect(panel, findsNothing);
+      expect(sheet, findsOneWidget);
+      await tester.tap(hammer.first);
+      await tester.pump();
+      expect(sheet, findsNothing);
+      final view = tester.widget<GardenUpgradesPanel>(panel);
+      final fences = view.groups.firstWhere((g) => g.kind == 'picketFence');
+      expect(fences.count, greaterThan(1));
+      expect(view.thumbFor!(fences.first.uid), isNotNull);
+      view.onUpgradeGroup!(fences.uids.take(2).toList());
+      await tester.pump();
+      expect(panel, findsNothing);
+      final preview = tester
+          .widget<GardenUpgradePreview>(find.byType(GardenUpgradePreview));
+      expect((preview.kind, preview.count, preview.cost),
+          ('picketFence', 2, 2 * fences.unitCost));
+      expect(find.text('Onayla'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
 
     testWidgets('Bankın yönü aynı konumda yeni taşıma olarak kaydedilir',
         (tester) async {
