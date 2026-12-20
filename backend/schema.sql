@@ -309,7 +309,8 @@ CREATE TABLE IF NOT EXISTS inventory (
  upgrade_until INTEGER,
  upgrade_by INTEGER,
  collected_at INTEGER,
- free INTEGER NOT NULL DEFAULT 0
+ free INTEGER NOT NULL DEFAULT 0,
+ stash_dir INTEGER
 );
 -- Envantere sahiplenilen köy eşyaları (köydeki kopyası gizlenir; 0023).
 CREATE TABLE IF NOT EXISTS garden_adopted (

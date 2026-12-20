@@ -78,7 +78,8 @@ class _FakeWallet implements WalletTransport {
   }
 
   @override
-  Future<Map<String, dynamic>> place(int id, int x, int y) async {
+  Future<Map<String, dynamic>> place(int id, int x, int y,
+      {int dir = 0}) async {
     if (!online) return _down;
     inv.firstWhere((i) => i['id'] == id)['placed_uid'] = 'shop-$id';
     return {'uid': 'shop-$id'};
@@ -88,12 +89,13 @@ class _FakeWallet implements WalletTransport {
   Future<Map<String, dynamic>> stash(String uid) async {
     if (!online) return _down;
     inv.firstWhere((i) => i['placed_uid'] == uid)['placed_uid'] = null;
-    return {'ok': true};
+    return {'ok': true, 'stash_dir': 3};
   }
 
   @override
   Future<Map<String, dynamic>> adopt(
-      String uid, String kind, int variant, int x, int y) async {
+      String uid, String kind, int variant, int x, int y,
+      {int dir = 0}) async {
     if (!online) return _down;
     final id = inv.length + 1;
     final row = {
@@ -113,7 +115,7 @@ class _FakeWallet implements WalletTransport {
   int now = 0;
 
   @override
-  Future<Map<String, dynamic>> upgrade(int id) async {
+  Future<Map<String, dynamic>> upgrade(int id, InventoryItem expected) async {
     if (!online) return _down;
     final it = inv.firstWhere((i) => i['id'] == id);
     final to = ((it['level'] as int?) ?? 1) + 1;
@@ -126,7 +128,7 @@ class _FakeWallet implements WalletTransport {
   }
 
   @override
-  Future<Map<String, dynamic>> rush(int id) async {
+  Future<Map<String, dynamic>> rush(int id, InventoryItem expected) async {
     if (!online) return _down;
     final it = inv.firstWhere((i) => i['id'] == id);
     it['upgrade_until'] = null;
@@ -346,6 +348,7 @@ void main() {
     expect(await s.sell(id), isFalse); // yerleştirilmişken satılmaz
     expect(await s.stash('shop-$id'), isTrue);
     expect(s.inventory.value.single.placed, isFalse);
+    expect(s.inventory.value.single.stashDir, 3);
     final before = s.gold.value;
     expect(await s.sell(id), isTrue);
     expect(s.gold.value, before + (rock.price * kSellBack).round());

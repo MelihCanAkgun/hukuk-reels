@@ -115,6 +115,8 @@ void main() {
     expect(gains, [30]);
     expect(store.progress.value.claimable, isEmpty);
     expect(store.claiming.value, isNull);
+    await store.refresh(); // Eski GET yanıtında yalnız 2 var.
+    expect(store.progress.value.claimable, isEmpty);
 
     t.claimReply = {'error': 'Bu ödül zaten alındı.', 'status': 409};
     final again = await store.claim(3);

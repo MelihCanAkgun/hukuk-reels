@@ -37,9 +37,10 @@ Future<void> showBag(BuildContext outer,
           ];
           // Aynı tür, görünüm, düzey ve satış değeri tek satırda: "Çit ×4"
           // (KOY/SAT birini işler).
-          final groups = <(String, int, int, bool), List<InventoryItem>>{};
+          final groups = <(String, int, int, bool, int), List<InventoryItem>>{};
           for (final i in bag) {
-            (groups[(i.kind, i.variant, i.level, i.free)] ??= []).add(i);
+            (groups[(i.kind, i.variant, i.level, i.free, i.stashDir)] ??= [])
+                .add(i);
           }
           final placed = [
             for (final i in inv)
@@ -163,7 +164,10 @@ class _BagRow extends StatelessWidget {
             alignment: Alignment.bottomCenter,
             padding: const EdgeInsets.all(4),
             child: KindSprite(item.kind,
-                variant: item.variant, level: item.level, fill: true),
+                variant: item.variant,
+                dir: item.stashDir,
+                level: item.level,
+                fill: true),
           ),
           if (count > 1)
             Positioned(

@@ -170,7 +170,9 @@ class GardenProgressStore {
       if (r['connected'] == false || r['error'] != null) return;
       _serverCharm = (r['charm'] as num?)?.toInt() ?? _serverCharm;
       recompute();
-      _publish(claimed: _claimedOf(r['claimed']));
+      // Ödül kalıcıdır. Geciken GET, arada alınmış ödülü geri açmasın.
+      _publish(
+          claimed: {..._progress.value.claimed, ..._claimedOf(r['claimed'])});
     } catch (_) {}
   }
 

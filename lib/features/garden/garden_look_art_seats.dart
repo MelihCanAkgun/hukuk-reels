@@ -1986,211 +1986,326 @@ void _swingFront(GPx px, int lv, GardenTime t) {
 }
 
 void _swingSide(GPx px, int lv, GardenTime t) {
-  // Sağ yan (20×44, ax=10, ay=43): önü sağa bakar, A-çerçeveler arka (y~21)
-  // ve ön (y~42) olarak dizilir; üst kiriş/çatı derinliğe uzanır!
+  // Sağ yan (20×44, ax=10, ay=43): önü SAĞA bakar.
+  // A-çerçeve bacakları ters "V" oluşturur (arka bacak sola, ön bacak sağa
+  // açılır), üst kiriş uçtan görünür, halat/zincir yukarıdan düz iner,
+  // oturak altta kenarından dar bir şerit olarak asılıdır ve bacaklar ile
+  // halatlar arasında çim/gökyüzü net biçimde görünür.
   final (stHi, stLt, stMd, stDk, _) = _stone(t);
   final (lfHi, lf, lfDk, _) = _foliage(t);
   final (flHi, fl, _) = _bloom(t);
 
   switch (lv) {
     case 1:
-      // Arka A-çerçeve (y=11..22, açık bacak arası).
-      for (var y = 11; y <= 22; y++) {
-        final f = (y - 11) / 11.0;
-        final lx = (8.0 - f * 3.2).round();
-        final rx = (11.0 + f * 3.2).round();
-        px.p(lx, y, _woodDk);
-        px.p(rx, y, _woodDk);
-      }
-      // Üst kiriş derinliğe uzanır (y=10..29).
-      px.r(9, 10, 2, 20, _wood);
-      px.r(9, 10, 1, 20, _woodHi);
-      px.r(8, 10, 4, 2, _iron);
-      px.r(8, 28, 4, 2, _iron);
-      // Dikey salıncak oturağı (y=23..35, sağa bakar, açık hava içinde!).
-      px.r(8, 23, 4, 11, _wood);
-      px.r(8, 23, 2, 11, _woodHi);
-      px.r(11, 23, 1, 11, _woodDk);
-      // Ön A-çerçeve (tepe y=29, ayaklar y=42).
-      for (var y = 29; y <= 42; y++) {
-        final f = (y - 29) / 13.0;
-        final lx = (8.5 - f * 4.0).round();
-        final rx = (10.5 + f * 4.0).round();
+      // L1: Klasik ahşap A-çerçeve halatlı salıncak (geniş ters V + açık ara boşluk).
+      for (var y = 16; y <= 42; y++) {
+        final f = (y - 16) / 26.0;
+        final lx = (8.2 - f * 7.2).round();
+        final rx = (10.0 + f * 7.0).round();
         px.r(lx, y, 2, 1, _wood);
         px.p(lx, y, _woodLt);
+        px.p(lx + 1, y, _woodDk);
         px.r(rx, y, 2, 1, _wood);
+        px.p(rx, y, _woodLt);
         px.p(rx + 1, y, _woodDk);
       }
-      px.r(6, 36, 8, 2, _woodDk);
-      px.r(6, 36, 8, 1, _wood);
+      // Tepe altında küçük üçgen bağlantı destekleri (açıklığı kapatmadan).
+      px.r(8, 17, 4, 1, _woodDk);
+      // Üst kiriş ucu (uçtan görünen kare/yuvarlak ahşap başlık + demir kelepçe).
+      px.r(8, 13, 4, 4, _iron);
+      px.r(8, 13, 4, 1, _ironHi);
+      px.r(9, 14, 2, 2, _woodLt);
+      px.p(9, 14, _woodHi);
+      px.p(10, 15, _woodDk);
+      // Kenarından görünen kısa kalın ahşap oturak tahtası (y=33..36, x=7..12).
+      px.r(7, 33, 6, 4, _wood);
+      px.r(7, 33, 6, 1, _woodHi);
+      px.r(7, 34, 4, 2, _woodLt);
+      px.r(12, 34, 1, 2, _woodDk);
+      px.r(7, 36, 6, 1, _woodDk);
       if (t.winter) {
-        px.r(9, 10, 2, 18, _snow);
-        px.r(8, 24, 3, 8, _white);
+        _snowCap(px, 8, 12, 4);
+        _snowCap(px, 7, 33, 6);
+      } else if (t.season == GardenSeason.spring) {
+        px.p(4, 29, lf);
+        px.p(4, 28, fl);
       }
       px.outline(_k);
-      // İnce halatlar (kirişten oturağa).
-      for (var y = 13; y <= 22; y++) {
+      // İnce halat: üst kirişten oturağa düz iner (dış hattan sonra).
+      for (var y = 18; y <= 32; y++) {
         px.p(10, y, y.isEven ? _ropeHi : _rope);
       }
-      for (var y = 27; y <= 33; y++) {
-        px.p(10, y, y.isEven ? _ropeHi : _rope);
-      }
+      px.p(10, 18, _woodDp);
 
     case 2:
-      // L2: Krem boyalı A-çerçeve, sırtlıklı adaçayı bank salıncak.
-      for (var y = 10; y <= 21; y++) {
-        final f = (y - 10) / 11.0;
-        px.p((8.0 - f * 3.2).round(), y, _creamDk);
-        px.p((11.0 + f * 3.2).round(), y, _creamDk);
-      }
-      px.r(8, 9, 4, 20, _cream);
-      px.r(8, 9, 2, 20, _creamHi);
-      px.r(9, 8, 2, 20, _sage);
-      // Sırtlıklı bank (solda sırtlık, sağa bakan oturak).
-      px.r(6, 21, 2, 13, _sage);
-      px.r(6, 21, 1, 13, _sageHi);
-      px.r(8, 22, 5, 12, _cream);
-      px.r(8, 22, 2, 12, _creamHi);
-      // Ön A-çerçeve.
-      for (var y = 28; y <= 41; y++) {
-        final f = (y - 28) / 13.0;
-        final lx = (8.5 - f * 4.0).round();
-        final rx = (10.5 + f * 4.0).round();
+      // L2: Boyalı krem & adaçayı A-çerçeve, sırtlıklı oturak, metal zincir, taş ayak.
+      for (var y = 14; y <= 40; y++) {
+        final f = (y - 14) / 26.0;
+        final lx = (8.2 - f * 7.0).round();
+        final rx = (10.0 + f * 6.8).round();
         px.r(lx, y, 2, 1, _cream);
         px.p(lx, y, _creamHi);
-        px.r(rx, y, 2, 1, _creamMid);
+        px.p(lx + 1, y, _creamDk);
+        px.r(rx, y, 2, 1, _cream);
+        px.p(rx, y, _creamHi);
+        px.p(rx + 1, y, _creamMid);
       }
-      px.r(4, 40, 4, 3, stMd);
-      px.r(12, 40, 4, 3, stDk);
-      if (t.winter) px.r(8, 9, 3, 18, _snow);
+      // Taş ayak altlıkları.
+      px.r(1, 39, 4, 4, stMd);
+      px.r(1, 39, 2, 1, stHi);
+      px.r(15, 39, 4, 4, stMd);
+      px.r(15, 39, 2, 1, stLt);
+      px.r(18, 40, 1, 3, stDk);
+      // Üst kiriş ucu (çift katlı krem + adaçayı tepe + pirinç kapak).
+      px.r(7, 11, 6, 4, _cream);
+      px.r(7, 11, 6, 1, _creamHi);
+      px.r(7, 14, 6, 1, _creamDk);
+      px.r(7, 10, 6, 1, _sage);
+      px.r(7, 10, 3, 1, _sageHi);
+      px.r(9, 12, 2, 2, _brass);
+      px.p(9, 12, _brassHi);
+      // Sırtlıklı & kolçaklı oturak (önü sağa bakar: bacaklardan net boşluklu!).
+      px.r(7, 29, 2, 8, _sage);
+      px.r(7, 29, 1, 8, _sageHi);
+      px.r(8, 33, 5, 4, _cream);
+      px.r(8, 33, 5, 1, _creamHi);
+      px.r(8, 36, 5, 1, _creamDk);
+      // Yan kolçak kenarı.
+      px.r(8, 31, 4, 1, _creamHi);
+      px.p(12, 32, _creamMid);
+      if (t.winter) {
+        _snowCap(px, 7, 10, 6);
+        _snowCap(px, 7, 29, 2);
+        _snowCap(px, 9, 33, 4);
+      }
       px.outline(_k);
-      for (var y = 14; y <= 21; y++) {
+      // İnce metal zincir (tepeden düz inip oturağın ön/arkasına ayrılır).
+      for (var y = 16; y <= 28; y++) {
         px.p(10, y, y.isEven ? _ironHi : _iron);
       }
+      px.p(9, 29, _ironHi);
+      px.p(11, 29, _iron);
+      px.p(11, 30, _ironHi);
+      px.p(12, 31, _iron);
 
     case 3:
-      // L3: Kiremit çatılı sundurma salıncak yandan (3B kalkan çatı + görünür koltuk)!
-      // Taş kaideli ön/arka direkler.
-      px.r(4, 18, 2, 23, _woodDk);
-      px.r(14, 18, 2, 23, _wood);
-      px.r(3, 39, 4, 4, stMd);
-      px.r(13, 39, 4, 4, stDk);
-      // Minderli oturak (sağa bakar, açık bölmede net görünür: y=24..36).
-      px.r(6, 24, 2, 13, _wood);
-      px.r(8, 25, 5, 12, _cream);
-      px.r(8, 25, 2, 12, _creamHi);
-      px.r(12, 25, 1, 12, _sage);
-      // Beşik kiremit çatı (y=3..24, ön kalkan üçgen alınlıklı!).
-      for (var y = 3; y <= 23; y++) {
-        final topTaper = y < 6 ? (6 - y) : 0;
-        final x0 = 2 + topTaper, x1 = 17 - topTaper;
+      // L3: Dar beşik sedir kiremit çatılı, açık A-çerçeveli ve minderli salıncak!
+      // Hafif açılı ahşap bacaklar + taş kaideler (geniş şeffaf orta boşluk!).
+      for (var y = 15; y <= 39; y++) {
+        final f = (y - 15) / 24.0;
+        final lx = (4.0 - f * 2.2).round();
+        final rx = (14.2 + f * 2.0).round();
+        px.r(lx, y, 2, 1, _wood);
+        px.p(lx, y, _woodLt);
+        px.p(lx + 1, y, _woodDk);
+        px.r(rx, y, 2, 1, _wood);
+        px.p(rx, y, _woodLt);
+        px.p(rx + 1, y, _woodDk);
+      }
+      // Köşe payandaları (saçak altında kısa destek).
+      px.r(6, 15, 2, 2, _woodDk);
+      px.r(12, 15, 2, 2, _woodDk);
+      // Taş kaideler + taban çiçekleri.
+      px.r(1, 39, 4, 4, stMd);
+      px.r(1, 39, 2, 1, stHi);
+      px.r(15, 39, 4, 4, stMd);
+      px.r(15, 39, 2, 1, stLt);
+      px.r(18, 40, 1, 3, stDk);
+      px.r(1, 38, 1, 2, lfDk);
+      px.p(1, 37, flHi);
+      px.r(18, 38, 1, 2, lfDk);
+      px.p(18, 37, fl);
+      // Dar üçgen beşik kiremit çatı (y=6..15 — keskin üçgen kalkan + çıkıntılı saçak!).
+      for (var y = 6; y <= 14; y++) {
+        final span = y - 6; // 0..8 -> genişlik 2..18
+        final x0 = 9 - span, x1 = 10 + span;
         for (var x = x0; x <= x1; x++) {
-          final isLeft = x < 10;
-          var col = isLeft ? _shingleHi : _shingleDk;
-          if (y.isOdd) col = isLeft ? _shingle : _shingleDp;
-          if (x == 9 || x == 10) col = _shingleHi;
-          if (t.winter && x >= x0 + 1 && x <= x1 - 1 && y <= 21) {
-            col = isLeft ? _white : _snowSh;
+          final onSlope = (x <= x0 + 2 || x >= x1 - 2 || y <= 8);
+          Color col;
+          if (onSlope) {
+            col = x < 10
+                ? (y.isEven ? _shingleHi : _shingle)
+                : (y.isEven ? _shingle : _shingleDk);
+            if (x == x0 || x == x1) col = _shingleDp;
+          } else {
+            // Kalkan alınlığı (gölgeli ahşap üçgen içi).
+            col = y <= 11 ? _woodDk : _wood;
+            if (y == 13) col = _woodDp;
+          }
+          if (t.winter && onSlope && y <= 12) {
+            col = x < 10 ? _white : _snowSh;
           }
           px.p(x, y, col);
         }
       }
-      // Ön kalkan üçgen alınlık gölgesi (y=21..24).
-      px.r(4, 23, 12, 2, _woodDp);
-      px.r(6, 22, 8, 1, _woodDk);
-      px.r(8, 21, 4, 1, _wood);
+      px.r(3, 14, 14, 1, _woodDp);
+      // Minderli oturak (ortalanmış, her iki yanda net çim boşluğu!).
+      px.r(7, 27, 2, 9, _wood);
+      px.r(7, 27, 1, 9, _woodLt);
+      px.r(9, 28, 2, 4, _sage);
+      px.p(9, 28, _sageHi);
+      px.r(9, 32, 4, 2, _cream);
+      px.r(9, 32, 4, 1, _creamHi);
+      px.r(8, 34, 5, 2, _wood);
+      px.r(8, 35, 5, 1, _woodDk);
+      px.r(9, 31, 4, 1, _woodLt);
       px.outline(_k);
-      for (var y = 25; y <= 34; y++) {
+      // Pirinç zincir (kalkan kirişinden düz inip oturağa bağlanır).
+      for (var y = 16; y <= 27; y++) {
         px.p(10, y, y.isEven ? _brassHi : _brass);
       }
+      px.p(9, 28, _brassHi);
+      px.p(11, 28, _brass);
+      px.p(11, 29, _brassHi);
+      px.p(12, 30, _brass);
 
     case 4:
-      // L4: Ferforje & güllü tente salıncak yandan + saçak altında fener!
-      px.r(4, 18, 2, 23, _iron);
-      px.r(14, 18, 2, 23, _ironDk);
-      px.r(3, 40, 4, 3, _ironDk);
-      px.r(13, 40, 4, 3, _ironDk);
-      for (final (vx, vy) in const [(4, 26), (4, 34), (14, 28), (14, 35)]) {
-        px.r(vx, vy, 2, 2, lf);
-        px.p(vx, vy, flHi);
+      // L4: Ferforje & güllü açık çerçeve, ince kalkan çizgili tente, arka perde & fener!
+      // Arka (sol) taraftan sarkan ince gül kumaş kenarı (orta boşluğu kapatmaz!).
+      px.r(1, 14, 2, 14, _roseDk);
+      px.r(1, 14, 1, 13, _rose);
+      px.r(1, 22, 2, 1, _ironHi);
+      // Ferforje A-sütunlar (açık kafes yapısı).
+      for (var y = 14; y <= 40; y++) {
+        final f = (y - 14) / 26.0;
+        final lx = (3.8 - f * 1.8).round();
+        final rx = (14.4 + f * 1.8).round();
+        px.r(lx, y, 2, 1, _iron);
+        px.p(lx, y, _ironHi);
+        px.r(rx, y, 2, 1, _iron);
+        px.p(rx + 1, y, _ironDk);
       }
-      // Kadife oturak.
-      px.r(6, 24, 2, 13, _iron);
-      px.r(8, 25, 5, 12, _rose);
-      px.r(8, 25, 2, 12, _roseHi);
-      // Dalgalı gül tente (y=3..23, kalkan alınlıklı).
-      for (var y = 3; y <= 22; y++) {
-        final topTaper = y < 6 ? (6 - y) : 0;
-        final stripe = ((y - 3) ~/ 3).isEven;
-        for (var x = 2 + topTaper; x <= 17 - topTaper; x++) {
+      px.r(1, 40, 4, 3, _ironDk);
+      px.r(1, 40, 2, 1, _ironHi);
+      px.r(15, 40, 4, 3, _ironDk);
+      px.r(15, 40, 2, 1, _ironHi);
+      // Sütunlara sarılan güller.
+      for (final (vx, vy) in const [(3, 21), (2, 31), (15, 22), (16, 32)]) {
+        px.r(vx, vy, 2, 2, lfDk);
+        px.p(vx, vy, flHi);
+        px.p(vx + 1, vy + 1, fl);
+      }
+      // İnce kalkan/tente çatısı (y=5..14 — dar üçgen çatı + dalgalı saçak!).
+      for (var y = 5; y <= 13; y++) {
+        final span = y - 5; // 0..8 -> genişlik 2..18
+        final x0 = 9 - span, x1 = 10 + span;
+        for (var x = x0; x <= x1; x++) {
+          final stripe = ((x - 1) ~/ 2).isEven;
           var col = stripe ? _rose : _cream;
-          if (x < 9) col = stripe ? _roseHi : _creamHi;
-          if (x > 13) col = stripe ? _roseDk : _creamMid;
-          if (t.winter && x >= 3 + topTaper && x <= 16 - topTaper && y <= 20) {
-            col = x < 9 ? _white : _snow;
-          }
+          if (y <= 7) col = stripe ? _roseHi : _creamHi;
+          if (y >= 12) col = stripe ? _roseDk : _creamMid;
+          if (t.winter && y <= 11) col = x < 10 ? _white : _snow;
           px.p(x, y, col);
         }
       }
-      // Dalgalı saçak.
-      for (var x = 2; x <= 17; x++) {
-        if (x % 3 != 0) px.p(x, 23, _roseDk);
+      // Dalgalı tente saçağı.
+      for (var x = 1; x <= 18; x++) {
+        if (x % 3 != 0) px.p(x, 14, _roseDk);
       }
-      // Saçak altından sarkan fener (çatı üstünde değil, altında!).
-      _lanternBody(px, 11, 24, t, gold: false);
+      // Saçak altından serbest sarkan küçük fener (direğe yapışmaz!).
+      _lanternBody(px, 11, 15, t, gold: false);
+      // Kadife minderli oturak (her iki yanda net çim boşluğu!).
+      px.r(7, 27, 2, 9, _iron);
+      px.r(7, 27, 1, 8, _ironHi);
+      px.r(9, 28, 2, 4, _red);
+      px.p(9, 28, _redHi);
+      px.r(9, 32, 4, 3, _rose);
+      px.r(9, 32, 4, 1, _roseHi);
+      px.r(9, 34, 4, 1, _roseDk);
+      px.r(8, 35, 5, 1, _ironDk);
       px.outline(_k);
-      _lanternLight(px, 11, 24, t);
+      // Ferforje zincir (dış hattan sonra).
+      for (var y = 15; y <= 27; y++) {
+        px.p(9, y, y.isEven ? _ironHi : _iron);
+      }
+      px.p(10, 28, _iron);
+      px.p(11, 29, _ironHi);
+      px.p(12, 30, _iron);
+      _lanternLight(px, 11, 15, t);
 
     default:
-      // L5: Kraliyet kanopi salıncak yandan (tam pay: y=0..43)!
-      px.r(4, 18, 2, 23, _mrb);
-      px.r(4, 18, 1, 23, _mrbHi);
-      px.r(14, 18, 2, 23, _mrbDk);
-      px.r(3, 39, 4, 4, _mrbMid);
-      px.r(13, 39, 4, 4, _mrbDk);
-      // İpek perde ön köşede.
-      px.r(14, 24, 2, 14, _rose);
-      px.r(14, 31, 2, 1, _gold);
-      // Kraliyet yakut koltuk (sağa bakar, açık kemer altında net!).
-      px.r(6, 24, 2, 13, _mrb);
-      px.r(8, 25, 5, 12, _red);
-      px.r(8, 25, 2, 12, _redHi);
-      px.r(8, 36, 5, 2, _gold);
-      // Kubbeli yakut & altın çatı (y=4..24, kalkan alınlıklı).
-      for (var y = 4; y <= 23; y++) {
-        final topTaper = y < 7 ? (7 - y) : 0;
-        for (var x = 2 + topTaper; x <= 17 - topTaper; x++) {
+      // L5: Kraliyet kanopi salıncak yandan (dar kubbeli çatı, arka ipek perde,
+      // mermer sütunlar, yakut minder kenarı, altın zincir ve saçak peri ışıkları)!
+      // Arka (sol) taraftan dökülen gül ipek perde (altın bağcıklı, sağ taraf tamamen açık!).
+      px.r(1, 14, 3, 21, _rose);
+      px.r(1, 14, 1, 20, _roseHi);
+      px.r(3, 14, 1, 20, _roseDk);
+      px.r(1, 24, 3, 1, _gold);
+      px.r(1, 26, 2, 10, _roseDk);
+      // Mermer sütunlar & kaideler (geniş şeffaf orta açıklık!).
+      px.r(3, 14, 2, 25, _mrb);
+      px.r(3, 14, 1, 25, _mrbHi);
+      px.r(3, 14, 2, 1, _gold);
+      px.r(15, 14, 2, 25, _mrb);
+      px.r(15, 14, 1, 25, _mrbHi);
+      px.r(16, 14, 1, 25, _mrbDk);
+      px.r(15, 14, 2, 1, _gold);
+      // Mermer plinth kaideler.
+      px.r(1, 39, 5, 4, _mrbMid);
+      px.r(1, 39, 3, 1, _mrbHi);
+      px.r(2, 38, 3, 1, _gold);
+      px.r(14, 39, 5, 4, _mrbMid);
+      px.r(14, 39, 3, 1, _mrbHi);
+      px.r(18, 40, 1, 3, _mrbDk);
+      px.r(15, 38, 3, 1, _gold);
+      // Dar kubbeli yakut & altın kanopi (y=4..13, ince kalkan profil!).
+      for (var y = 4; y <= 11; y++) {
+        final span = ((y - 3) * 1.15).round().clamp(2, 8);
+        final x0 = 9 - span, x1 = 10 + span;
+        for (var x = x0; x <= x1; x++) {
           var col = x < 10 ? _red : _redDk;
-          if (x < 7) col = _redHi;
-          if (y % 6 == 0) col = _gold;
-          if (t.winter && x >= 3 + topTaper && x <= 16 - topTaper && y <= 21) {
-            col = x < 9 ? _white : _snow;
-          }
+          if (y <= 7 && x < 11) col = _redHi;
+          if (x == 9 || x == 10 || (x - 9).abs() == 5) col = _gold;
+          if (t.winter && y <= 9) col = x < 10 ? _white : _snow;
           px.p(x, y, col);
         }
       }
-      px.r(2, 23, 16, 2, _gold);
-      px.r(2, 23, 9, 1, _goldHi);
-      px.r(16, 7, 2, 17, _gold);
-      px.r(16, 7, 1, 17, _goldHi);
+      // Altın korniş & köşe topuzları.
+      px.r(1, 12, 18, 2, _gold);
+      px.r(1, 12, 9, 1, _goldHi);
+      px.r(12, 13, 7, 1, _goldDk);
+      px.p(1, 11, _goldHi);
+      px.p(18, 11, _gold);
+      // Tepe altın kalp tacı (y=0..4).
       _heartCrest(px, 10, 0, t, goldFrame: true);
+      // Kraliyet yakut & altın salıncak koltuğu (ortalanmış, her iki yanı açık!).
+      px.r(7, 26, 2, 10, _mrb);
+      px.r(7, 26, 1, 10, _mrbHi);
+      px.r(7, 26, 2, 1, _gold);
+      px.r(9, 27, 2, 4, _roseHi);
+      px.p(9, 27, _creamHi);
+      px.r(9, 31, 4, 4, _red);
+      px.r(9, 31, 4, 1, _redHi);
+      px.r(9, 34, 4, 1, _redDk);
+      px.r(8, 35, 5, 1, _gold);
+      px.p(8, 35, _goldHi);
       px.outline(_k);
+      // Altın zincir (kanopiden düz inip koltuğa bağlanır).
+      for (var y = 15; y <= 26; y++) {
+        px.p(10, y, y.isEven ? _goldHi : _gold);
+      }
+      px.p(9, 27, _goldHi);
+      px.p(11, 27, _gold);
+      px.p(11, 28, _goldHi);
+      px.p(12, 29, _gold);
+      px.p(12, 30, _goldHi);
+      // Tepe yakut taş ve saçak boyunca peri ışıkları!
       _gem(px, 10, 1, t);
       for (final (lx, ly, r) in const [
-        (17, 10, false),
-        (17, 16, true),
-        (17, 22, false),
-        (8, 25, true),
-        (13, 25, false),
+        (4, 14, false),
+        (7, 15, true),
+        (10, 14, false),
+        (13, 15, true),
+        (16, 14, false),
       ]) {
         _fairyLight(px, lx, ly, t, rose: r);
       }
       if (t.dark) {
-        px.c.glow(11.0, 26.0, 6.0, 6.0, const Color(0xFFFFD688), 0.28,
+        px.c.glow(10.0, 15.0, 7.0, 4.0, const Color(0xFFFFD688), 0.25,
             steps: 2);
       }
   }
-  _groundShadow(px, 4, 43, 12);
+  _groundShadow(px, 2, 43, 16);
 }
 
 void _swingBack(GPx px, int lv, GardenTime t) {
@@ -3159,153 +3274,303 @@ void _fenceFrontBack(GPx px, int v, bool back, int lv, GardenTime t) {
 
 void _fenceSide(GPx px, int v, int lv, GardenTime t) {
   // Sağ yan (6×40, ax=3, ay=39): dikey adım fh=24 ile KESİNTİSİZ DÖŞENİR!
-  // Arka direk zemin y=15, ön direk zemin y=39 (15 + 24 = 39).
-  // Önü SAĞA bakar: çıtalar/süslemeler sağ yüzde (x=3..4), kuşaklar solda (x=1..2).
+  // Her 8 px'de bir direk/çıta dizilir (y=11, 19, 27, 35 → 11+24=35):
+  //   y=11..15 arka ana direk (6 px geniş düz kapak + y=8..10 alem/fener)
+  //   y=16..18 açık aralık (iki ince dikey ray x=1 ve x=5, ortada 3 px çim boşluğu!)
+  //   y=19..23 1. ara çıta (1 px keskin sivri sivri tepe x=3 + düz kenar + düz alt gölge)
+  //   y=24..26 açık aralık
+  //   y=27..31 2. ara çıta
+  //   y=32..34 açık aralık (+ y=32..34 ön ana direk alemi/feneri)
+  //   y=35..39 ön ana direk (arka ana direkle birebir örtüşür!)
   final (stHi, stLt, stMd, stDk, _) = _stone(t);
+  final (_, fl, _) = _bloom(t, alt: v == 1);
 
-  void drawPostPair(void Function(int baseY) paintPost) {
-    paintPost(15);
-    paintPost(39);
+  void drawRails(int y0, int y1, Color leftCol, Color rightCol,
+      {Color? outerLeft}) {
+    for (var y = y0; y <= y1; y++) {
+      if (outerLeft != null) px.p(0, y, outerLeft);
+      px.p(1, y, leftCol);
+      px.p(5, y, rightCol);
+    }
+  }
+
+  /// 5 px yüksekliğinde keskin 1 px sivri sivri tepeli çıta + düz alt gölge.
+  /// İki ray (x=1, x=5) keskin sivri tepenin iki yanından akmaya devam eder!
+  void drawSharpPicket(
+      int topY, Color hi, Color md, Color dk, Color railL, Color railR,
+      {Color? outerLeft}) {
+    // y0: 1 px keskin sivri tepe (x=3), iki yanında boşluk (x=2, x=4) + raylar (x=1, x=5).
+    if (outerLeft != null) px.p(0, topY, outerLeft);
+    px.p(1, topY, railL);
+    px.p(3, topY, t.winter ? _white : hi);
+    px.p(5, topY, railR);
+    // y0+1: 3 px sivri üçgen omuz (x=2..4), düz dış kenar (x=1, x=5).
+    if (outerLeft != null) px.p(0, topY + 1, outerLeft);
+    px.p(1, topY + 1, _k);
+    px.p(2, topY + 1, t.winter ? _white : hi);
+    px.p(3, topY + 1, t.winter ? _white : hi);
+    px.p(4, topY + 1, t.winter ? _snow : md);
+    px.p(5, topY + 1, _k);
+    // y0+2: düz gövde.
+    if (outerLeft != null) px.p(0, topY + 2, outerLeft);
+    px.p(1, topY + 2, _k);
+    px.p(2, topY + 2, hi);
+    px.p(3, topY + 2, md);
+    px.p(4, topY + 2, dk);
+    px.p(5, topY + 2, _k);
+    // y0+3: düz alt gövde.
+    if (outerLeft != null) px.p(0, topY + 3, outerLeft);
+    px.p(1, topY + 3, _k);
+    px.p(2, topY + 3, md);
+    px.p(3, topY + 3, dk);
+    px.p(4, topY + 3, dk);
+    px.p(5, topY + 3, _k);
+    // y0+4: düz yatay çıta altı gölgesi (yuvarlak değil, köşeli!).
+    if (outerLeft != null) px.p(0, topY + 4, outerLeft);
+    px.r(1, topY + 4, 5, 1, _k);
+  }
+
+  /// 5 px yüksekliğinde düz kapaklı ana direk (y=11..15 ve y=35..39).
+  void drawPost(int topY, Color hi, Color md, Color dk,
+      {Color? capCol, Color? baseCol}) {
+    px.p(0, topY, _k);
+    px.r(1, topY, 4, 1, capCol ?? hi);
+    if (capCol == null) {
+      px.p(3, topY, md);
+      px.p(4, topY, dk);
+    }
+    px.p(5, topY, _k);
+    for (var dy = 1; dy <= 2; dy++) {
+      px.p(0, topY + dy, _k);
+      px.p(1, topY + dy, hi);
+      px.p(2, topY + dy, dy == 1 ? hi : md);
+      px.p(3, topY + dy, md);
+      px.p(4, topY + dy, dk);
+      px.p(5, topY + dy, _k);
+    }
+    px.p(0, topY + 3, _k);
+    px.r(1, topY + 3, 4, 1, baseCol ?? dk);
+    if (baseCol != null) px.p(1, topY + 3, _lt(baseCol, .2));
+    px.p(5, topY + 3, _k);
+    px.r(0, topY + 4, 6, 1, _k);
+    if (t.winter) {
+      px.p(1, topY, _white);
+      px.p(2, topY, _white);
+      px.p(3, topY, _snow);
+    }
   }
 
   switch (lv) {
     case 1:
-      // L1: v0 beyaz çıta, v1 rustik kütük (y=7..39).
+      // L1: v0 klasik beyaz çıtalı çit, v1 rustik kütük çit (3 px geniş şeffaf boşluk!).
       final cHi = v == 0 ? _creamHi : _woodLt;
       final cMd = v == 0 ? _cream : _bark;
       final cDk = v == 0 ? _creamDk : _barkDk;
-      // Arka→ön kuşaklar (y=10..34 ve y=13..37).
-      px.r(2, 10, 2, 25, cMd);
-      px.r(2, 10, 1, 25, cHi);
-      px.r(2, 14, 2, 24, cDk);
-      // Ara çıtalar (v0: 3 çıta; v1: orta destek direği).
-      if (v == 0) {
-        for (final y0 in const [15, 21, 27]) {
-          px.r(3, y0, 2, 8, cHi);
-          px.r(4, y0 + 1, 1, 7, cMd);
+      final rL = v == 0 ? _k : _barkDk;
+      final rR = v == 0 ? _creamDk : _wood;
+      drawRails(16, 18, rL, rR);
+      drawRails(24, 26, rL, rR);
+      drawRails(32, 34, rL, rR);
+      for (final py in const [19, 27]) {
+        if (v == 0) {
+          drawSharpPicket(py, cHi, cMd, cDk, rL, rR);
+        } else {
+          // v1: Rustik ahşap kütük kazık.
+          px.p(1, py, rL);
+          px.p(3, py, t.winter ? _white : _woodLt);
+          px.p(5, py, rR);
+          px.p(1, py + 1, _k);
+          px.p(2, py + 1, _wood);
+          px.p(3, py + 1, _bark);
+          px.p(4, py + 1, _barkDk);
+          px.p(5, py + 1, _k);
+          px.p(1, py + 2, _k);
+          px.p(2, py + 2, _bark);
+          px.p(3, py + 2, _barkDk);
+          px.p(4, py + 2, _barkDk);
+          px.p(5, py + 2, _k);
+          px.r(1, py + 3, 5, 1, _k);
+          px.p(1, py + 4, rL);
+          px.p(5, py + 4, rR);
         }
-      } else {
-        px.r(2, 19, 2, 9, _bark);
-        px.r(2, 19, 1, 9, _wood);
       }
-      drawPostPair((gy) {
-        px.r(1, gy - 8, 4, 9, cMd);
-        px.r(1, gy - 8, 2, 9, cHi);
-        px.r(4, gy - 8, 1, 9, cDk);
-        if (t.winter) px.r(1, gy - 8, 4, 1, _white);
-      });
-      px.outline(_k);
+      for (final py in const [11, 35]) {
+        drawPost(py, cHi, cMd, cDk);
+      }
 
     case 2:
-      // L2: Boyalı çerçeveli çit + pirinç topuzlar.
+      // L2: Boyalı çerçeveli çit + pirinç topuzlu direkler + taş altlık!
       final pHi = v == 0 ? _creamHi : _sageHi;
       final pMd = v == 0 ? _cream : _sage;
       final pDk = v == 0 ? _creamDk : _sageDk;
-      px.r(2, 8, 2, 26, pMd);
-      px.r(2, 13, 2, 24, pDk);
-      for (final y0 in const [13, 19, 25]) {
-        px.r(3, y0, 2, 9, pHi);
-        px.r(4, y0, 1, 9, pMd);
+      final rL = v == 0 ? _k : _parkDp;
+      drawRails(16, 18, rL, pDk);
+      drawRails(24, 26, rL, pDk);
+      drawRails(32, 34, rL, pDk);
+      for (final py in const [19, 27]) {
+        drawSharpPicket(py, pHi, pMd, pDk, rL, pDk);
       }
-      drawPostPair((gy) {
-        px.r(1, gy - 10, 4, 11, pMd);
-        px.r(1, gy - 10, 2, 11, pHi);
-        px.r(4, gy - 10, 1, 11, pDk);
-        px.r(1, gy - 1, 4, 2, stMd);
-        px.r(2, gy - 11, 2, 1, _brassHi);
-        if (t.winter) px.r(1, gy - 10, 4, 1, _white);
-      });
-      px.outline(_k);
+      for (final py in const [11, 35]) {
+        drawPost(py, pHi, pMd, pDk, baseCol: stMd);
+        // Sivri pirinç topuz (py-2..py-1: y=9..10 ve y=33..34).
+        px.p(2, py - 1, _k);
+        px.p(3, py - 1, _brassHi);
+        px.p(4, py - 1, _k);
+        px.p(3, py - 2, _brass);
+      }
 
     case 3:
-      // L3: Taş sütunlar + taş bordür + kavisli çıta.
+      // L3: Sol kenar taş taban şeridi + taş sütunlar + sivri sivri çıtalar + çiçek!
       final pHi = v == 0 ? _creamHi : _woodHi;
       final pMd = v == 0 ? _cream : _wood;
+      final pDk = v == 0 ? _creamDk : _woodDk;
       final sHi = v == 0 ? stHi : const Color(0xFFEBD8B8);
+      final sLt = v == 0 ? stLt : const Color(0xFFD4BC96);
       final sMd = v == 0 ? stMd : const Color(0xFFB49872);
       final sDk = v == 0 ? stDk : const Color(0xFF8A7050);
-      // Sürekli taş bordür (y=13..37).
-      px.r(1, 13, 4, 25, sMd);
-      px.r(1, 13, 1, 25, sHi);
-      px.r(4, 13, 1, 25, sDk);
-      // Çıtalar üstünde.
-      px.r(2, 7, 2, 26, pMd);
-      px.r(3, 6, 2, 26, pHi);
-      drawPostPair((gy) {
-        px.r(1, gy - 12, 4, 13, sMd);
-        px.r(1, gy - 12, 2, 13, sHi);
-        px.r(4, gy - 12, 1, 13, sDk);
-        px.r(2, gy - 13, 2, 1, _brassHi);
-        if (t.winter) px.r(1, gy - 12, 4, 1, _white);
-      });
-      px.outline(_k);
+      for (final (y0, y1) in const [(16, 18), (24, 26), (32, 34)]) {
+        drawRails(y0, y1, sMd, pDk, outerLeft: _k);
+        px.p(1, y0, sLt);
+      }
+      for (final py in const [19, 27]) {
+        drawSharpPicket(py, pHi, pMd, pDk, sMd, pDk, outerLeft: _k);
+        // Taş alt taban ve çiçek noktası.
+        px.p(1, py + 2, sLt);
+        px.p(1, py + 3, sMd);
+        px.p(2, py + 3, sDk);
+        px.p(2, py + 2, fl);
+      }
+      for (final py in const [11, 35]) {
+        drawPost(py, sHi, sMd, sDk, capCol: sHi, baseCol: sDk);
+        px.p(2, py - 1, _k);
+        px.p(3, py - 1, _brassHi);
+        px.p(4, py - 1, _k);
+        px.p(3, py - 2, _brass);
+      }
 
     case 4:
-      // L4: Tuğla duvar + ferforje + sütun fenerleri!
+      // L4: Tuğla taban şeridi + keskin ferforje sivri mızraklar + sütun fenerleri!
       final bHi = v == 0 ? _brickHi : const Color(0xFFD8A878);
       final bMd = v == 0 ? _brick : const Color(0xFFB88454);
       final bDk = v == 0 ? _brickDk : const Color(0xFF885C34);
       final mHi = v == 0 ? _ironHi : _brassHi;
       final mMd = v == 0 ? _iron : _brass;
-      // Sürekli tuğla alçak duvar (y=10..35).
-      px.r(1, 10, 4, 26, bMd);
-      px.r(1, 10, 1, 26, bHi);
-      px.r(4, 10, 1, 26, bDk);
-      // Ferforje üst ray ve parmaklık (y=4..30).
-      px.r(2, 5, 2, 26, mMd);
-      px.r(3, 4, 1, 26, mHi);
-      drawPostPair((gy) {
-        px.r(1, gy - 11, 4, 12, bMd);
-        px.r(1, gy - 11, 2, 12, bHi);
-        px.r(4, gy - 11, 1, 12, bDk);
-        px.r(1, gy - 11, 4, 1, stHi);
-        // Sütun feneri.
-        px.r(2, gy - 14, 2, 3, mMd);
-        px.p(2, gy - 13, _white);
-        px.p(3, gy - 13, _white);
-        if (t.winter) px.r(1, gy - 14, 4, 1, _white);
-      });
-      px.outline(_k);
+      final mDk = v == 0 ? _ironDk : _brassDk;
+      for (final (y0, y1) in const [(16, 18), (24, 26), (32, 34)]) {
+        drawRails(y0, y1, bMd, mMd, outerLeft: _k);
+        px.p(1, y0, bHi);
+        px.p(1, y1, bDk);
+      }
+      for (final py in const [19, 27]) {
+        // Keskin sivri demir mızrak ucu + taş harpuşta + tuğla taban!
+        px.p(0, py, _k);
+        px.p(1, py, bMd);
+        px.p(3, py, t.winter ? _white : mHi);
+        px.p(5, py, mMd);
+        px.p(0, py + 1, _k);
+        px.p(1, py + 1, bHi);
+        px.p(2, py + 1, mHi);
+        px.p(3, py + 1, mMd);
+        px.p(4, py + 1, mDk);
+        px.p(5, py + 1, _k);
+        px.p(0, py + 2, _k);
+        px.p(1, py + 2, stHi);
+        px.p(2, py + 2, stLt);
+        px.p(3, py + 2, mMd);
+        px.p(4, py + 2, mDk);
+        px.p(5, py + 2, _k);
+        px.p(0, py + 3, _k);
+        px.p(1, py + 3, bHi);
+        px.p(2, py + 3, bMd);
+        px.p(3, py + 3, bMd);
+        px.p(4, py + 3, bDk);
+        px.p(5, py + 3, _k);
+        px.r(0, py + 4, 6, 1, _k);
+      }
+      // Tuğla köşe babaları + tepe fenerleri (y=8..10 ve y=32..34).
+      for (final py in const [11, 35]) {
+        drawPost(py, bHi, bMd, bDk, capCol: stHi, baseCol: bDk);
+        px.r(2, py - 3, 3, 1, _k);
+        px.p(1, py - 2, mMd);
+        px.p(2, py - 2, _white);
+        px.p(3, py - 2, _white);
+        px.p(4, py - 2, mDk);
+        px.p(1, py - 1, _k);
+        px.p(2, py - 1, mMd);
+        px.p(3, py - 1, mDk);
+        px.p(4, py - 1, _k);
+        if (t.winter) {
+          px.p(2, py - 3, _white);
+          px.p(3, py - 3, _snow);
+        }
+      }
       if (t.dark) {
-        for (final gy in const [15, 39]) {
-          px.lit(2, gy - 13, 2, 1, _glowCore);
-          px.lit(1, gy - 14, 4, 3, _glowHalo);
+        for (final py in const [11, 35]) {
+          px.lit(1, py - 3, 4, 3, _glowHalo);
+          px.lit(2, py - 2, 2, 1, _glowCore);
         }
       }
 
     default:
-      // L5: Mermer sütunlar + altın alem + kalp korkuluk + peri ışıkları (y=0..39)!
+      // L5: Mermer taban + sivri altın alem + pembe kalp detaylı korkuluk + peri ışıkları!
       final mHi = v == 0 ? _mrbHi : _pmrbHi;
       final mMd = v == 0 ? _mrb : _pmrb;
       final mMid = v == 0 ? _mrbMid : _pmrbMid;
       final mDk = v == 0 ? _mrbDk : _pmrbDk;
-      // Mermer duvar tabanı.
-      px.r(1, 12, 4, 26, mMid);
-      px.r(1, 12, 1, 26, mHi);
-      px.r(4, 12, 1, 26, mDk);
-      // Mermer-altın üst korkuluk.
-      px.r(2, 5, 3, 26, mMd);
-      px.r(2, 5, 1, 26, mHi);
-      px.r(4, 5, 1, 26, _gold);
-      // Ortada minik kırmızı kalp detayı.
-      px.r(3, 19, 2, 3, _red);
-      px.p(3, 19, _roseHi);
-      drawPostPair((gy) {
-        px.r(1, gy - 12, 4, 13, mMd);
-        px.r(1, gy - 12, 2, 13, mHi);
-        px.r(4, gy - 12, 1, 13, mDk);
-        px.r(1, gy - 12, 4, 1, _gold);
-        // Uzun altın alem (gy=15 → y=0..2, gy=39 → y=24..26).
-        px.r(2, gy - 14, 2, 2, _gold);
-        px.p(2, gy - 15, _goldHi);
-        px.p(3, gy - 15, _gold);
-      });
-      px.outline(_k);
-      for (final (ly, r) in const [(14, false), (20, true), (26, false)]) {
-        _fairyLight(px, 4, ly, t, rose: r, halo: false);
+      for (final (y0, y1) in const [(16, 18), (24, 26), (32, 34)]) {
+        drawRails(y0, y1, mMid, _gold, outerLeft: _k);
+        px.p(1, y0, mHi);
+        px.p(5, y0, _goldHi);
+      }
+      // Pembe kalp detaylı mermer korkuluk birimleri (y=19..23 ve y=27..31).
+      for (final py in const [19, 27]) {
+        px.p(0, py, _k);
+        px.p(1, py, mHi);
+        px.p(3, py, t.winter ? _white : _goldHi);
+        px.p(5, py, _gold);
+        px.p(0, py + 1, _k);
+        px.p(1, py + 1, mHi);
+        px.p(2, py + 1, _roseHi);
+        px.p(3, py + 1, _rose);
+        px.p(4, py + 1, _roseHi);
+        px.p(5, py + 1, _k);
+        px.p(0, py + 2, _k);
+        px.p(1, py + 2, mMd);
+        px.p(2, py + 2, _red);
+        px.p(3, py + 2, _red);
+        px.p(4, py + 2, _roseDk);
+        px.p(5, py + 2, _k);
+        px.p(0, py + 3, _k);
+        px.p(1, py + 3, mHi);
+        px.p(2, py + 3, mMid);
+        px.p(3, py + 3, _gold);
+        px.p(4, py + 3, _goldDk);
+        px.p(5, py + 3, _k);
+        px.r(0, py + 4, 6, 1, _k);
+      }
+      // Mermer köşe sütunları + sivri altın alemler (y=8..10 ve y=32..34)!
+      for (final py in const [11, 35]) {
+        drawPost(py, mHi, mMd, mDk, capCol: _gold, baseCol: mMid);
+        px.p(2, py - 3, _k);
+        px.p(3, py - 3, _goldHi);
+        px.p(4, py - 3, _k);
+        px.p(1, py - 2, _k);
+        px.p(2, py - 2, _goldHi);
+        px.p(3, py - 2, _gold);
+        px.p(4, py - 2, _k);
+        px.p(1, py - 1, _k);
+        px.p(2, py - 1, _goldHi);
+        px.p(3, py - 1, _gold);
+        px.p(4, py - 1, _goldDk);
+        px.p(5, py - 1, _k);
+      }
+      // Peri ışıkları ve parlayan kalp taşı.
+      for (final (ly, r) in const [(17, false), (25, true)]) {
+        _fairyLight(px, 5, ly, t, rose: r, halo: false);
       }
       if (t.dark) {
-        px.lit(3, 20, 2, 1, _gemLitCore);
+        px.lit(2, 20, 2, 1, _gemLitCore);
+        px.lit(2, 28, 2, 1, _gemLitCore);
       }
   }
 }
@@ -3631,8 +3896,8 @@ void _hedgeSide(GPx px, int v, int lv, GardenTime t) {
       px.r(1, 33, 6, 4, baseMd);
       px.r(1, 33, 6, 1, baseHi ?? baseMd);
       px.r(1, 36, 6, 1, baseDk ?? baseMd);
-      // Sağ kenarda sürekli bordür şeridi (önü sağa bakar!).
-      px.r(6, yTop + 6, 1, 31 - yTop - 6, baseMd);
+      // Sağ kenarda baştan sona kesintisiz bordür şeridi (önü sağa bakar!).
+      px.r(6, yTop, 1, 33 - yTop, baseMd);
     }
   }
 
@@ -3655,8 +3920,9 @@ void _hedgeSide(GPx px, int v, int lv, GardenTime t) {
   switch (lv) {
     case 1:
       // L1: Doğal, daha ince ve hafif dağınık çalı (x = 2..5 + yaprak çıkıntıları, y = 9..36).
+      // 24 px dikey adımda dikişsiz birleşim için ön yüz y>=33 (24+9=33) başlar!
       for (var y = 9; y <= 36; y++) {
-        final isFront = y >= 31;
+        final isFront = y >= 33;
         final py = (y - 9) % 8;
         final x0 = (py == 2 || py == 3) ? 1 : 2;
         final x1 = (py == 5 || py == 6) ? 6 : 5;
@@ -3671,25 +3937,27 @@ void _hedgeSide(GPx px, int v, int lv, GardenTime t) {
         }
       }
       if (t.winter) {
-        for (var y = 9; y <= 30; y++) {
+        for (var y = 9; y <= 32; y++) {
           px.r(2, y, 3, 1, y % 4 == 0 ? _white : _snow);
         }
       }
       if (v == 1) {
-        for (var y = 11; y <= 33; y += 6) {
+        for (var y = 11; y <= 29; y += 6) {
           px.p(2, y, (y ~/ 6).isEven ? flHi : fl2Hi);
           px.p(3, y, (y ~/ 6).isEven ? fl : fl2);
         }
       }
-      // Doğal kontur: sol, sağ ve alt dış hat (üst y=9 dikişsiz birleşim için açık).
-      for (var y = 9; y <= 37; y++) {
-        for (var x = 0; x < 8; x++) {
-          if (px.c.pixel(x, y).a != 0) continue;
-          final hitL = x > 0 && px.c.pixel(x - 1, y).a > 0;
-          final hitR = x < 7 && px.c.pixel(x + 1, y).a > 0;
-          final hitU = y == 37 && px.c.pixel(x, 36).a > 0;
-          if (hitL || hitR || hitU) px.p(x, y, _k);
-        }
+      // Doğal kontur: sol ve sağ kenar yaprak sınırına tam oturur, alt dış hat
+      // yalnızca gövde genişliğince çizilir (y+24 bindirmesinde çıkıntı/dikiş bırakmaz).
+      for (var y = 9; y <= 36; y++) {
+        final py = (y - 9) % 8;
+        final x0 = (py == 2 || py == 3) ? 1 : 2;
+        final x1 = (py == 5 || py == 6) ? 6 : 5;
+        px.p(x0 - 1, y, _k);
+        px.p(x1 + 1, y, _k);
+      }
+      for (var x = 2; x <= 5; x++) {
+        px.p(x, 37, _k);
       }
 
     case 2:
@@ -3778,7 +4046,7 @@ void _hedgeSide(GPx px, int v, int lv, GardenTime t) {
         (10, false),
         (16, true),
         (22, false),
-        (31, true),
+        (34, false),
       ]) {
         _fairyLight(px, 5, ly, t, rose: r, halo: false);
       }

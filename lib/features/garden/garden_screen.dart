@@ -311,8 +311,8 @@ class _GardenScreenState extends State<GardenScreen>
     if (kind == null) return;
     final center = _screenToWorld(Offset(_view.width / 2, _view.height / 2));
     final cx = center.dx.round(), cy = (center.dy - _layout.ground).round();
-    final probe =
-        GardenItem('shop-probe', inv.kind, cx, cy, variant: inv.variant);
+    final probe = GardenItem('shop-probe', inv.kind, cx, cy,
+        variant: inv.variant, dir: normFacing(inv.kind, inv.stashDir));
     // Resmin tamamı (yalnız ayak izi değil): yeni eşya başka bir eşyanın
     // önüne ya da arkasına binmesin. Önce tam boşluk, yoksa ayak izi yeter.
     Rectangle<int> art(GardenItem it) {
@@ -350,12 +350,13 @@ class _GardenScreenState extends State<GardenScreen>
       _say('Burada boş yer yok. Bahçeyi kaydırıp yeniden dene.');
       return;
     }
-    final ok = await WalletStore.instance.place(inv.id, spot.$1, spot.$2);
+    final ok = await WalletStore.instance
+        .place(inv.id, spot.$1, spot.$2, dir: probe.dir);
     if (!mounted) return;
     if (ok) {
       _sfx('heart_pop', spot.$1, _layout.worldY(spot.$2), rate: 1.1);
       _fx.hearts(spot.$1.toDouble(), _layout.worldY(spot.$2) - 10.0, 3);
-      _startChain(inv.kind, inv.variant, spot.$1, spot.$2);
+      _startChain(inv.kind, inv.variant, spot.$1, spot.$2, probe.dir);
       if (kGrowthSpecs.containsKey(inv.kind) && !inv.free) {
         _tip('water', 'Dikildi! Her gün sula.');
       } else if (_chain != null) {
@@ -412,10 +413,9 @@ class _GardenScreenState extends State<GardenScreen>
     if (c == null || _edit.isDragging) return const [];
     if (_chainStockOf(c.kind, c.variant).isEmpty) return const [];
     final anchor = _layout.items
-            .where((it) => it.kind == c.kind && it.x == c.x && it.y == c.y)
-            .firstOrNull ??
-        GardenItem('shop-anchor', c.kind, c.x, c.y,
-            variant: c.variant, dir: c.dir);
+        .where((it) => it.kind == c.kind && it.x == c.x && it.y == c.y)
+        .firstOrNull;
+    if (anchor == null) return const [];
     return [
       for (final g in gardenChainEnds(anchor, _layout.items))
         if (canPlaceGardenItem(g, g.x, g.y, _layout.village, _layout.items,
@@ -462,17 +462,12 @@ class _GardenScreenState extends State<GardenScreen>
     final inv = c == null ? null : _chainStockOf(c.kind, c.variant).firstOrNull;
     if (c == null || inv == null || _chainBusy) return;
     _chainBusy = true;
-    final ok = await WalletStore.instance.place(inv.id, ghost.x, ghost.y);
+    final ok = await WalletStore.instance
+        .place(inv.id, ghost.x, ghost.y, dir: ghost.dir);
     if (!ok) {
       _chainBusy = false;
       _say('Yerleştirilemedi. İnternet bağlantını kontrol et.');
       return;
-    }
-    if (ghost.dir != 0) {
-      // Yerleştirmenin sunucu zamanını geçerek aynı parçaya yönü kaydet.
-      await _sync.refresh();
-      _savePosition(GardenItem('shop-${inv.id}', ghost.kind, ghost.x, ghost.y,
-          variant: ghost.variant, dir: ghost.dir));
     }
     _chainBusy = false;
     if (!mounted) return;
@@ -487,7 +482,7 @@ class _GardenScreenState extends State<GardenScreen>
         _say('Çantandaki ${ghost.spec.label.toLowerCase()} bitti.');
       }
     }
-    if (ghost.dir == 0) unawaited(_sync.refresh());
+    unawaited(_sync.refresh());
   }
 
   void _openShop() {
@@ -757,7 +752,7 @@ class _GardenScreenState extends State<GardenScreen>
 
   // Partnerin değiştirdiği bir grubu eski onayla yükseltme.
   String _upgradeKey(String uid, List<InventoryItem> items) =>
-      'u:$uid:${items.map((i) => "${i.placedUid}@${i.level}").join(",")}';
+      'u:$uid:${items.map((i) => "${i.placedUid}@${i.at}@${i.level}").join(",")}';
 
   /// Seçili eşya (ya da seçili çit sırası) için yükseltme / hızlandırma.
   Future<void> _upgradeSelected({required bool rush}) async {
@@ -766,7 +761,9 @@ class _GardenScreenState extends State<GardenScreen>
     var invs = _upgradeTargets(sel, rush: rush);
     if (invs.isEmpty) return;
     var uids = [for (final i in invs) i.placedUid!];
-    final key = rush ? 'r:$sel:1' : _upgradeKey(sel, invs);
+    final key = rush
+        ? 'r:$sel:${invs.first.at}:${invs.first.level}'
+        : _upgradeKey(sel, invs);
     if (_armed != key) {
       setState(() => _armed = key);
       _sfx('fence_tap', 0, 0, gain: .6, rate: 1.3);
@@ -816,8 +813,8 @@ class _GardenScreenState extends State<GardenScreen>
         }
       }
       final e = rush
-          ? await WalletStore.instance.rush(i.id)
-          : await WalletStore.instance.upgrade(i.id);
+          ? await WalletStore.instance.rush(i.id, expected: i)
+          : await WalletStore.instance.upgrade(i.id, expected: i);
       if (e == null) {
         succeeded.add(i.placedUid!);
       } else {
@@ -984,14 +981,10 @@ class _GardenScreenState extends State<GardenScreen>
       final it = _layout.itemByUid(i.placedUid!);
       if (it == null) continue;
       final (uid, e) = await WalletStore.instance
-          .adopt(it.uid, it.kind, it.variant, it.x, it.y);
+          .adopt(it.uid, it.kind, it.variant, it.x, it.y, dir: it.dir);
       if (uid == null) {
         err = e;
         break;
-      }
-      if (it.dir != 0) {
-        _savePosition(GardenItem(uid, it.kind, it.x, it.y,
-            variant: it.variant, dir: it.dir));
       }
       renamed[it.uid] = uid;
       final real = WalletStore.instance.inventory.value
@@ -1028,7 +1021,7 @@ class _GardenScreenState extends State<GardenScreen>
     final now = _nowMs;
     if (i.upgrading(now)) {
       final left = i.upgradeUntil! - now;
-      final armed = _armed == 'r:${it.uid}:1';
+      final armed = _armed == 'r:${it.uid}:${i.at}:${i.level}';
       return [
         GardenSelectAction(Icons.bolt_rounded, armed ? 'Onayla' : 'Hızlandır',
             () {
@@ -1320,7 +1313,13 @@ class _GardenScreenState extends State<GardenScreen>
     for (final it in next.items) {
       final old = prev.itemByUid(it.uid);
       if (old == null) continue;
-      if (old.x == it.x && old.y == it.y && old.dir == it.dir) continue;
+      if (old.x == it.x &&
+          old.y == it.y &&
+          old.dir == it.dir &&
+          old.kind == it.kind &&
+          old.variant == it.variant) {
+        continue;
+      }
       changed = true;
       final local = _pendingLocalMoves[it.uid];
       if (local != null && local.$1 == it.x && local.$2 == it.y) {
@@ -2171,6 +2170,7 @@ class _GardenScreenState extends State<GardenScreen>
       for (final u in (_selRow.isEmpty ? {_sel} : _selRow))
         if (u != null) u
     ];
+    _chain = null;
     _select(null);
     setState(() => _upBusy = true);
     var ok = 0, all = 0;
@@ -2182,7 +2182,7 @@ class _GardenScreenState extends State<GardenScreen>
           final it = _layout.itemByUid(u);
           if (it == null || !_adoptable(it)) continue;
           final (n, e) = await WalletStore.instance
-              .adopt(it.uid, it.kind, it.variant, it.x, it.y);
+              .adopt(it.uid, it.kind, it.variant, it.x, it.y, dir: it.dir);
           if (n == null) {
             err = e;
             break;
@@ -3441,8 +3441,9 @@ class _GardenPainter extends CustomPainter {
         fx.paintPineLights(
             canvas, art.time, topX + wob, topY, lifted ? 0 : fx.bendOf(uid));
       case 'lamp' when art.time.dark && fx.lampOff(uid):
-        canvas.drawRect(
-            Rect.fromLTWH(topX + wob + 3, topY + 4, 3, 4), _glassOff);
+        for (final glass in lampGlass[s._shownLevel(it)] ?? const <Rect>[]) {
+          canvas.drawRect(glass.shift(Offset(x + wob, y)), _glassOff);
+        }
       case 'catHouse':
         final cat = s._cat;
         if (cat.state == CatState.inside &&

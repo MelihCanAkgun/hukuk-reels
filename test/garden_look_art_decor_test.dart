@@ -106,6 +106,22 @@ void main() {
     }
   });
 
+  test('her seviyenin titreme maskesi yalnız yanan camları kaplar', () {
+    for (var level = 1; level <= kLookMaxLevel; level++) {
+      final night = paintLook('lamp', 0, 0, level, _autumnNight);
+      final panes = lampGlass[level]!;
+      expect(panes.length, [1, 1, 2, 3, 3][level - 1]);
+      for (final pane in panes) {
+        for (var y = pane.top.toInt(); y < pane.bottom; y++) {
+          for (var x = pane.left.toInt(); x < pane.right; x++) {
+            expect(night.pixel(x, y).r, greaterThan(.9),
+                reason: 'L$level ($x,$y)');
+          }
+        }
+      }
+    }
+  });
+
   test('lamp seviye 1 cam konumu eski (3,4) 3×4 ile ayak noktasına göre hizalı',
       () {
     // Eski 9×28'de ayak (4,27), cam (3,4) 3×4 -> yeni 15×36'da ayak (7,35), cam (6,12) 3×4.

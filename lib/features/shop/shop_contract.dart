@@ -81,6 +81,7 @@ class InventoryItem {
     required this.boughtBy,
     required this.at,
     this.placedUid,
+    this.stashDir = 0,
     this.level = 1,
     this.upgradeUntil,
     this.upgradeBy,
@@ -102,6 +103,7 @@ class InventoryItem {
 
   /// Bahçedeyse eşyanın uid'si (`shop-ID`), çantadaysa null.
   final String? placedUid;
+  final int stashDir;
 
   bool get placed => placedUid != null;
 
@@ -132,6 +134,7 @@ class InventoryItem {
 
   InventoryItem copyWith({
     Object? placedUid = _keep,
+    int? stashDir,
     int? level,
     Object? upgradeUntil = _keep,
     Object? upgradeBy = _keep,
@@ -144,6 +147,7 @@ class InventoryItem {
         price: price,
         boughtBy: boughtBy,
         at: at,
+        stashDir: stashDir ?? this.stashDir,
         placedUid:
             identical(placedUid, _keep) ? this.placedUid : placedUid as String?,
         level: level ?? this.level,

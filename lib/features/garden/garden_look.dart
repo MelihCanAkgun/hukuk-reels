@@ -67,6 +67,23 @@ LookBox lookBox(String kind, int dir) {
   return (w: k.w + 2 * side, h: k.h + top, ax: k.ax + side, ay: k.ay + top);
 }
 
+/// Gece titremesinde kapatılan camlar, paylı lamba resmi içinde.
+const lampGlass = <int, List<Rect>>{
+  1: [Rect.fromLTWH(6, 12, 3, 4)],
+  2: [Rect.fromLTWH(6, 11, 3, 3)],
+  3: [Rect.fromLTWH(2, 12, 3, 3), Rect.fromLTWH(10, 12, 3, 3)],
+  4: [
+    Rect.fromLTWH(6, 6, 3, 4),
+    Rect.fromLTWH(1, 11, 2, 3),
+    Rect.fromLTWH(12, 11, 2, 3)
+  ],
+  5: [
+    Rect.fromLTWH(6, 6, 3, 2),
+    Rect.fromLTWH(2, 15, 2, 3),
+    Rect.fromLTWH(11, 15, 2, 3)
+  ],
+};
+
 /// Önbellek anahtarı (`GardenArt.props`).
 String lookKey(String kind, int variant, int dir, int level) =>
     'look:$kind#$variant>$dir@$level';

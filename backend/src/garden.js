@@ -69,20 +69,19 @@ export async function gardenRoute(env, player, url, method, data) {
 
     const meta = await ensureMeta(env);
     // Çantaya alınmış (satırı silinmiş) market eşyasının gecikmiş taşıması onu geri getirmesin.
-    if (uid.startsWith('shop-') && !(await env.DB.prepare('SELECT 1 AS k FROM garden_moves WHERE uid = ?').bind(uid).first()))
-      return {rev: meta.rev, applied: false};
     if (at <= meta.reset_at) return {rev: meta.rev, applied: false};
 
     // Atomik LWW: yalnızca at > reset_at ve (yoksa ya da at > eski at) yazar.
     const changed = await env.DB.prepare(`INSERT INTO garden_moves(uid, x, y, at, by_player, dir)
       SELECT ?, ?, ?, ?, ?, ?
       WHERE ? > (SELECT reset_at FROM garden_meta WHERE id = 1)
+      AND (? = 0 OR EXISTS (SELECT 1 FROM garden_moves WHERE uid = ?))
       ON CONFLICT(uid) DO UPDATE SET
         x = excluded.x, y = excluded.y, at = excluded.at, by_player = excluded.by_player,
         dir = COALESCE(excluded.dir, garden_moves.dir)
       WHERE excluded.at > garden_moves.at
       RETURNING uid`)
-      .bind(uid, x, y, at, player.id, dir ?? null, at).first();
+      .bind(uid, x, y, at, player.id, dir ?? null, at, uid.startsWith('shop-') ? 1 : 0, uid).first();
     if (!changed) {
       const cur = await readMeta(env);
       return {rev: cur.rev, applied: false};

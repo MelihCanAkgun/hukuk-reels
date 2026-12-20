@@ -23,15 +23,16 @@ abstract class WalletTransport {
   Future<Map<String, dynamic>> earn(String source, int amount, String id);
   Future<Map<String, dynamic>> buy(String kind, int variant, {int count = 1});
   Future<Map<String, dynamic>> sell(int id);
-  Future<Map<String, dynamic>> place(int id, int x, int y);
+  Future<Map<String, dynamic>> place(int id, int x, int y, {int dir = 0});
   Future<Map<String, dynamic>> stash(String uid);
-  Future<Map<String, dynamic>> upgrade(int id);
-  Future<Map<String, dynamic>> rush(int id);
+  Future<Map<String, dynamic>> upgrade(int id, InventoryItem expected);
+  Future<Map<String, dynamic>> rush(int id, InventoryItem expected);
   Future<Map<String, dynamic>> collect(int id);
 
   /// Köy eşyasını envantere alır (`/shop/adopt`).
   Future<Map<String, dynamic>> adopt(
-          String uid, String kind, int variant, int x, int y) async =>
+          String uid, String kind, int variant, int x, int y,
+          {int dir = 0}) async =>
       const {'connected': false};
 }
 
@@ -53,22 +54,31 @@ class _BridgeWalletTransport implements WalletTransport {
   Future<Map<String, dynamic>> sell(int id) =>
       walletCall('shopSell', {'id': id});
   @override
-  Future<Map<String, dynamic>> place(int id, int x, int y) =>
-      walletCall('shopPlace', {'id': id, 'x': x, 'y': y});
+  Future<Map<String, dynamic>> place(int id, int x, int y, {int dir = 0}) =>
+      walletCall('shopPlace', {'id': id, 'x': x, 'y': y, 'dir': dir});
   @override
   Future<Map<String, dynamic>> stash(String uid) =>
       walletCall('shopStash', {'uid': uid});
   @override
   Future<Map<String, dynamic>> adopt(
-          String uid, String kind, int variant, int x, int y) =>
-      walletCall('shopAdopt',
-          {'uid': uid, 'kind': kind, 'variant': variant, 'x': x, 'y': y});
+          String uid, String kind, int variant, int x, int y, {int dir = 0}) =>
+      walletCall('shopAdopt', {
+        'uid': uid,
+        'kind': kind,
+        'variant': variant,
+        'x': x,
+        'y': y,
+        'dir': dir
+      });
   @override
-  Future<Map<String, dynamic>> upgrade(int id) =>
-      walletCall('shopUpgrade', {'id': id});
+  Future<Map<String, dynamic>> upgrade(int id, InventoryItem expected) =>
+      walletCall('shopUpgrade', _selection(expected));
   @override
-  Future<Map<String, dynamic>> rush(int id) =>
-      walletCall('shopRush', {'id': id});
+  Future<Map<String, dynamic>> rush(int id, InventoryItem expected) =>
+      walletCall('shopRush', _selection(expected));
+
+  Map<String, dynamic> _selection(InventoryItem i) =>
+      {'id': i.id, 'level': i.level, 'at': i.at, 'placed_uid': i.placedUid};
   @override
   Future<Map<String, dynamic>> collect(int id) =>
       walletCall('shopCollect', {'id': id});
@@ -323,6 +333,7 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
         'bought_by': i.boughtBy,
         'at': i.at,
         'placed_uid': i.placedUid,
+        'stash_dir': i.stashDir,
         'level': i.level,
         'upgrade_until': i.upgradeUntil,
         'upgrade_by': i.upgradeBy,
@@ -342,6 +353,7 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
       boughtBy: (j['bought_by'] as num?)?.toInt() ?? 0,
       at: (j['at'] as num?)?.toInt() ?? 0,
       placedUid: j['placed_uid'] as String?,
+      stashDir: (j['stash_dir'] as num?)?.toInt() ?? 0,
       level: (j['level'] as num?)?.toInt() ?? 1,
       upgradeUntil: (j['upgrade_until'] as num?)?.toInt(),
       upgradeBy: (j['upgrade_by'] as num?)?.toInt(),
@@ -504,16 +516,13 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
     }
   }
 
-  InventoryItem _with(InventoryItem i, String? uid) =>
-      i.copyWith(placedUid: uid);
+  @override
+  Future<String?> upgrade(int inventoryId, {InventoryItem? expected}) =>
+      _levelOp(inventoryId, _transport.upgrade, 'upgrade', expected);
 
   @override
-  Future<String?> upgrade(int inventoryId) =>
-      _levelOp(inventoryId, _transport.upgrade, 'upgrade');
-
-  @override
-  Future<String?> rush(int inventoryId) =>
-      _levelOp(inventoryId, _transport.rush, 'rush');
+  Future<String?> rush(int inventoryId, {InventoryItem? expected}) =>
+      _levelOp(inventoryId, _transport.rush, 'rush', expected);
 
   @override
   Future<(int, String?)> collect(int inventoryId) async {
@@ -547,15 +556,18 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
     }
   }
 
-  Future<String?> _levelOp(int id,
-      Future<Map<String, dynamic>> Function(int) call, String reason) async {
+  Future<String?> _levelOp(
+      int id,
+      Future<Map<String, dynamic>> Function(int, InventoryItem) call,
+      String reason,
+      InventoryItem? expected) async {
     try {
       // Bekleyen kazançlar önce gönderilir: bakiyede görünen altın sunucuda
       // da olsun (yoksa "Yeterli altın yok" çıkabilirdi).
       await _prepare();
       final it = _inv.value.where((i) => i.id == id).firstOrNull;
       if (it == null) return 'Eşya bulunamadı.';
-      final r = await call(id);
+      final r = await call(id, expected ?? it);
       if (r['connected'] == false) {
         return 'Bağlantı yok. İnternet bağlantını kontrol et.';
       }
@@ -580,12 +592,12 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
   }
 
   @override
-  Future<bool> place(int inventoryId, int x, int y) async {
+  Future<bool> place(int inventoryId, int x, int y, {int dir = 0}) async {
     try {
       await _ensureLoaded();
       final it = _inv.value.where((i) => i.id == inventoryId).firstOrNull;
       if (it == null || it.placed) return false;
-      final r = await _transport.place(inventoryId, x, y);
+      final r = await _transport.place(inventoryId, x, y, dir: dir);
       if (_failed(r)) return false;
       // Sunucu üreticinin birikimini yerleştirme anından başlatır.
       final at = (r['at'] as num?)?.toInt();
@@ -595,6 +607,7 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
           i.id == inventoryId
               ? i.copyWith(
                   placedUid: 'shop-$inventoryId',
+                  stashDir: 0,
                   collectedAt: at ?? i.collectedAt)
               : i
       ];
@@ -609,10 +622,11 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
   /// Köyle gelen eşyayı envantere alır; aynı yerde bedava bir market eşyası
   /// olur. Başarıda yeni uid (`shop-ID`), değilse (null, neden).
   Future<(String?, String?)> adopt(
-      String uid, String kind, int variant, int x, int y) async {
+      String uid, String kind, int variant, int x, int y,
+      {int dir = 0}) async {
     try {
       await _ensureLoaded();
-      final r = await _transport.adopt(uid, kind, variant, x, y);
+      final r = await _transport.adopt(uid, kind, variant, x, y, dir: dir);
       if (r['connected'] == false) {
         return (null, 'Bağlantı yok. İnternet bağlantını kontrol et.');
       }
@@ -630,7 +644,7 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
       // Yeni eşya köy kopyasıyla aynı anda yer değiştirir; ardından çekme.
       GardenSync.instance.markAdopted(uid,
           shop: GardenMove(newUid, x, y, (r['at'] as num?)?.toInt() ?? 0,
-              kind: next.kind, variant: next.variant));
+              kind: next.kind, variant: next.variant, dir: dir));
       unawaited(GardenSync.instance.refresh());
       return (newUid, null);
     } catch (_) {
@@ -646,7 +660,12 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
       if (_failed(r)) return false;
       _epoch++;
       _inv.value = [
-        for (final i in _inv.value) i.placedUid == uid ? _with(i, null) : i
+        for (final i in _inv.value)
+          i.placedUid == uid
+              ? i.copyWith(
+                  placedUid: null,
+                  stashDir: (r['stash_dir'] as num?)?.toInt() ?? 0)
+              : i
       ];
       await _persist();
       await GardenSync.instance.refresh();

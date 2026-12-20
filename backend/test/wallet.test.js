@@ -610,3 +610,50 @@ test('satılan eşyanın kimliği yeniden verilince yeni eşya yükseltilebilir'
   assert.equal((await call('/shop/upgrade', {id: fresh.id})).status, 200);
   assert.equal((await call('/shop/rush', {id: fresh.id})).status, 200);
 });
+
+test('adoption and placement store facing atomically, stash remembers it, reset clears it', async () => {
+  const {call} = await setup();
+  const pos = {x: 15, y: 20};
+  const a = await call('/shop/adopt', {uid: 'front-hedge-r', ...pos, dir: 3});
+  const {uid, item: {id}} = a.data;
+  const facing = async () => (await call('/garden')).data.moves.find(m => m.uid === uid)?.dir;
+  assert.equal(await facing(), 3);
+  assert.equal((await call('/shop/stash', {uid})).data.stash_dir, 3);
+  assert.equal((await call('/wallet')).data.inventory[0].stash_dir, 3);
+  assert.equal((await call('/shop/place', {id, ...pos, dir: 4})).status, 400);
+  assert.equal((await call('/shop/place', {id, ...pos, dir: 1})).status, 200);
+  assert.equal(await facing(), 1);
+  await call('/shop/stash', {uid});
+  await call('/shop/place', {id, ...pos}); // eski istemci
+  assert.equal(await facing(), 1);
+  await call('/shop/stash', {uid});
+  await call('/shop/place', {id, ...pos, dir: 0});
+  assert.equal(await facing(), 0);
+  await call('/garden/reset', {});
+  assert.equal((await call('/wallet')).data.inventory[0].stash_dir, undefined);
+});
+
+test('stale group confirmations cannot buy another level or rush a different build', async () => {
+  const {call, db} = await setup();
+  db.prepare("INSERT INTO wallet_ledger(player, delta, reason, day, at) VALUES (1, 5000, 'earn:test', '2026-12-09', 0)").run();
+  const fence = (await call('/shop/buy', {kind: 'picketFence', variant: 0})).data.item;
+  const {id, at, level} = fence;
+  const confirmed = {id, at, level, placed_uid: null};
+  const r = await call('/shop/upgrade', confirmed);
+  assert.equal(r.status, 200);
+  assert.equal((await call('/shop/upgrade', confirmed, {id: 1})).status, 409);
+  assert.equal((await call('/shop/upgrade', {id, level: 2, at: at - 1})).status, 409);
+  assert.equal((await call('/wallet')).data.gold, r.data.gold);
+  const lamp = (await call('/shop/buy', {kind: 'lamp', variant: 0})).data.item;
+  await call('/shop/upgrade', {id: lamp.id});
+  assert.equal((await call('/shop/rush', {id: lamp.id, level: 3})).status, 409);
+});
+
+test('0025 preserves existing placed and bagged inventory', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec("CREATE TABLE inventory(id INTEGER PRIMARY KEY, placed_uid TEXT); INSERT INTO inventory VALUES (1, 'shop-1'), (2, NULL)");
+  db.exec(readFileSync(new URL('../migrations/0025_stash_dir.sql', import.meta.url), 'utf8'));
+  assert.deepEqual(db.prepare('SELECT * FROM inventory ORDER BY id').all().map(r => ({...r})), [
+    {id: 1, placed_uid: 'shop-1', stash_dir: null}, {id: 2, placed_uid: null, stash_dir: null},
+  ]);
+});

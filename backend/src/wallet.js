@@ -155,8 +155,9 @@ async function earnedToday(env, player, day) {
 const itemJson = r => ({id: r.id, kind: r.kind, variant: r.variant, price: r.price, bought_by: r.bought_by, at: r.at,
   placed_uid: r.placed_uid, level: r.level || 1, upgrade_until: r.upgrade_until || null,
   upgrade_by: r.upgrade_until ? (r.upgrade_by || null) : null, collected_at: r.collected_at || null,
+  ...(r.stash_dir ? {stash_dir: r.stash_dir} : {}),
   ...(r.free ? {free: true} : {})});
-const INV_COLS = 'id, kind, variant, price, bought_by, at, placed_uid, level, upgrade_until, upgrade_by, collected_at, free';
+const INV_COLS = 'id, kind, variant, price, bought_by, at, placed_uid, level, upgrade_until, upgrade_by, collected_at, free, stash_dir';
 
 // ---- Yükseltmeler (Clash of Clans usulü) ----
 /** Yükseltilebilen türler (istemcideki kUpgradableKinds ile aynı). */
@@ -335,6 +336,7 @@ const VILLAGE_UID_RE = /^[a-z][a-z0-9-]{0,47}$/;
  * Fiyat pazardaki fiyattır (yükseltme bedeli ondan hesaplanır).
  */
 async function adopt(env, player, data) {
+  const dir = requestDir(data);
   const {uid, x, y} = data || {};
   if (typeof uid !== 'string' || !VILLAGE_UID_RE.test(uid) || uid.startsWith('shop-') || uid.startsWith('obs-'))
     fail('Geçersiz eşya kimliği.');
@@ -362,8 +364,9 @@ async function adopt(env, player, data) {
         env.DB.prepare(`INSERT INTO inventory(id, kind, variant, price, bought_by, at, placed_uid, level, collected_at, free)
           VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, 1)`)
           .bind(next, kind, variant, item[1], player.id, at, shopUid, PRODUCERS[kind] ? at : null),
-        env.DB.prepare(`INSERT OR REPLACE INTO garden_moves(uid, x, y, at, by_player, kind, variant)
-          VALUES (?, ?, ?, ?, ?, ?, ?)`).bind(shopUid, x, y, at, player.id, kind, variant),
+        env.DB.prepare(`INSERT OR REPLACE INTO garden_moves(uid, x, y, at, by_player, kind, variant, dir)
+          VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, (SELECT dir FROM garden_moves WHERE uid = ?)))`)
+          .bind(shopUid, x, y, at, player.id, kind, variant, dir, uid),
         env.DB.prepare('UPDATE garden_meta SET rev = rev + 1 WHERE id = 1'),
       ]);
     } catch (e) {
@@ -377,11 +380,19 @@ async function adopt(env, player, data) {
   }
 }
 
+function checkSelection(row, data) {
+  if ((data.level !== undefined && data.level !== row.level) ||
+      (data.at !== undefined && data.at !== row.at) ||
+      (data.placed_uid !== undefined && data.placed_uid !== row.placed_uid))
+    fail('Eşyanın durumu değişti.', 409);
+}
+
 async function upgrade(env, player, data) {
   const id = data && data.id;
   if (!Number.isSafeInteger(id)) fail('Geçersiz eşya.');
   const row = await env.DB.prepare('SELECT * FROM inventory WHERE id = ?').bind(id).first();
   if (!row) fail('Eşya bulunamadı.', 404);
+  checkSelection(row, data);
   if (!UPGRADABLE.has(row.kind)) fail('Bu eşya yükseltilemez.', 409);
   const now = Date.now(), level = row.level || 1;
   if (row.upgrade_until && row.upgrade_until > now) fail('Bu eşya zaten yükseltiliyor.', 409);
@@ -397,11 +408,11 @@ async function upgrade(env, player, data) {
       SELECT ?1, ?2, ?3, ?4, ?5, ?6
       WHERE (SELECT COALESCE(SUM(delta), 0) FROM wallet_ledger) >= ?7
       AND (?8 = 0 OR (SELECT COUNT(*) FROM inventory WHERE upgrade_until > ?5) < ?9)
-      AND EXISTS (SELECT 1 FROM inventory WHERE id = ?10 AND level = ?11) RETURNING id`)
-      .bind(player.id, -cost, 'upgrade:' + row.kind, istanbulDay(now), now, ref, cost, ms, BUILDERS, id, level),
+      AND EXISTS (SELECT 1 FROM inventory WHERE id = ?10 AND level = ?11 AND at = ?12 AND placed_uid IS ?13) RETURNING id`)
+      .bind(player.id, -cost, 'upgrade:' + row.kind, istanbulDay(now), now, ref, cost, ms, BUILDERS, id, level, row.at, row.placed_uid),
     env.DB.prepare(`UPDATE inventory SET level = ?, upgrade_until = ?, upgrade_by = ?
-      WHERE id = ? AND level = ? AND EXISTS (SELECT 1 FROM wallet_ledger WHERE ref = ? AND at = ?)
-      RETURNING ${INV_COLS}`).bind(to, until, player.id, id, level, ref, now),
+      WHERE id = ? AND level = ? AND at = ? AND EXISTS (SELECT 1 FROM wallet_ledger WHERE ref = ? AND at = ?)
+      RETURNING ${INV_COLS}`).bind(to, until, player.id, id, level, row.at, ref, now),
   ]);
   if (!led.length || !upd.length) {
     if (ms) {
@@ -420,16 +431,17 @@ async function rush(env, player, data) {
   const row = await env.DB.prepare('SELECT * FROM inventory WHERE id = ?').bind(id).first();
   if (!row) fail('Eşya bulunamadı.', 404);
   const now = Date.now();
+  checkSelection(row, data);
   if (!row.upgrade_until || row.upgrade_until <= now) fail('Süren bir yükseltme yok.', 409);
   const cost = rushCost(row.upgrade_until - now), ref = `rush-${id}-${row.at}-${row.level}`;
   const [led, upd] = await batch(env, [
     env.DB.prepare(`INSERT OR IGNORE INTO wallet_ledger(player, delta, reason, day, at, ref)
       SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE (SELECT COALESCE(SUM(delta), 0) FROM wallet_ledger) >= ?7
-      AND EXISTS (SELECT 1 FROM inventory WHERE id = ?8 AND upgrade_until > ?5) RETURNING id`)
-      .bind(player.id, -cost, 'rush:' + row.kind, istanbulDay(now), now, ref, cost, id),
+      AND EXISTS (SELECT 1 FROM inventory WHERE id = ?8 AND upgrade_until > ?5 AND level = ?9 AND at = ?10 AND placed_uid IS ?11) RETURNING id`)
+      .bind(player.id, -cost, 'rush:' + row.kind, istanbulDay(now), now, ref, cost, id, row.level, row.at, row.placed_uid),
     env.DB.prepare(`UPDATE inventory SET upgrade_until = NULL
-      WHERE id = ? AND EXISTS (SELECT 1 FROM wallet_ledger WHERE ref = ? AND at = ?) RETURNING ${INV_COLS}`)
-      .bind(id, ref, now),
+      WHERE id = ? AND level = ? AND at = ? AND EXISTS (SELECT 1 FROM wallet_ledger WHERE ref = ? AND at = ?) RETURNING ${INV_COLS}`)
+      .bind(id, row.level, row.at, ref, now),
   ]);
   if (!led.length || !upd.length) fail('Yeterli altın yok.', 409);
   if (row.placed_uid) await bumpRev(env);
@@ -489,23 +501,30 @@ async function collect(env, player, data) {
   return {gold: await gold(env), item: itemJson(upd[0]), amount, collected_today: today + amount};
 }
 
+function requestDir(data) {
+  if (data?.dir === undefined) return null;
+  if (!Number.isInteger(data.dir) || data.dir < 0 || data.dir > 3) fail('Geçersiz yön.');
+  return data.dir;
+}
+
 async function place(env, player, data) {
+  const dir = requestDir(data);
   const {id, x, y} = data || {};
   if (!Number.isSafeInteger(id)) fail('Geçersiz eşya.');
   if (!validCoord(x) || !validCoord(y)) fail('Geçersiz konum.');
   const uid = 'shop-' + id;
   const meta = await env.DB.prepare('SELECT reset_at FROM garden_meta WHERE id = 1').first();
   const at = Math.max(Date.now(), (meta ? meta.reset_at : 0) + 1);
-  const row = await env.DB.prepare('SELECT kind, variant, free FROM inventory WHERE id = ?').bind(id).first();
+  const row = await env.DB.prepare('SELECT kind, variant, free, stash_dir FROM inventory WHERE id = ?').bind(id).first();
   if (!row) fail('Eşya bulunamadı.', 404);
   const stmts = [
-    env.DB.prepare('UPDATE inventory SET placed_uid = ?, collected_at = ? WHERE id = ? AND placed_uid IS NULL RETURNING id')
+    env.DB.prepare('UPDATE inventory SET placed_uid = ?, stash_dir = NULL, collected_at = ? WHERE id = ? AND placed_uid IS NULL RETURNING id')
       .bind(uid, at, id),
     // Yalnız bu çağrı yerleştirdiyse yazar (zaten bahçedeki eşyanın konumunu ezmez).
-    env.DB.prepare(`INSERT OR REPLACE INTO garden_moves(uid, x, y, at, by_player, kind, variant)
-      SELECT ?, ?, ?, ?, ?, kind, variant FROM inventory WHERE id = ? AND placed_uid = ?
+    env.DB.prepare(`INSERT OR REPLACE INTO garden_moves(uid, x, y, at, by_player, kind, variant, dir)
+      SELECT ?, ?, ?, ?, ?, kind, variant, ? FROM inventory WHERE id = ? AND placed_uid = ?
       AND NOT EXISTS (SELECT 1 FROM garden_moves WHERE uid = ?) RETURNING uid`)
-      .bind(uid, x, y, at, player.id, id, uid, uid),
+      .bind(uid, x, y, at, player.id, dir ?? row.stash_dir, id, uid, uid),
   ];
   // İlk kez dikilen büyüyen tür: tohum/fidan şimdi dikili sayılır (ilk sulama dahil).
   // Köyden sahiplenilen tam boy bitki yeniden konunca fidana dönmez.
@@ -522,12 +541,14 @@ async function stash(env, player, data) {
   const uid = data && data.uid;
   if (typeof uid !== 'string' || !/^shop-\d{1,15}$/.test(uid)) fail('Geçersiz eşya kimliği.');
   const [upd] = await batch(env, [
-    env.DB.prepare('UPDATE inventory SET placed_uid = NULL WHERE placed_uid = ? RETURNING id').bind(uid),
+    env.DB.prepare(`UPDATE inventory SET placed_uid = NULL,
+      stash_dir = (SELECT dir FROM garden_moves WHERE uid = ?)
+      WHERE placed_uid = ? RETURNING stash_dir`).bind(uid, uid),
     env.DB.prepare('DELETE FROM garden_moves WHERE uid = ?').bind(uid),
   ]);
   if (!upd.length) fail('Eşya bahçede değil.', 409);
   await bumpRev(env);
-  return {ok: true};
+  return {ok: true, stash_dir: upd[0].stash_dir};
 }
 
 /** `/wallet` (GET), `/wallet/earn`, `/shop/buy|sell|place|stash` (POST). */
