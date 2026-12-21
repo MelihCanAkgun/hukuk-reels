@@ -37,6 +37,7 @@ const Set<String> kUpgradableKinds = {
   'dairy',
   'jamPot',
   'loom',
+  'pastryTable',
 };
 
 const int kMaxItemLevel = 5;
