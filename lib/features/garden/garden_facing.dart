@@ -84,6 +84,8 @@ const Set<String> kNoFacingKinds = {
   'heartFlowerBed',
   'kiddiePool',
   'well',
+  'appleTree',
+  'berryBush',
 };
 
 FacingMode facingMode(String kind) {

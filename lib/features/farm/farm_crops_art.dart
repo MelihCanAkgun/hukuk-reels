@@ -66,7 +66,6 @@ const _tasselDk = Color(0xFFBE923E);
 const _stakeDk = Color(0xFF644020);
 const _stakeMd = Color(0xFF946438);
 const _stakeLt = Color(0xFFC28E58);
-const _tomDp = Color(0xFF84121C);
 const _tomDk = Color(0xFFBC1E2A);
 const _tomMd = Color(0xFFE82E3A);
 const _tomLt = Color(0xFFFF686E);
@@ -81,7 +80,6 @@ const _sLeafDk = Color(0xFF206430);
 const _sLeafMd = Color(0xFF368E3E);
 const _sLeafLt = Color(0xFF60BC52);
 const _sLeafHi = Color(0xFF90E274);
-const _berDp = Color(0xFF820E24);
 const _berDk = Color(0xFFBC1832);
 const _berMd = Color(0xFFEC2848);
 const _berLt = Color(0xFFFF6880);
@@ -442,60 +440,38 @@ void _paintCarrot(GPx px, int stage, GardenTime t) {
     return;
   }
 
-  // Aşama 3 (OLGUN): Çapraz dizilimli 3 sırada topraktan taşan parlak turuncu
-  // havuç başları + gür, tüylü yeşil yaprak demetleri!
-  void ripeCarrot(GPx g, int cx, int y, {required bool small}) {
-    if (small) {
-      // Arka sıra: 3×3 turuncu havuç başı (ön yaprakların arasından net görünür).
-      g.r(cx - 1, y - 3, 3, 2, _carMd);
-      g.p(cx - 1, y - 3, _carHi);
-      g.p(cx, y - 3, _carLt);
-      g.p(cx + 1, y - 2, _carDk);
-      g.p(cx, y - 1, _carDp);
-    } else {
-      // Orta & ön sıra: 4×3 tombul, parlak turuncu havuç omuzu.
-      g.r(cx - 2, y - 2, 4, 2, _carMd);
-      g.r(cx - 1, y, 2, 1, _carDk);
-      g.p(cx - 2, y - 2, _carLt);
-      g.p(cx - 1, y - 2, _carHi);
-      g.p(cx, y - 2, _carLt);
-      g.p(cx + 1, y - 2, _carDk);
-      g.p(cx + 1, y - 1, _carDp);
-      g.p(cx - 1, y - 1, _carLt);
-      g.p(cx, y - 1, _carDk);
-    }
-
-    // Gür yeşil havuç yaprakları (dar sap tabanı → üstte yelpaze, böylece arka
-    // sıradaki turuncu havuçları kapatmaz!).
-    final top = small ? y - 4 : y - 3;
-    g.p(cx, top, _leafDk);
-    g.p(cx - 1, top - 1, _leafLt);
-    g.p(cx, top - 1, _leafMd);
-    g.p(cx + 1, top - 1, _leafDk);
-    g.p(cx - 2, top - 2, _leafHi);
-    g.p(cx - 1, top - 2, _leafLt);
-    g.p(cx, top - 2, _leafMd);
-    g.p(cx + 1, top - 2, _leafLt);
-    g.p(cx + 2, top - 2, _leafDk);
-    if (!small) {
-      g.p(cx - 1, top - 3, _leafHi);
-      g.p(cx + 1, top - 3, _leafMd);
-    }
+  // Aşama 3 (OLGUN): topraktan yarı çıkmış iri turuncu havuçlar, tüylü yaprak.
+  void carrot(GPx g, int cx, int y) {
+    // Yaprak demeti.
+    g.r(cx, y - 9, 1, 5, _leafMd);
+    g.r(cx - 2, y - 8, 1, 3, _leafLt);
+    g.r(cx + 2, y - 8, 1, 3, _leafDk);
+    g.p(cx - 3, y - 8, _leafHi);
+    g.p(cx - 3, y - 7, _leafLt);
+    g.p(cx + 3, y - 8, _leafMd);
+    g.p(cx + 3, y - 7, _leafDk);
+    g.r(cx - 1, y - 6, 3, 2, _leafMd);
+    g.p(cx, y - 10, _leafHi);
+    // Gövde: geniş omuz, sivrilen uç.
+    g.r(cx - 2, y - 4, 5, 2, _carMd);
+    g.r(cx - 1, y - 2, 3, 2, _carMd);
+    g.p(cx, y, _carDk);
+    g.r(cx - 2, y - 4, 2, 1, _carHi);
+    g.p(cx - 2, y - 3, _carLt);
+    g.p(cx - 1, y - 2, _carLt);
+    g.r(cx + 2, y - 4, 1, 2, _carDk);
+    g.p(cx + 1, y - 3, _carDp);
+    g.r(cx + 1, y - 1, 1, 1, _carDk);
   }
 
   _drawRowLayer(px, t, (g) {
-    for (final x in backXs) {
-      ripeCarrot(g, x, 14, small: true);
+    for (final x in const [5, 14, 23]) {
+      carrot(g, x, 13);
     }
   });
   _drawRowLayer(px, t, (g) {
-    for (final x in midXs) {
-      ripeCarrot(g, x, 18, small: false);
-    }
-  });
-  _drawRowLayer(px, t, (g) {
-    for (final x in frontXs) {
-      ripeCarrot(g, x, 22, small: false);
+    for (final x in const [5, 14, 23]) {
+      carrot(g, x, 22);
     }
   });
 }
@@ -579,60 +555,42 @@ void _paintCorn(GPx px, int stage, GardenTime t) {
     return;
   }
 
-  // Aşama 3 (OLGUN): Uzun mısır sapları, ince püsküller ve parlak sarı koçanlar!
-  void ripeCorn(GPx g, int cx, int y, int h, bool cobLeft) {
-    // Kalın yeşil sap.
-    g.r(cx, y - h, 2, h + 1, _leafDk);
-    g.r(cx, y - h, 1, h + 1, _leafMd);
-    // Zarif, ince tepeli mısır püskülü (mantar şapkası olmadan).
-    g.p(cx, y - h - 2, _tassel);
-    g.p(cx, y - h - 1, _tassel);
-    g.p(cx + 1, y - h - 1, _tasselDk);
-    g.p(cx - 1, y - h - 1, _tassel);
-    // Kemerli mısır yaprakları.
-    g.r(cx - 2, y - h + 2, 2, 1, _leafLt);
-    g.p(cx - 3, y - h + 3, _leafMd);
-    g.r(cx + 2, y - h + 1, 2, 1, _leafMd);
-    g.p(cx + 4, y - h + 2, _leafDk);
-    g.p(cx - 2, y - 2, _leafMd);
-    g.p(cx + 2, y - 2, _leafDk);
-
-    // Ana büyük sarı mısır koçanı (gövdenin üst-ortasında, net görünür).
-    final kx = cobLeft ? cx - 2 : cx + 2;
+  // Aşama 3 (OLGUN): iki sıra; her sapta kabuğundan çıkmış iri sarı koçan.
+  void ripeCorn(GPx g, int cx, int y, int h) {
+    g.r(cx - 2, y - h + 2, 1, h - 1, _leafMd);
+    g.r(cx - 3, y - h + 1, 1, 2, _tassel);
+    g.p(cx - 2, y - h, _tassel);
+    g.p(cx - 2, y - h + 1, _tasselDk);
+    // Kemerli yapraklar.
+    g.r(cx - 4, y - h + 4, 2, 1, _leafLt);
+    g.p(cx - 4, y - h + 5, _leafMd);
+    g.r(cx - 4, y - 2, 2, 1, _leafMd);
+    g.r(cx - 3, y - 1, 6, 2, _leafDk);
+    g.p(cx + 3, y - 3, _leafLt);
+    // Koçan: 3 × 7, taneli; altı yeşil kabukta.
     final ky = y - h + 3;
-    g.r(kx, ky, 2, 4, _cobMd);
-    g.p(kx, ky, _cobHi);
-    g.p(kx + 1, ky, _cobLt);
-    g.p(kx, ky + 1, _cobLt);
-    g.p(kx + 1, ky + 1, _cobDk);
-    g.p(kx, ky + 2, _cobHi);
-    g.p(kx + 1, ky + 2, _cobMd);
-    g.p(kx, ky + 3, _huskLt);
-    g.p(kx + 1, ky + 3, _huskDk);
-
-    // Karşı yanda ikinci dolgun sarı koçan.
-    final ox = cobLeft ? cx + 2 : cx - 2;
-    final oy = y - h + 5;
-    g.r(ox, oy, 2, 3, _cobMd);
-    g.p(ox, oy, _cobHi);
-    g.p(ox + 1, oy + 1, _cobDk);
-    g.p(ox, oy + 2, _huskLt);
-    g.p(ox + 1, oy + 2, _huskDk);
+    g.r(cx - 1, ky, 3, 7, _cobMd);
+    g.r(cx, ky - 1, 1, 1, _cobLt);
+    g.r(cx - 1, ky, 1, 6, _cobHi);
+    g.r(cx, ky, 1, 6, _cobLt);
+    for (var i = 1; i < 6; i += 2) {
+      g.p(cx, ky + i, _cobMd);
+      g.p(cx + 1, ky + i, _cobDk);
+    }
+    g.r(cx - 1, ky + 6, 3, 2, _huskLt);
+    g.p(cx - 1, ky + 5, _huskLt);
+    g.r(cx + 1, ky + 5, 1, 3, _huskDk);
+    g.p(cx + 2, ky + 4, _huskLt);
   }
 
   _drawRowLayer(px, t, (g) {
-    for (var i = 0; i < backXs.length; i++) {
-      ripeCorn(g, backXs[i], 14, 9, i.isEven);
+    for (final x in const [9, 18]) {
+      ripeCorn(g, x, 15, 12);
     }
   });
   _drawRowLayer(px, t, (g) {
-    for (var i = 0; i < midXs.length; i++) {
-      ripeCorn(g, midXs[i], 18, 10, i.isOdd);
-    }
-  });
-  _drawRowLayer(px, t, (g) {
-    for (var i = 0; i < frontXs.length; i++) {
-      ripeCorn(g, frontXs[i], 22, 10, i.isEven);
+    for (final x in const [5, 14, 23]) {
+      ripeCorn(g, x, 22, 12);
     }
   });
 }
@@ -729,64 +687,49 @@ void _paintTomato(GPx px, int stage, GardenTime t) {
     return;
   }
 
-  // Aşama 3 (OLGUN): Kazıklı gür asmalar + yuvarlak parlak kırmızı domatesler!
-  void ripeTomato(GPx g, int cx, int y, int h, bool mirror) {
-    // Destek kazığı tepede net görünür.
-    g.r(cx, y - h - 2, 1, h + 3, _stakeMd);
+  // Aşama 3 (OLGUN): kazıklı gür asmalar, üstlerinde iri yuvarlak domatesler.
+  void bush(GPx g, int cx, int y, int h) {
+    g.r(cx, y - h - 2, 1, 3, _stakeMd);
     g.p(cx, y - h - 2, _stakeLt);
-    // Gür, organik asma yaprakları.
     g.r(cx - 3, y - h + 2, 7, h - 2, _leafDk);
     g.r(cx - 2, y - h, 5, h, _leafMd);
-    g.p(cx - 2, y - h, _leafLt);
-    g.p(cx - 1, y - h - 1, _leafHi);
-    g.p(cx + 1, y - h, _leafLt);
+    g.r(cx - 2, y - h, 3, 1, _leafLt);
+    g.p(cx - 1, y - h, _leafHi);
     g.p(cx - 3, y - h + 3, _leafLt);
-    g.p(cx + 3, y - h + 3, _leafDp);
-    g.p(cx + 2, y - 1, _leafDp);
+    g.p(cx + 3, y - 2, _leafDp);
+    g.r(cx - 1, y, 3, 1, _leafDk);
+  }
 
-    // Yuvarlak parlak kırmızı domates (2×2 veya 3×2 küre + yeşil çanak).
-    void orb(int fx, int fy, bool big) {
-      if (big) {
-        g.r(fx, fy, 3, 2, _tomMd);
-        g.p(fx, fy, _tomHi);
-        g.p(fx + 1, fy, _tomLt);
-        g.p(fx + 2, fy, _tomDk);
-        g.p(fx, fy + 1, _tomMd);
-        g.p(fx + 1, fy + 1, _tomDk);
-        g.p(fx + 2, fy + 1, _tomDp);
-        g.p(fx + 1, fy - 1, _leafHi);
-      } else {
-        g.p(fx, fy, _tomHi);
-        g.p(fx + 1, fy, _tomMd);
-        g.p(fx, fy + 1, _tomDk);
-        g.p(fx + 1, fy + 1, _tomDp);
-      }
-    }
-
-    if (!mirror) {
-      orb(cx - 3, y - h + 3, true);
-      orb(cx + 1, y - h + 1, false);
-      orb(cx, y - 3, true);
-    } else {
-      orb(cx, y - h + 3, true);
-      orb(cx - 2, y - h + 1, false);
-      orb(cx - 2, y - 3, true);
-    }
+  // Domates: 4 × 4 yuvarlak, yeşil çanak, beyaz parıltı.
+  void tomato(GPx g, int x, int y) {
+    g.r(x, y + 1, 4, 2, _tomMd);
+    g.r(x + 1, y, 2, 4, _tomMd);
+    g.r(x + 3, y + 1, 1, 2, _tomDk);
+    g.r(x + 1, y + 3, 2, 1, _tomDk);
+    g.p(x, y + 1, _tomLt);
+    g.p(x + 1, y + 1, _tomHi);
+    g.p(x, y, _leafDp);
+    g.p(x + 3, y + 3, _leafDp);
+    g.p(x, y + 3, _leafDp);
+    g.p(x + 3, y, _leafDp);
+    g.r(x + 1, y, 2, 1, _leafHi);
   }
 
   _drawRowLayer(px, t, (g) {
-    for (var i = 0; i < backXs.length; i++) {
-      ripeTomato(g, backXs[i], 14, 8, i.isOdd);
+    for (final x in const [9, 18]) {
+      bush(g, x, 15, 9);
+      tomato(g, x - 3, 8);
+      tomato(g, x, 11);
     }
   });
   _drawRowLayer(px, t, (g) {
-    for (var i = 0; i < midXs.length; i++) {
-      ripeTomato(g, midXs[i], 18, 8, i.isEven);
-    }
-  });
-  _drawRowLayer(px, t, (g) {
-    for (var i = 0; i < frontXs.length; i++) {
-      ripeTomato(g, frontXs[i], 22, 8, i.isOdd);
+    for (final x in const [5, 14, 23]) {
+      bush(g, x, 22, 10);
+      tomato(g, x - 1, 13);
+      tomato(g, x - 3, 18);
+      g.p(x + 2, 19, _tomLt);
+      g.p(x + 3, 19, _tomMd);
+      g.r(x + 2, 20, 2, 1, _tomDk);
     }
   });
 }
@@ -795,7 +738,6 @@ void _paintTomato(GPx px, int stage, GardenTime t) {
 
 void _paintStrawberry(GPx px, int stage, GardenTime t) {
   const backXs = [6, 14, 22];
-  const midXs = [9, 18];
   const frontXs = [6, 14, 22];
 
   if (stage == 0) {
@@ -883,53 +825,43 @@ void _paintStrawberry(GPx px, int stage, GardenTime t) {
     return;
   }
 
-  // Aşama 3 (OLGUN): Kubbeli koyu yeşil çalılar, iri sulu kırmızı çilekler VE beyaz çiçekler!
-  void berry(GPx g, int x, int y, {required bool big}) {
-    if (big) {
-      g.p(x - 1, y, _berLt);
-      g.p(x, y, _berMd);
-      g.p(x + 1, y, _berDk);
-      g.p(x - 1, y + 1, _berMd);
-      g.p(x, y + 1, _berSeed);
-      g.p(x + 1, y + 1, _berDp);
-      g.p(x, y + 2, _berDk);
-      g.p(x, y - 1, _sLeafHi);
-    } else {
-      g.p(x, y, _berLt);
-      g.p(x + 1, y, _berMd);
-      g.p(x, y + 1, _berSeed);
-      g.p(x + 1, y + 1, _berDp);
-    }
+  // Aşama 3 (OLGUN): alçak çalılar, önlerinden sarkan sivri uçlu iri çilekler.
+  void berry(GPx g, int x, int y) {
+    g.r(x, y, 5, 1, _sLeafHi);
+    g.p(x + 2, y - 1, _sLeafLt);
+    g.r(x, y + 1, 5, 2, _berMd);
+    g.r(x + 1, y + 3, 3, 1, _berMd);
+    g.p(x + 2, y + 4, _berDk);
+    g.r(x, y + 1, 2, 1, _berLt);
+    g.r(x + 4, y + 1, 1, 2, _berDk);
+    g.p(x + 3, y + 3, _berDk);
+    g.p(x + 1, y + 2, _berSeed);
+    g.p(x + 3, y + 1, _berSeed);
+    g.p(x + 2, y + 3, _berSeed);
   }
 
   _drawRowLayer(px, t, (g) {
-    for (var i = 0; i < backXs.length; i++) {
-      final x = backXs[i];
-      roundBush(g, x, 14, 3, 5);
-      berry(g, x - 1, 11, big: true);
-      if (i == 1) {
-        whiteFlower(g, x + 2, 11);
-      } else {
-        berry(g, x + 1, 12, big: false);
-      }
+    for (final x in const [5, 14, 23]) {
+      roundBush(g, x, 11, 4, 4);
+    }
+    whiteFlower(g, 9, 9);
+    whiteFlower(g, 19, 9);
+  });
+  _drawRowLayer(px, t, (g) {
+    for (final x in const [3, 12, 21]) {
+      berry(g, x, 10);
     }
   });
   _drawRowLayer(px, t, (g) {
-    for (var i = 0; i < midXs.length; i++) {
-      final x = midXs[i];
-      roundBush(g, x, 18, 4, 5);
-      berry(g, x - 2, 15, big: true);
-      berry(g, x + 2, 16, big: true);
-      whiteFlower(g, x, 15);
+    for (final x in const [5, 14, 23]) {
+      roundBush(g, x, 19, 4, 4);
     }
+    whiteFlower(g, 10, 17);
+    whiteFlower(g, 18, 17);
   });
   _drawRowLayer(px, t, (g) {
-    for (var i = 0; i < frontXs.length; i++) {
-      final x = frontXs[i];
-      roundBush(g, x, 22, 3, 5);
-      berry(g, x - 1, 19, big: true);
-      berry(g, x + 2, 20, big: false);
-      whiteFlower(g, x + 1, 18);
+    for (final x in const [3, 12, 21]) {
+      berry(g, x, 18);
     }
   });
 }

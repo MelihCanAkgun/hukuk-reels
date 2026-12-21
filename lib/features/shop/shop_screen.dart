@@ -260,6 +260,11 @@ class _ShopScreenState extends State<ShopScreen> {
                         Text(
                             'Bal ve meyve · Günde toplam $kCollectDailyCap altın',
                             textAlign: TextAlign.center),
+                        const Text(
+                            'Çiftlik · Ortak, günde en çok $kFarmGoldDailyCap altın',
+                            textAlign: TextAlign.center),
+                        const Text('Görev ve rozet ödülleri · Sınırsız',
+                            textAlign: TextAlign.center),
                         Text('Hediye ve ortak hasat oyun sınırına dahil değil.',
                             style: _type(12, _wood),
                             textAlign: TextAlign.center)
@@ -330,6 +335,8 @@ class _ShopScreenState extends State<ShopScreen> {
 
     return switch (k) {
       'reward' when v == 'glevel' => 'Bahçe seviyesi ödülü',
+      'reward' when v == 'quest' => 'Görev ödülü',
+      'reward' when v == 'balloon' => 'Balon ikramiyesi',
       'earn' => _games[v] ?? 'Oyun',
       'land' => '${kGardenLandById[v]?.label ?? 'Arazi'} alındı',
       'buy' => '${gardenKind(v)?.label ?? v} alındı',
@@ -341,6 +348,9 @@ class _ShopScreenState extends State<ShopScreen> {
           'order' => 'Sipariş teslim edildi',
           'sell' => 'Ambardan satış',
           'seed' => 'Tohum alındı',
+          'visitor' => 'Ziyaretçi',
+          'balloon' => 'Balon',
+          'rush' => 'Hızlandırma',
           _ => 'Çiftlik',
         },
       _ => 'Kumbara hareketi',

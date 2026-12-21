@@ -1,134 +1,220 @@
+// Ambar: doluluk, ürünler ve satış.
 import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+
 import '../guide/guide_overlay.dart';
-import 'farm_building_sheet.dart';
 import 'farm_icon.dart';
 import 'farm_rules.dart';
+import 'farm_sheet_kit.dart';
 import 'farm_state.dart';
 
-Future<void> showFarmStoreSheet(BuildContext context) => farmSheet(
-    context,
-    'barn',
-    'Ambar',
-    (_) => _Stock(
-        state: FarmStore.instance.state.value,
-        busy: FarmStore.instance.busy.value != null),
-    infoKind: 'barn');
+/// [onUpgrade] verilirse "Yükselt" sayfayı kapatıp onu çağırır (bahçedeki
+/// ambarı seçmek ya da pazarı açmak için); yoksa nereden yapılacağı yazılır.
+Future<void> showFarmStoreSheet(BuildContext context,
+        {VoidCallback? onUpgrade}) =>
+    farmSheet(context, 'barn', 'Ambar', (_) => _Stock(onUpgrade: onUpgrade),
+        infoKind: 'barn');
 
 class _Stock extends StatefulWidget {
-  const _Stock({required this.state, required this.busy});
-  final FarmState state;
-  final bool busy;
+  const _Stock({this.onUpgrade});
+  final VoidCallback? onUpgrade;
   @override
   State<_Stock> createState() => _StockState();
 }
 
 class _StockState extends State<_Stock> {
+  final store = FarmStore.instance;
   String? selected;
   int quantity = 1;
-  bool hint = false;
+
   @override
   void initState() {
     super.initState();
-    _hint();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(showGuide(context, 'barn'));
     });
   }
 
-  Future<void> _hint() async {
-    const key = 'farm_barn_hint_v1';
-    final prefs = await SharedPreferences.getInstance();
-    // Durum yüklenmeden varsayılan sınır (kStoreBase) görünür; ipucu ambarı
-    // olan oyuncuda yanlışlıkla gösterilip bir daha çıkmayacak biçimde
-    // harcanmasın.
-    if (!mounted ||
-        !widget.state.loaded ||
-        widget.state.capacity != kStoreBase ||
-        prefs.getBool(key) == true) {
-      return;
-    }
-    setState(() => hint = true);
-    await prefs.setBool(key, true);
-  }
-
-  Future<void> sell(String good, int n) async {
-    final result = await FarmStore.instance.sell(good, n);
+  Future<void> _sell(String good, int n) async {
+    final result = await store.sell(good, n);
     if (!mounted) return;
     farmToast(context, result.error ?? '+${result.paid} altın');
     if (result.error == null) setState(() => selected = null);
   }
 
+  void _upgrade(int barnLevel) {
+    final go = widget.onUpgrade;
+    if (go == null) {
+      farmToast(
+          context,
+          barnLevel == 0
+              ? 'Ambarı pazardan alıp bahçeye koy'
+              : 'Bahçede ambara dokun, oradan yükselt');
+      return;
+    }
+    Navigator.pop(context);
+    go();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final s = widget.state;
+    final s = store.state.value;
     final good = selected;
-    final have = good == null ? 0 : s.have(good);
-    final n = have > 0 ? quantity.clamp(1, have) : 1;
-    final left = s.goldCap - s.goldToday;
+    final fill = s.stored / math.max(1, s.capacity);
+    final barn = farmBarnLevel(s.capacity);
+    final groups = {
+      'Ekinler': [for (final r in recipesOf(kCropPlot)) r.id],
+      'Hayvan ve meyve': [
+        for (final r in kFarmRecipes)
+          if (!r.isCrop && !r.isMachine) r.id
+      ],
+      'Atölye': [
+        for (final r in kFarmRecipes)
+          if (r.isMachine) r.id
+      ],
+    };
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text('Ambar ${s.stored}/${s.capacity}',
-          style: const TextStyle(fontWeight: FontWeight.bold)),
-      LinearProgressIndicator(
-          value: (s.stored / s.capacity).clamp(0, 1),
-          minHeight: 9,
-          color: const Color(0xff62843a),
-          backgroundColor: const Color(0xffefd9ae)),
-      const SizedBox(height: 6),
-      Text('Bugün çiftlikten: ${s.goldToday}/${s.goldCap}'),
-      if (hint && s.capacity == kStoreBase)
-        const Text('Ambar alırsan depo büyür'),
+      Row(children: [
+        Expanded(
+            child: Text('Dolu: ${s.stored}/${s.capacity}',
+                style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: fill >= .9 ? kFarmRed : kFarmInk))),
+        Expanded(
+            child: Text('Bugün ${s.goldToday}/${s.goldCap} altın',
+                textAlign: TextAlign.end,
+                style: const TextStyle(fontSize: 13, color: kFarmSoft))),
+      ]),
+      const SizedBox(height: 4),
+      farmBar(fill,
+          height: 10,
+          color:
+              fill >= .9 ? const Color(0xffc8553d) : const Color(0xff62843a)),
+      if (s.loaded && barn < kBarnCapacity.length)
+        Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+                onPressed: () => _upgrade(barn),
+                child: Text(
+                    '${barn == 0 ? 'Ambar kur' : 'Ambarı yükselt'}: '
+                    '${s.capacity} → ${kBarnCapacity[barn]}',
+                    style: const TextStyle(color: kFarmLeaf))))
+      else
+        const SizedBox(height: 6),
       if (s.goods.isEmpty)
         const Padding(
             padding: EdgeInsets.all(20),
             child: Column(children: [
               FarmUiIcon('seed', size: 48),
-              Text('Ambarın boş. İlk hasadını burada göreceksin!',
+              Text('Ambar boş. İlk hasadınız burada görünecek!',
                   textAlign: TextAlign.center)
             ])),
-      if (good != null && have > 0)
-        farmCard(Column(children: [
-          Text(kFarmGoodById[good]!.label),
-          Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
-            IconButton(
-                tooltip: 'Azalt',
-                onPressed:
-                    n > 1 ? () => setState(() => quantity = n - 1) : null,
-                icon: const Icon(Icons.remove)),
-            Text('$n'),
-            IconButton(
-                tooltip: 'Artır',
-                onPressed:
-                    n < have ? () => setState(() => quantity = n + 1) : null,
-                icon: const Icon(Icons.add)),
-            FilledButton(
-                onPressed:
-                    widget.busy || left <= 0 ? null : () => sell(good, n),
-                child: Text(left <= 0
-                    ? 'Sınır doldu'
-                    : 'Sat: ${(sellPrice(good) * n).clamp(0, left)} altın'))
-          ])
-        ])),
+      if (good != null && s.have(good) > 0) _seller(s, good),
       LayoutBuilder(builder: (_, box) {
-        final columns = (box.maxWidth / 82).floor().clamp(2, 6);
-        return Wrap(spacing: 6, children: [
-          for (final g in kFarmGoods)
-            if (s.have(g.id) > 0)
-              SizedBox(
-                  width: (box.maxWidth + 6) / columns - 6,
-                  child: farmCard(
-                      Column(children: [
-                        FarmIcon(g.id, size: 36),
-                        Text('×${s.have(g.id)}')
-                      ]),
-                      selected: good == g.id,
-                      tap: () => setState(() {
-                            selected = g.id;
-                            quantity = 1;
-                          })))
-        ]);
+        final columns = (box.maxWidth / 66).floor().clamp(3, 8);
+        return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final g in groups.entries)
+                if (g.value.any((id) => s.have(id) > 0)) ...[
+                  Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Text(g.key,
+                          style:
+                              const TextStyle(fontSize: 13, color: kFarmSoft))),
+                  farmGrid(columns, [
+                    for (final id in g.value)
+                      if (s.have(id) > 0)
+                        farmCard(
+                            Column(children: [
+                              FarmIcon(id, size: 34),
+                              const SizedBox(height: 2),
+                              FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text('${s.have(id)}',
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.bold)))
+                            ]),
+                            selected: good == id,
+                            margin: EdgeInsets.zero,
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            tap: () => setState(() {
+                                  selected = good == id ? null : id;
+                                  quantity = 1;
+                                }))
+                  ])
+                ]
+            ]);
       })
     ]);
+  }
+
+  Widget _seller(FarmState s, String good) {
+    final have = s.have(good);
+    final n = quantity.clamp(1, have);
+    final now = store.now();
+    final wanted = s.orders
+        .where((o) => o.openAt(now))
+        .fold(0, (sum, o) => sum + (o.items[good] ?? 0));
+    final full = s.goldToday >= s.goldCap;
+    Widget step(IconData icon, String tip, int to) => IconButton(
+        tooltip: tip,
+        visualDensity: VisualDensity.compact,
+        onPressed: to >= 1 && to <= have && to != n
+            ? () => setState(() => quantity = to)
+            : null,
+        icon: Icon(icon, color: to >= 1 && to <= have ? kFarmInk : kFarmLine));
+    return farmCard(
+        Column(children: [
+          Row(children: [
+            FarmIcon(good, size: 32),
+            const SizedBox(width: 8),
+            Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  Text(kFarmGoodById[good]!.label,
+                      style: const TextStyle(
+                          fontSize: 16, fontWeight: FontWeight.bold)),
+                  Text(
+                      wanted > 0
+                          ? 'Siparişlerde $wanted tane isteniyor'
+                          : 'Tanesi ${sellPrice(good)} altın',
+                      style: TextStyle(
+                          fontSize: 12,
+                          color: wanted > 0 ? kFarmRed : kFarmSoft)),
+                ])),
+          ]),
+          const SizedBox(height: 4),
+          Row(children: [
+            step(Icons.remove, 'Azalt', n - 1),
+            SizedBox(
+                width: 34,
+                child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('$n',
+                        style: const TextStyle(
+                            fontSize: 18, fontWeight: FontWeight.bold)))),
+            step(Icons.add, 'Artır', n + 1),
+            TextButton(
+                onPressed:
+                    n == have ? null : () => setState(() => quantity = have),
+                child: const Text('Hepsi')),
+            const SizedBox(width: 4),
+            Expanded(
+                child: FilledButton(
+                    onPressed: store.busy.value != null || full
+                        ? null
+                        : () => _sell(good, n),
+                    child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(full
+                            ? 'Bugünlük sınır doldu'
+                            : 'Sat: ${farmPayable(s, sellPrice(good) * n)} altın')))),
+          ])
+        ]),
+        selected: true);
   }
 }

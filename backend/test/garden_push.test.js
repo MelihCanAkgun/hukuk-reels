@@ -68,6 +68,29 @@ test('Ürünler miktara göre birleşir, iki oyuncuya birer kez gider', async t 
   assert.equal(sent[0].url, env.APP_URL + '?bahce=1');
 });
 
+test('Atölye kuyruğu iş başına değil, bitince tek bildirim verir', async t => {
+  const {db, tick, events} = await setup(t);
+  const add = (uid, recipe, at) => db.prepare(`INSERT INTO farm_queue(uid,recipe,started_at,ready_at,yield,by_player)
+    VALUES(?,?,0,?,1,1)`).run(uid, recipe, at);
+  add('shop-1', 'bread', noon - 30 * minute);
+  add('shop-1', 'bread', noon);
+  add('shop-1', 'applePie', noon + 30 * minute);
+  add('shop-2', 'cheese', noon + 60 * minute);
+  await tick(noon);
+  assert.equal(events().length, 0);
+  await Promise.all([tick(noon + 30 * minute), tick(noon + 30 * minute)]);
+  assert.deepEqual(events().map(e => e.player_id), [1, 2]);
+  assert.match(events()[0].body, /2 ekmek/);
+  assert.match(events()[0].body, /1 elmalı turta/);
+  assert.doesNotMatch(events()[0].body, /peynir/);
+  await tick(noon + 55 * minute);
+  assert.equal(events().length, 2);
+  // Toplanmadan eklenen yeni iş yalnız kendini bildirir.
+  add('shop-1', 'bread', noon + 60 * minute);
+  await tick(noon + 60 * minute);
+  assert.equal(events()[2].body, '1 ekmek ve 1 peynir seni bekliyor.');
+});
+
 test('Çevrimiçi oyuncu eski olayı almaz, 20 dakika sınırı kişiye özeldir', async t => {
   const {db, job, tick, events} = await setup(t);
   db.prepare('UPDATE players SET last_seen=? WHERE id=1').run(noon / 1000 - 179);

@@ -34,7 +34,13 @@ class GardenAlertHistory {
       {required bool inGarden, required bool enabled}) {
     final ids = <String>{
       for (final j in farm.jobs.values)
-        if (j.readyAtTime(now) && _seen.add((j.uid, j.readyAt))) j.recipe
+        if (j.readyAtTime(now) && _seen.add((j.uid, j.readyAt))) j.recipe,
+      // Atölyede ara işler susar; kuyruğun sonuncusu bitince tek haber.
+      for (final q in farm.queues.values)
+        if (q.isNotEmpty &&
+            q.last.readyAtTime(now) &&
+            _seen.add((q.last.uid, q.last.readyAt)))
+          for (final b in q) b.recipe,
     };
     final opening = _opening;
     if (farm.loaded) _opening = false;
@@ -174,6 +180,8 @@ class GardenAlerts {
     int? next;
     for (final time in [
       for (final j in farm.jobs.values) j.readyAt,
+      for (final q in farm.queues.values)
+        if (q.isNotEmpty) q.last.readyAt,
       for (final i in items)
         if (i.upgradeUntil != null) i.upgradeUntil!,
     ]) {

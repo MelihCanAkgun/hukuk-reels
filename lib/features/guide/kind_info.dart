@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../farm/farm_rules.dart';
+import '../farm/farm_texts.dart';
 import '../garden/garden_growth.dart';
 import '../garden/garden_lands.dart';
 import '../garden/garden_progress.dart';
@@ -58,7 +59,8 @@ const _tips = {
   'fruitTree': 'Meyveler birikince dokun, altına dönüşsünler!',
   'hiveTree': 'Bal biriktirmeye başlaması için ağacı Çiçekli Yamaç’a taşı.',
   'bench': 'İki kişilik bir mola için ağacın altına koy.',
-  'well': 'Yakınına ektiğin tohumlar kendiliğinden sulanır.',
+  'well':
+      'Yakınına ektiğin tohumlar kendiliğinden sulanır, sulama görevlerine de sayılır.',
   'barrow': 'Tarlanın yanına koy, hasat köşen tamamlansın.',
   'flowers': 'Yol kenarına renk katmak için yan yana dik.',
   'rock': 'Sazların arasına koyup küçük bir taş bahçesi yap.',
@@ -109,13 +111,28 @@ const _tips = {
   'catStatue': 'Bahçenizin girişine patili bir nöbetçi koy.',
   'pinwheel': 'Tarlanın kenarına renk katar.',
   'birdFeeder': 'Kuş evinin yanına küçük bir sofra kur.',
-  'firePit': 'Mısır közleyebilir, domatesle havuçtan çorba yapabilirsin.',
+  'firePit':
+      'Mısır közle, çorba kaynat, menemen yap. Bir iş bitmeden yenisini sıraya koyabilirsin.',
   'hammock': 'İki ağacın arasında tam bir mola yeri!',
-  'windmill': 'Buğdayı öğütüp pasta için un hazırla.',
+  'windmill': 'Buğdayı öğütüp un yap. Pasta, turta ve pide un ister.',
   'cropPlot': 'Tohum ek, sula ve olgunlaşınca hasadını ambara kaldır.',
-  'chickenCoop': 'Tavuklara buğday ver, yumurtaları topla.',
+  'chickenCoop':
+      'Tavuklar yemle beslenir. Yemi yem değirmeninde yap, yumurtaları topla.',
   'barn': 'İkinizin hasadı ve hazırladığı ürünler burada birikir.',
   'stoneOven': 'Ambardaki malzemelerle ekmek ve tatlı pişir.',
+  'feedMill':
+      'Buğday ve mısırdan yem yapar. Bütün hayvanlarınız bu yemle beslenir.',
+  'cowShed': 'İneklere yem ver, sütü topla. Mandırada tereyağı ve peynir olur.',
+  'sheepPen':
+      'Koyunlara yem ver, yünü topla. Dokuma tezgâhında atkı ve kazak olur.',
+  'appleTree':
+      "İlk seferde Büyüt'e bas, gerisi ağaçta. Elmaları topladıkça yenisi kendiliğinden büyür.",
+  'berryBush':
+      "İlk seferde Büyüt'e bas. Ahududuları topladıkça yenisi kendiliğinden büyür.",
+  'jamPot':
+      'Elma ve ahududu burada reçel olur. Kavanozlar siparişlerde iyi kazandırır.',
+  'dairy': 'Sütü tereyağına ve peynire çevirir. Peynir, pidenin de sırrı!',
+  'loom': 'Yünden atkı ve kazak dokur. Uzun sürer ama çok değerlidir.',
   'heartBench': 'Çiçeklerin arasına ikiniz için kalpli bir bank koy.',
   'heartFlowerBed': 'Çiçeklerle bahçenize bir kalp çiz.',
   'bunting': 'Girişe asılmış renkli bayraklar bahçenize şenlik havası katar.',
@@ -157,14 +174,16 @@ GuideSpec kindInfo(String kind, {int level = 1, LandPerk? perk}) {
     details.add(
         'Seviye $l · Bir ekimde ${jobYield(r, buildingLevel: l)} ${kFarmGoodById[r.output]!.label.toLowerCase()} toplarsın.');
   } else if (kFarmBuildings.contains(kind)) {
-    final outputs = recipesOf(kind)
-        .map((r) => kFarmGoodById[r.output]!.label.toLowerCase())
-        .join(', ');
-    details.add('Tarifler: $outputs.');
-    if (l > 1) {
-      details.add(
-          'Seviye $l · Üretim süresi %${((l - 1) * kBuildingPerLevel * 100).round()} kısalır.');
+    for (final r in recipesOf(kind)) {
+      if (kAnimalBuildings.contains(kind)) {
+        details.add('Her seferinde ${r.inputs['feed']} yem ister.');
+      }
     }
+    if (kMachines.contains(kind)) {
+      details.add(
+          'Tarifler: ${recipesOf(kind).map((r) => goodLower(r.id)).join(', ')}.');
+    }
+    details.add(farmLevelText(kind, l)!);
   } else if (details.isEmpty) {
     final growth = kGrowthSpecs[kind];
     if (growth != null) {
@@ -197,15 +216,15 @@ GuideSpec kindInfo(String kind, {int level = 1, LandPerk? perk}) {
 GuideSpec landInfo(GardenLand land) {
   final tip = switch (land.perk) {
     LandPerk.meadow =>
-      'Kümesini buraya taşı. Her üretimde fazladan bir yumurta alırsın.',
+      'Kümesini, ahırını ve ağılını buraya taşı. Her seferinde bir ürün fazla toplarsın.',
     LandPerk.fertile =>
       'Tarlalarını Verimli Ova’ya taşı. Uzun süren ekinlerde daha çok zaman kazanırsın.',
     LandPerk.creek =>
-      'Tarlalarını dereye taşı. Kuyunu başka tarlaların yanında kullanabilirsin.',
+      'Tarlalarını dereye taşı. Buraya ektiklerin sulama görevlerine de sayılır.',
     LandPerk.sunny =>
-      'Sık kullandığın üretim yapılarını tepeye taşı. Taş fırınla başlayabilirsin.',
+      'Atölyelerini ve hayvanlarını tepeye taşı. Taş fırınla başlayabilirsin.',
     LandPerk.orchard =>
-      'Meyve ve kiraz ağaçlarını buraya dik. Daha çok altın da depolarlar.',
+      'Elma ağaçlarını ve ahududu çalılarını buraya dik. Süs meyve ağaçları da daha çok altın biriktirir.',
     LandPerk.blossom =>
       'Tarlalarda çiçekli ekinler yetiştir. Arı kutularını ve kovanlı ağaçları da buraya taşı.',
   };
@@ -219,7 +238,10 @@ Future<void> showLandInfo(BuildContext context, GardenLand land) =>
     showGuideInfo(context, landInfo(land));
 
 String? landBadge(GardenLand? land, String kind) => switch (land?.perk) {
-      LandPerk.meadow when kind == 'chickenCoop' => 'Çayır +1 yumurta',
+      LandPerk.meadow when kAnimalBuildings.contains(kind) =>
+        'Çayır +1 ${goodLower(recipesOf(kind).first.id)}',
+      LandPerk.orchard when kFruitBuildings.contains(kind) =>
+        'Meyve +1 ${goodLower(recipesOf(kind).first.id)}',
       LandPerk.creek when kind == kCropPlot => 'Dere · Sulu',
       LandPerk.fertile when kind == kCropPlot => 'Ova +%20',
       LandPerk.sunny when kLandSunnyKinds.contains(kind) => 'Tepe +%15',

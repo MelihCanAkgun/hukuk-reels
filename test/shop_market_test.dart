@@ -1,3 +1,4 @@
+import 'package:hukuk_reels/features/farm/farm_rules.dart';
 import 'package:hukuk_reels/features/farm/farm_state.dart';
 import 'package:hukuk_reels/features/garden/garden_progress_api.dart';
 import 'package:hukuk_reels/features/shop/shop_contract.dart';
@@ -18,8 +19,27 @@ void main() {
     expect(
         shelfItems(kShopItems, ShopShelf.farm, ShopSort.newest)
             .map((i) => i.kind),
-        unorderedEquals(
-            ['cropPlot', 'barn', 'chickenCoop', 'stoneOven', 'windmill']));
+        unorderedEquals([...kFarmBuildings, 'barn']));
+    // Okunur sıra: tarla, ambar, hayvanlar, meyveler, atölyeler.
+    expect(
+        shelfItems(kShopItems, ShopShelf.farm, ShopSort.ascending)
+            .map((i) => i.kind),
+        [
+          'cropPlot',
+          'barn',
+          'chickenCoop',
+          'cowShed',
+          'sheepPen',
+          'berryBush',
+          'appleTree',
+          'feedMill',
+          'firePit',
+          'jamPot',
+          'stoneOven',
+          'dairy',
+          'loom',
+          'windmill',
+        ]);
     expect(shelves.every((s) => s.isNotEmpty), isTrue);
     expect(shelves.expand((s) => s), unorderedEquals(kShopItems));
     expect(shelfItems(kShopItems, null, ShopSort.newest).first.isNew, isTrue);
@@ -76,7 +96,7 @@ void main() {
     expect(find.text('En çok 1'), findsOneWidget);
     await open(t, item('cropPlot'));
     expect(find.textContaining('Ekin ek'), findsOneWidget);
-    expect(find.text('×2'), findsOneWidget);
+    expect(find.text('×${farmKindLimit(kCropPlot, 1) - 2}'), findsOneWidget);
     expect(find.text('×5'), findsNothing);
   });
   testWidgets('Seviye, süre, depo ve yön önizlemesi', (t) async {

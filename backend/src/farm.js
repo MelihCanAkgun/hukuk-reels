@@ -1,312 +1,543 @@
-// Ortak çiftlik. Siparişler bitmiş yapı düzeylerine göre hazırlanır.
-import {itemLand, positionSQL} from './lands.js';
-import {batch, istanbulDay} from './wallet.js';
-import {gardenContext, contextSQL, readGarden, placementSQL} from './progress.js';
-import {FARM_RECIPES, FARM_BUILDINGS, RECIPE_BY_ID, GOOD_VALUE, jobMs, jobYield,
-  wateredReadyAt, storeCapacity, orderSlots, orderDifficulty, orderKinds, orderBatch, processedChance,
-  orderVolume, ORDER_PUSH_MIN, ORDER_PUSH_CHANCE, auraRadius,
-  ORDER_NEXT_MS, ORDER_SKIP_MS, orderGold, orderCharm, sellPrice, FARM_GOLD_DAILY_CAP} from './farm_rules.js';
+// Ortak çiftliğin işlemleri. Her işlem aynı kalıptadır: durumu oku, kuralları
+// burada hesapla, commit() ile okunanın değişmediği koşuluna bağlı tek atomik
+// batch yaz. Koşul tutmazsa (partner araya girdi) baştan okunur; böylece aynı
+// ürün, altın ya da ödül iki kez verilemez.
+import {landAt, ownedLands} from './lands.js';
+import {istanbulDay} from './wallet.js';
+import {gardenContext, placementSQL} from './progress.js';
+import {FARM_RECIPES, FARM_BUILDINGS, RECIPE_BY_ID, GOOD_VALUE, MACHINES, ANIMAL_BUILDINGS, FRUIT_BUILDINGS,
+  jobMs, jobYield, jobXp, farmRushCost, queueSlots, wateredReadyAt, orderSlots, auraRadius,
+  ORDER_NEXT_MS, ORDER_SKIP_MS, sellPrice, FARM_GOLD_DAILY_CAP, visitorSlots, VISITOR_NEXT_MS, VISITOR_SKIP_MS,
+  BALLOON_LEVEL, BALLOON_CRATES, STORY_STEPS, BADGES, BADGE_GOLD} from './farm_rules.js';
+import {farmState, emptyState, commit, insertRows, won, highest, capacity, earnedSQL, goldSQL} from './farm_state.js';
+export {makeOrder} from './farm_requests.js';
 
 const fail = (message, status = 409) => { throw Object.assign(new Error(message), {status}); };
-const random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
+const CHANGED = 'Bahçe değişti. Tekrar dene.';
+export const MAX_BULK = 40;
+const TRIES = 5;
 
-// Ara malzemeler de üretilebilmeli. Örneğin pasta için değirmen ve kümes gerekir.
-function missingFor(r, kinds, missing = new Set()) {
-  if (!r.isCrop && !kinds.has(r.building)) missing.add(r.building);
-  for (const input of Object.keys(r.inputs)) missingFor(RECIPE_BY_ID[input], kinds, missing);
-  return missing;
+const UID = /^shop-[1-9]\d{0,14}$/;
+const JOB_COLUMNS = 'farm_jobs(uid,recipe,started_at,ready_at,watered,yield,by_player,notified)';
+const UID_LIST = 'uid IN (SELECT value FROM json_each(?))';
+const integer = (v, message) => { if (!Number.isSafeInteger(v) || v < 0) fail(message, 400); };
+
+/** Toplu isteğin kimlikleri: 1..40, geçerli ve yinelenmeyen. */
+function checkUids(uids) {
+  if (!Array.isArray(uids) || !uids.length || uids.length > MAX_BULK) fail('Geçersiz liste.', 400);
+  if (uids.some(uid => typeof uid !== 'string' || !UID.test(uid))) fail('Geçersiz yapı.', 400);
+  if (new Set(uids).size !== uids.length) fail('Aynı yapı iki kez gönderildi.', 400);
+  return uids;
 }
-
-export function makeOrder(rng, level, placedKinds, allowPush = true) {
-  const rows = Array.from(placedKinds, v => typeof v === 'string'
-    ? {kind: v, completed: 1} : {kind: v.kind, completed: v.completed ?? v.level ?? 1});
-  const kinds = new Set(rows.map(r => r.kind));
-  const plots = rows.filter(r => r.kind === 'cropPlot').length;
-  const levels = rows.reduce((sum, r) => sum + (r.kind === 'barn' ||
-    (r.kind !== 'cropPlot' && FARM_BUILDINGS.has(r.kind)) ? r.completed : 0), 0);
-  const d = orderDifficulty(level, plots, levels);
-  const push = allowPush && d >= ORDER_PUSH_MIN && rng() < ORDER_PUSH_CHANCE;
-  const open = FARM_RECIPES.filter(r => r.unlock <= level);
-  const pool = open.filter(r => !missingFor(r, kinds).size);
-  const stretch = push ? open.filter(r => missingFor(r, kinds).size === 1) : [];
-  const pick = list => list[Math.floor(rng() * list.length)];
-  const count = Math.min(orderKinds(d), pool.length + Number(stretch.length > 0));
-  const items = {};
-  let worth = 0, room = orderVolume(capacity({placed: rows}), push);
-  for (let i = 0; i < count; i++) {
-    const processed = rng() < processedChance(d);
-    const preferred = pool.filter(r => r.isCrop !== processed);
-    const r = pick(!i && stretch.length ? stretch : preferred.length ? preferred : pool);
-    if (pool.includes(r)) pool.splice(pool.indexOf(r), 1);
-    // Uzun tarifleri küçük partilerle iste, kalan çeşitlere de yer bırak.
-    const qty = Math.min(Math.floor(room / (count - i)), orderBatch(d, r, push, rng()));
-    items[r.id] = qty;
-    room -= qty;
-    worth += qty * GOOD_VALUE[r.id];
-  }
-  return {items, gold: orderGold(worth), charm: orderCharm(worth)};
-}
-
-const highest = (garden, kind, base) =>
-  garden.placed.reduce((n, r) => r.kind === kind ? Math.max(n, r.completed) : n, base);
-const capacity = garden => storeCapacity(highest(garden, 'barn', 0));
-const earned = `(SELECT COALESCE(SUM(delta),0) FROM wallet_ledger
-  WHERE day = ?1 AND reason IN ('farm:order','farm:sell'))`;
-
-// Sadece başarılı yazı revizyonu artırır, aynı D1 işlemi içinde.
-const revision = db => db.prepare('UPDATE garden_meta SET rev=rev+1 WHERE id=1 AND changes()>0');
-
-async function state(env, now, garden, retries = 2) {
-  const requestTime = now, db = env.DB, slots = orderSlots(garden.level);
-  const kinds = new Set(garden.placed.map(r => r.kind));
-  const orders = db.prepare('SELECT * FROM farm_orders WHERE slot < ? ORDER BY slot').bind(slots);
-  const current = (await orders.all()).results;
-  // Panoda aynı anda en fazla bir eksik yapı önerisi olsun.
-  let allowPush = !current.some(o => Object.keys(JSON.parse(o.items))
-    .some(id => RECIPE_BY_ID[id] && missingFor(RECIPE_BY_ID[id], kinds).size));
-  const writes = [];
-  for (let slot = 0; slot < slots; slot++) {
-    const old = current.find(o => o.slot === slot);
-    if (old && (old.items !== '{}' || old.ready_at > now)) continue;
-    const o = makeOrder(random, garden.level, garden.placed, allowPush);
-    if (Object.keys(o.items).some(id => missingFor(RECIPE_BY_ID[id], kinds).size)) allowPush = false;
-    writes.push(db.prepare(`INSERT INTO farm_orders(slot,items,gold,charm,ready_at) SELECT ?,?,?,?,? WHERE ${placementSQL}=?
-      ON CONFLICT(slot) DO UPDATE SET items=excluded.items, gold=excluded.gold,
-      charm=excluded.charm, ready_at=excluded.ready_at
-      WHERE farm_orders.items='{}' AND farm_orders.ready_at<=excluded.ready_at RETURNING slot`)
-      .bind(slot, JSON.stringify(o.items), o.gold, o.charm, now, garden.snapshot), revision(db));
-  }
-  if (writes.length) await batch(env, writes);
-  const [rows, goods, jobs, [wallet], [context]] = await batch(env, [
-    orders, db.prepare('SELECT * FROM farm_goods WHERE qty>0'),
-    db.prepare('SELECT * FROM farm_jobs ORDER BY uid'),
-    db.prepare(`SELECT ${earned} AS farm_gold_today, COALESCE(SUM(delta),0) AS gold FROM wallet_ledger`)
-      .bind(istanbulDay(now)), db.prepare(contextSQL),
-  ]);
-  now = Math.max(now, Date.now());
-  if (retries && istanbulDay(now) !== istanbulDay(requestTime))
-    return state(env, now, readGarden(context, now), retries - 1);
-  garden = readGarden(context, now);
-  const visible = orderSlots(garden.level);
-  if (retries && (rows.length < visible || rows.some(o => o.items === '{}' && o.ready_at <= now)))
-    return state(env, now, garden, retries - 1);
-  return {now, capacity: capacity(garden), xp: garden.xp, ...wallet, gold_cap: FARM_GOLD_DAILY_CAP,
-    goods: Object.fromEntries(goods.map(r => [r.good, r.qty])),
-    jobs: jobs.map(({by_player, watered, ...job}) => ({...job, watered: !!watered, by: by_player})),
-    orders: rows.slice(0, visible).map(o => ({...o, items: JSON.parse(o.items)}))};
-}
-
-// json_each ile tüm girdiler tek koşulda denetlenir ve tek UPDATE ile düşülür.
-const covered = `NOT EXISTS (SELECT 1 FROM json_each(?) i LEFT JOIN farm_goods g ON g.good=i.key
-  WHERE COALESCE(g.qty,0)<i.value)`;
-const consume = `UPDATE farm_goods SET qty=qty-(SELECT value FROM json_each(?1) WHERE key=good)
-  WHERE good IN (SELECT key FROM json_each(?1))`;
-
-// D1'in atomik batch'inde ikinci yazma yalnız ilk satırı kazanana ait.
-async function paired(env, first, second) {
-  return (await batch(env, [first, second('changes()=1'), revision(env.DB)]))[0][0];
-}
-
 function building(garden, uid) {
-  if (typeof uid !== 'string' || !/^shop-[1-9]\d{0,14}$/.test(uid)) fail('Geçersiz yapı.', 400);
   const row = garden.placed.find(r => r.placed_uid === uid && uid === 'shop-' + r.id);
   if (!row || !FARM_BUILDINGS.has(row.kind)) fail('Yapı bahçede değil.');
   return row;
 }
 
-// Köydeki ilk korkuluk sahiplenilince yerini envanter kaydı alır.
-// Yalnız menzile girenlerin en yüksek tamamlanmış düzeyi geçerli.
-const guardSQL = `(WITH guards(x,y,lvl) AS (
-    SELECT COALESCE(m.x,42), COALESCE(m.y,192), 1
-      FROM (SELECT 'field-scarecrow' AS uid) v LEFT JOIN garden_moves m USING(uid)
-      WHERE NOT EXISTS (SELECT 1 FROM garden_adopted WHERE uid=v.uid)
-    UNION ALL
-    SELECT m.x,m.y,i.level-CASE WHEN i.upgrade_until>? THEN 1 ELSE 0 END
-      FROM inventory i JOIN garden_moves m ON m.uid=i.placed_uid WHERE i.kind='scarecrow')
-    SELECT json_group_array(json_array(g.lvl,g.x-p.x,g.y-p.y))
-    FROM guards g JOIN garden_moves p ON p.uid=?)`;
-
-async function nearbyScarecrow(db, uid, now) {
-  const {snapshot} = await db.prepare(`SELECT ${guardSQL} AS snapshot`).bind(now, uid).first();
-  const level = JSON.parse(snapshot).reduce((best, [lvl, dx, dy]) =>
-    dx*dx + dy*dy <= auraRadius('scarecrow', lvl)**2 ? Math.max(best, lvl) : best, 0);
-  return {snapshot, level};
+/** Her öğeyi dener. Kural hatası (409) yalnız o öğeyi atlatır; ilki saklanır. */
+function eachItem(items, fn) {
+  let skipped;
+  const kept = [];
+  for (const item of items) {
+    try { kept.push(...[fn(item)].flat()); } catch (e) {
+      if (e.status !== 409) throw e;
+      skipped ??= e.message;
+    }
+  }
+  if (!kept.length) fail(skipped);
+  return {kept, skipped};
 }
 
-async function start(env, player, {uid, recipe, near}, now, garden) {
-  const row = building(garden, uid);
-  if (row.upgrade_until > now) fail('Yükseltme sürüyor.');
+// ---- Ortak yazmalar ----
+
+const covered = `NOT EXISTS (SELECT 1 FROM json_each(?) i LEFT JOIN farm_goods g ON g.good=i.key
+  WHERE COALESCE(g.qty,0)<i.value)`;
+const consume = (db, items) => db.prepare(`UPDATE farm_goods SET
+  qty=qty-(SELECT value FROM json_each(?) WHERE key=good)
+  WHERE good IN (SELECT key FROM json_each(?)) AND ${won}`).bind(items, items);
+const addXp = (db, xp) => db.prepare(`UPDATE farm_meta SET xp=xp+? WHERE id=1 AND ${won}`).bind(xp);
+const spend = (db, player, cost, reason, now) => db.prepare(`INSERT INTO wallet_ledger(player,delta,reason,day,at,ref)
+  SELECT ?,?,?,?,?,? WHERE ${won}`)
+  .bind(player.id, -cost, reason, istanbulDay(now), now, 'farm-' + crypto.randomUUID());
+
+/** Sayaçlar. good:<ürün> yalnız toplamda tutulur, günlük görevlerde yoktur. */
+function count(db, now, stats, extra = '') {
+  const daily = Object.fromEntries(Object.entries(stats).filter(([k]) => !k.startsWith('good:')));
+  return [
+    db.prepare(`INSERT INTO farm_stats(key,n) SELECT key,value FROM json_each(?) WHERE ${won} ${extra}
+      ON CONFLICT(key) DO UPDATE SET n=n+excluded.n`).bind(JSON.stringify(stats)),
+    db.prepare(`INSERT INTO farm_day_stats(day,key,n) SELECT ?,key,value FROM json_each(?) WHERE ${won} ${extra}
+      ON CONFLICT(day,key) DO UPDATE SET n=n+excluded.n`).bind(istanbulDay(now), JSON.stringify(daily)),
+  ];
+}
+
+// ---- Ekim ve üretim ----
+
+const positionsSQL = `(SELECT json_group_array(json_array(uid,x,y)) FROM
+  (SELECT uid,x,y FROM garden_moves WHERE ${UID_LIST} ORDER BY uid))`;
+// Köydeki ilk korkuluk sahiplenilince yerini envanter kaydı alır.
+// Süren yükseltmede yalnız tamamlanmış düzey geçerlidir.
+const guardsSQL = `(SELECT json_group_array(json_array(lvl,x,y)) FROM (
+  SELECT 'field-scarecrow' AS uid, COALESCE(m.x,42) AS x, COALESCE(m.y,192) AS y, 1 AS lvl
+    FROM (SELECT 'field-scarecrow' AS uid) v LEFT JOIN garden_moves m USING(uid)
+    WHERE NOT EXISTS (SELECT 1 FROM garden_adopted WHERE uid=v.uid)
+  UNION ALL
+  SELECT m.uid,m.x,m.y,i.level-CASE WHEN i.upgrade_until>? THEN 1 ELSE 0 END
+    FROM inventory i JOIN garden_moves m ON m.uid=i.placed_uid WHERE i.kind='scarecrow'
+  ORDER BY uid))`;
+
+function checkNear(near) {
   if (!Array.isArray(near) || near.length > 3 || near.some(k => typeof k !== 'string'))
     fail('Geçersiz komşuluk.', 400);
-  const r = FARM_RECIPES.find(r => r.id === recipe && r.building === row.kind);
-  if (!r) fail('Geçersiz tarif.', 400);
-  if (garden.level < r.unlock) fail(`Bahçe seviyesi ${r.unlock} gerekli.`);
-  const {position, perk} = await itemLand(env.DB, uid);
-  const watered = r.isCrop && (perk === 'creek' || near.includes('well'));
-  const ready = now + jobMs(r, {buildingLevel: row.level, gardenLevel: garden.level,
-    shedLevel: highest(garden, 'toolShed', 1), watered, perk});
-  const guard = r.isCrop ? await nearbyScarecrow(env.DB, uid, now) : null;
-  const scarecrowLevel = guard?.level ?? 0;
-  const amount = jobYield(r, {buildingLevel: row.level, nearScarecrow: scarecrowLevel > 0, scarecrowLevel,
-    perk, nearApiary: near.includes('apiary')});
-  const db = env.DB, inputs = JSON.stringify(r.inputs);
-  const insert = db.prepare(`INSERT OR IGNORE INTO farm_jobs(uid,recipe,started_at,ready_at,watered,yield,by_player,notified)
-    SELECT ?,?,?,?,?,?,?,0 FROM inventory WHERE id=? AND placed_uid=? AND kind=? AND level=?
-    AND COALESCE(upgrade_until,0)<=? AND ${r.isCrop
-      ? '(SELECT COALESCE(SUM(delta),0) FROM wallet_ledger)>=?' : covered} AND ${placementSQL}=?
-    AND ${positionSQL} IS ? ${guard ? 'AND ' + guardSQL + '=?' : ''} RETURNING uid`)
-    .bind(uid, recipe, now, ready, +watered, amount, player.id, row.id, uid, row.kind, row.level,
-      now, r.isCrop ? r.seedGold : inputs, garden.snapshot, uid, position, ...(guard ? [now, uid, guard.snapshot] : []));
-  const job = await paired(env, insert, ok => r.isCrop
-    ? db.prepare(`INSERT INTO wallet_ledger(player,delta,reason,day,at,ref)
-      SELECT ?,?,'farm:seed',?,?,? WHERE ${ok}`)
-      .bind(player.id, -r.seedGold, istanbulDay(now), now, crypto.randomUUID())
-    : db.prepare(`${consume} AND ${ok}`).bind(inputs));
-  if (!job) {
-    if (await db.prepare('SELECT uid FROM farm_jobs WHERE uid=?').bind(uid).first()) fail('Yapı meşgul.');
-    if ((await gardenContext(env, now)).snapshot !== garden.snapshot) fail('Bahçe değişti. Tekrar dene.');
-    if ((await itemLand(db, uid)).position !== position) fail('Yapı taşındı. Tekrar dene.');
-    if (guard && (await nearbyScarecrow(db, uid, now)).snapshot !== guard.snapshot)
-      fail('Tarla ya da korkuluk taşındı. Tekrar dene.');
-    fail(r.isCrop ? 'Yeterli altın yok.'  : 'Malzeme yetmiyor.');
-  }
-  return r.isCrop ? {spent: r.seedGold} : {};
 }
 
-async function finish(env, uid, water, now, garden) {
-  const row = building(garden, uid), db = env.DB;
-  const job = await db.prepare('SELECT * FROM farm_jobs WHERE uid=?').bind(uid).first();
-  if (!job) fail('İş bulunamadı.');
-  const r = RECIPE_BY_ID[job.recipe];
-  if (water) {
-    if (!r.isCrop) fail('Yalnız ekinler sulanabilir.');
-    if (job.watered) return null;
-    if (job.ready_at <= now) fail('Ekin zaten hazır.');
-    const [[updated]] = await batch(env, [
-      db.prepare(`UPDATE farm_jobs SET watered=1, ready_at=?
-        WHERE uid=? AND watered=0 AND started_at=? AND ready_at=? AND EXISTS
-        (SELECT 1 FROM inventory WHERE id=? AND placed_uid=?) RETURNING uid`)
-        .bind(wateredReadyAt(job.ready_at, now), uid, job.started_at, job.ready_at, row.id, uid),
-      revision(db),
+const readPositions = json => new Map(JSON.parse(json).map(([uid, x, y]) => [uid, [x, y]]));
+/** Yapının durduğu arazinin avantajı; arazi alınmamışsa null. */
+function perkAt(at, owned) {
+  const land = at && landAt(...at);
+  return land && owned.has(land.id) ? land.perk : null;
+}
+const duration = (r, row, garden, perk, watered = false) => jobMs(r, {buildingLevel: row.completed,
+  gardenLevel: garden.level, shedLevel: highest(garden, 'toolShed', 1), watered, perk});
+
+/** [plots] = [{uid, near}]. [bulk] değilse yer değişikliğinde yeniden denenmez. */
+async function plant(env, player, {recipe, plots}, now, bulk) {
+  const r = typeof recipe === 'string' && FARM_RECIPES.find(r => r.id === recipe);
+  if (!r || (bulk && !r.isCrop)) fail('Geçersiz tarif.', 400);
+  const uids = JSON.stringify(checkUids(plots.map(p => p?.uid)));
+  for (const p of plots) checkNear(p.near);
+  const db = env.DB;
+  let before;
+  for (let i = 0; i < TRIES; i++) {
+    const garden = await gardenContext(env, now);
+    const layout = await db.prepare(`SELECT ${positionsSQL} AS positions, ${guardsSQL} AS guards, ${goldSQL} AS gold,
+      (SELECT json_group_array(uid) FROM farm_jobs WHERE ${UID_LIST}) AS busy`).bind(uids, now, uids).first();
+    const place = garden.snapshot + layout.positions + (r.isCrop ? layout.guards : '');
+    // Tek ekimde oyuncunun gördüğü yer değiştiyse eski görüntüye göre başlatma.
+    if (!bulk && before !== undefined && before !== place) fail(CHANGED);
+    before = place;
+    const positions = readPositions(layout.positions);
+    const guards = JSON.parse(layout.guards), busy = new Set(JSON.parse(layout.busy));
+    const owned = new Set(await ownedLands(db));
+    let gold = layout.gold;
+    const {kept, skipped} = eachItem(plots, ({uid, near}) => {
+      const row = building(garden, uid);
+      if (row.upgrade_until > now) fail('Yükseltme sürüyor.');
+      if (row.kind !== r.building) fail('Geçersiz tarif.', bulk ? 409 : 400);
+      if (garden.level < r.unlock) fail(`Bahçe seviyesi ${r.unlock} gerekli.`);
+      if (!r.isMachine && busy.has(uid)) fail('Yapı meşgul.');
+      if (gold < r.seedGold) fail('Yeterli altın yok.');
+      gold -= r.seedGold;
+      const at = positions.get(uid), perk = perkAt(at, owned);
+      const watered = r.isCrop && (perk === 'creek' || near.includes('well'));
+      const scarecrowLevel = !at ? 0 : guards.reduce((best, [lvl, x, y]) =>
+        (x - at[0]) ** 2 + (y - at[1]) ** 2 <= auraRadius('scarecrow', lvl) ** 2 ? Math.max(best, lvl) : best, 0);
+      return {uid, watered, level: row.completed,
+        ms: duration(r, row, garden, perk, watered),
+        amount: jobYield(r, {buildingLevel: row.completed, nearScarecrow: scarecrowLevel > 0, scarecrowLevel,
+          perk, nearApiary: near.includes('apiary')})};
+    });
+
+    const guard = [`${placementSQL}=? AND ${positionsSQL}=?`, garden.snapshot, uids, layout.positions];
+    const and = (sql, ...args) => { guard[0] += ' AND ' + sql; guard.push(...args); };
+    const writes = [], cost = kept.length * r.seedGold;
+    if (r.isMachine) {
+      // Yeni iş, sıradaki son iş bitince (kuyruk boşsa ya da hazırsa hemen) başlar.
+      const [{uid, level, ms, amount}] = kept, inputs = JSON.stringify(r.inputs);
+      const tail = `(SELECT json_array(COUNT(*),COALESCE(MAX(ready_at),0)) FROM farm_queue WHERE uid=?)`;
+      const {q} = await db.prepare(`SELECT ${tail} AS q`).bind(uid).first(), [size, end] = JSON.parse(q);
+      if (size >= queueSlots(level)) fail('Kuyruk dolu.');
+      const begin = Math.max(now, end);
+      and(`${tail}=? AND ${covered}`, uid, q, inputs);
+      writes.push(db.prepare(`INSERT INTO farm_queue(uid,recipe,started_at,ready_at,yield,by_player)
+        SELECT ?,?,?,?,?,? WHERE ${won}`).bind(uid, r.id, begin, begin + ms, amount, player.id), consume(db, inputs));
+    } else {
+      const inputs = JSON.stringify(r.inputs);
+      and(`NOT EXISTS (SELECT 1 FROM farm_jobs WHERE ${UID_LIST}) AND ${covered} AND ${goldSQL}>=?`,
+        JSON.stringify(kept.map(k => k.uid)), inputs, cost);
+      if (r.isCrop) and(`${guardsSQL}=?`, now, layout.guards);
+      writes.push(insertRows(db, JOB_COLUMNS,
+        kept.map(k => [k.uid, r.id, now, now + k.ms, +k.watered, k.amount, player.id, 0])), consume(db, inputs));
+      // Kuyu ya da derenin suladığı tarla da sulanmış sayılır; sulama görevi kilitlenmesin.
+      const wet = kept.filter(k => k.watered).length;
+      if (r.isCrop) writes.push(spend(db, player, cost, 'farm:seed', now),
+        ...count(db, now, {plant: kept.length, ...(wet ? {water: wet} : {})}));
+    }
+    if (await commit(env, guard, writes)) return {...(cost ? {spent: cost} : {}), ...(bulk ? {skipped,
+      done: Object.fromEntries(kept.map(k => [k.uid, {good: r.id, qty: k.amount}]))} : {})};
+    if (!r.isCrop && !(await db.prepare(`SELECT ${covered} AS ok`).bind(JSON.stringify(r.inputs)).first()).ok)
+      fail('Malzeme yetmiyor.');
+  }
+  fail(CHANGED);
+}
+
+// ---- Hasat, sulama, hızlandırma ----
+
+/** Okunan işler (tarla/hayvan/meyve) hâlâ aynı mı: bağlar [işler, adet]. */
+const sameJobs = `(SELECT COUNT(*) FROM json_each(?) w JOIN farm_jobs j ON j.uid=json_extract(w.value,'$.uid')
+  AND j.recipe=json_extract(w.value,'$.recipe') AND j.started_at=json_extract(w.value,'$.started_at')
+  AND j.ready_at=json_extract(w.value,'$.ready_at') AND j.watered=json_extract(w.value,'$.watered')
+  AND j.yield=json_extract(w.value,'$.yield'))=?`;
+/** Okunan kuyruk işleri hâlâ aynı mı: bağlar [işler, adet]. */
+const sameBatches = `(SELECT COUNT(*) FROM json_each(?) w JOIN farm_queue q ON q.id=json_extract(w.value,'$.id')
+  AND q.uid=json_extract(w.value,'$.uid') AND q.ready_at=json_extract(w.value,'$.ready_at'))=?`;
+
+async function work(db, uids) {
+  const list = JSON.stringify(uids);
+  const {results: jobs} = await db.prepare(`SELECT * FROM farm_jobs WHERE ${UID_LIST}`).bind(list).all();
+  const {results: queue} = await db.prepare(`SELECT * FROM farm_queue WHERE ${UID_LIST} ORDER BY ready_at,id`)
+    .bind(list).all();
+  return {jobs, queue};
+}
+
+function harvestStats(rows) {
+  const stats = {};
+  const add = (key, n) => { stats[key] = (stats[key] || 0) + n; };
+  for (const row of rows) {
+    const r = RECIPE_BY_ID[row.recipe];
+    add(r.isCrop ? 'harvest' : MACHINES.has(r.building) ? 'craft' : ANIMAL_BUILDINGS.has(r.building) ? 'animal'
+      : 'fruit', row.yield);
+    add('good:' + r.output, row.yield);
+  }
+  return stats;
+}
+
+/**
+ * Biçilen meyvenin sıradaki işi hasat anında kendiliğinden başlar (yükseltme
+ * sürse de; o zaman tamamlanmış düzeyle). Satırlar ve okunan konumlar.
+ */
+async function regrow(db, player, garden, picked, now) {
+  const uids = JSON.stringify(picked.map(j => j.uid));
+  const {positions} = await db.prepare(`SELECT ${positionsSQL} AS positions`).bind(uids).first();
+  const at = readPositions(positions), owned = new Set(await ownedLands(db));
+  return {uids, positions, rows: picked.map(j => {
+    const r = RECIPE_BY_ID[j.recipe], row = building(garden, j.uid), perk = perkAt(at.get(j.uid), owned);
+    return [j.uid, r.id, now, now + duration(r, row, garden, perk), 0,
+      jobYield(r, {buildingLevel: row.completed, perk}), player.id, 0];
+  })};
+}
+
+async function harvest(env, player, uids, now) {
+  const db = env.DB;
+  for (let i = 0; i < TRIES; i++) {
+    const garden = await gardenContext(env, now), {jobs, queue} = await work(db, uids);
+    const stored = (await db.prepare('SELECT COALESCE(SUM(qty),0) AS n FROM farm_goods').first()).n;
+    let room = capacity(garden) - stored, full = false;
+    // Sığan işler alınır. Sığmayanlar yerinde bekler.
+    const {kept, skipped} = eachItem(uids, uid => {
+      building(garden, uid);
+      const all = [...jobs, ...queue].filter(j => j.uid === uid);
+      if (!all.length) fail('İş bulunamadı.');
+      const ready = all.filter(j => j.ready_at <= now);
+      if (!ready.length) fail('Henüz hazır değil.');
+      const fits = ready.filter(j => j.yield <= room && ((room -= j.yield), true));
+      if (fits.length < ready.length) full = true;
+      if (!fits.length) fail('Ambar dolu.');
+      return fits;
+    });
+    const plain = kept.filter(j => j.id === undefined), batches = kept.filter(j => j.id !== undefined);
+    const gained = {}, done = {};
+    let charm = 0;
+    for (const j of kept) {
+      const {output} = RECIPE_BY_ID[j.recipe];
+      gained[output] = (gained[output] || 0) + j.yield;
+      charm += jobXp(RECIPE_BY_ID[j.recipe]);
+      // Karışık kuyrukta ilk ürün gösterilir; tamamı gained içindedir.
+      const d = done[j.uid] ??= {good: output, qty: 0};
+      if (d.good === output) d.qty += j.yield;
+    }
+    const total = kept.reduce((n, j) => n + j.yield, 0);
+    const picked = plain.filter(j => FRUIT_BUILDINGS.has(RECIPE_BY_ID[j.recipe].building));
+    const next = picked.length ? await regrow(db, player, garden, picked, now) : null;
+    const ok = await commit(env, [`${next ? positionsSQL + '=? AND ' : ''}${placementSQL}=? AND ${sameJobs} AND ${sameBatches}
+      AND (SELECT COALESCE(SUM(qty),0) FROM farm_goods)+?<=?`, ...(next ? [next.uids, next.positions] : []), garden.snapshot, JSON.stringify(plain), plain.length,
+      JSON.stringify(batches), batches.length, total, capacity(garden)], [
+      db.prepare(`DELETE FROM farm_jobs WHERE ${UID_LIST} AND ${won}`).bind(JSON.stringify(plain.map(j => j.uid))),
+      ...(next ? [insertRows(db, JOB_COLUMNS, next.rows)] : []),
+      db.prepare(`DELETE FROM farm_queue WHERE id IN (SELECT value FROM json_each(?)) AND ${won}`)
+        .bind(JSON.stringify(batches.map(j => j.id))),
+      db.prepare(`INSERT INTO farm_goods(good,qty) SELECT key,value FROM json_each(?) WHERE ${won}
+        ON CONFLICT(good) DO UPDATE SET qty=qty+excluded.qty`).bind(JSON.stringify(gained)),
+      addXp(db, charm), ...count(db, now, harvestStats(kept)),
     ]);
-    if (!updated && !await db.prepare(`SELECT 1 FROM farm_jobs j JOIN inventory i ON i.placed_uid=j.uid
-      WHERE j.uid=? AND j.started_at=? AND j.watered=1`).bind(uid, job.started_at).first())
-      fail('İş bulunamadı.');
+    if (ok) return {gained, charm, done,
+      ...(skipped || full ? {skipped: skipped ?? 'Ambar dolu.'} : {})};
+  }
+  fail(CHANGED);
+}
+
+async function water(env, uids, now, bulk) {
+  const db = env.DB;
+  for (let i = 0; i < TRIES; i++) {
+    const garden = await gardenContext(env, now), {jobs, queue} = await work(db, uids);
+    // Eski istemcinin tekrarı: sulanmış ekin hata değildir.
+    if (!bulk && jobs[0]?.watered && building(garden, uids[0])) return {};
+    const {kept, skipped} = eachItem(uids, uid => {
+      building(garden, uid);
+      const job = jobs.find(j => j.uid === uid);
+      if (!job) fail(queue.some(j => j.uid === uid) ? 'Yalnız ekinler sulanabilir.' : 'İş bulunamadı.');
+      if (!RECIPE_BY_ID[job.recipe].isCrop) fail('Yalnız ekinler sulanabilir.');
+      if (job.watered) fail('Ekin zaten sulandı.');
+      if (job.ready_at <= now) fail('Ekin zaten hazır.');
+      return job;
+    });
+    const next = JSON.stringify(Object.fromEntries(kept.map(j => [j.uid, wateredReadyAt(j.ready_at, now)])));
+    const ok = await commit(env, [`${placementSQL}=? AND ${sameJobs}`,
+      garden.snapshot, JSON.stringify(kept), kept.length], [
+      db.prepare(`UPDATE farm_jobs SET watered=1, ready_at=(SELECT value FROM json_each(?) WHERE key=farm_jobs.uid)
+        WHERE uid IN (SELECT key FROM json_each(?)) AND ${won}`).bind(next, next),
+      ...count(db, now, {water: kept.length}),
+    ]);
+    if (ok) return bulk ? {skipped,
+      done: Object.fromEntries(kept.map(j => [j.uid, {good: j.recipe, qty: j.yield}]))} : {};
+  }
+  fail(CHANGED);
+}
+
+/** Süren işi bitirir. Kuyrukta arkadaki işler de kalan süre kadar öne kayar. */
+async function rush(env, player, {uid, id}, now) {
+  checkUids([uid]);
+  if (id !== undefined) integer(id, 'Geçersiz iş.');
+  const db = env.DB;
+  for (let i = 0; i < TRIES; i++) {
+    const garden = await gardenContext(env, now), {jobs, queue} = await work(db, [uid]);
+    building(garden, uid);
+    const job = id === undefined ? [...jobs, ...queue].find(j => j.ready_at > now) : queue.find(j => j.id === id);
+    if (!job) fail(id === undefined && jobs.length + queue.length ? 'İş zaten hazır.' : 'İş bulunamadı.');
+    if (job.ready_at <= now) fail('İş zaten hazır.');
+    if (job.started_at > now) fail('Bu iş henüz başlamadı.');
+    const left = job.ready_at - now, cost = farmRushCost(left), queued = job.id !== undefined;
+    const writes = [spend(db, player, cost, 'farm:rush', now)];
+    if (queued) writes.push(
+      db.prepare(`UPDATE farm_queue SET started_at=started_at-?, ready_at=ready_at-? WHERE uid=? AND started_at>=?
+        AND id<>? AND ${won}`).bind(left, left, uid, job.ready_at, job.id),
+      db.prepare(`UPDATE farm_queue SET ready_at=? WHERE id=? AND ${won}`).bind(now, job.id));
+    else writes.push(db.prepare(`UPDATE farm_jobs SET ready_at=? WHERE uid=? AND ${won}`).bind(now, uid));
+    if (await commit(env, [`${placementSQL}=? AND ${queued ? sameBatches : sameJobs} AND ${goldSQL}>=?`,
+      garden.snapshot, JSON.stringify([job]), 1, cost], writes)) return {spent: cost};
+    if ((await db.prepare(`SELECT ${goldSQL} AS gold`).first()).gold < cost) fail('Yeterli altın yok.');
+  }
+  fail(CHANGED);
+}
+
+// ---- Ambardan ödeme: sipariş, satış, ziyaretçi, sandık ----
+
+/**
+ * Ürünleri düşer, günlük sınırdan kalan kadar altın ve [charm] puan verir.
+ * {paid, rows: [writes] satırları}, koşul tutmadıysa null döner.
+ */
+async function pay(env, player, {items, price, charm = 0, reason, ref, stats, guard}, now, writes = []) {
+  const db = env.DB, day = istanbulDay(now), goods = JSON.stringify(items);
+  const [sql, ...args] = guard;
+  const rows = await commit(env, [`${covered} AND ${sql}`, goods, ...args], [
+    db.prepare(`INSERT INTO wallet_ledger(player,delta,reason,day,at,ref)
+      SELECT ?,MIN(?,MAX(0,?-${earnedSQL})),?,?,?,? WHERE ${won} RETURNING delta`)
+      .bind(player.id, price, FARM_GOLD_DAILY_CAP, day, reason, day, now, ref),
+    consume(db, goods),
+    ...(charm ? [addXp(db, charm)] : []),
+    ...(stats ? count(db, now, stats) : []),
+    ...writes,
+  ]);
+  return rows && {paid: rows[0][0].delta, rows: rows.slice(rows.length - writes.length)};
+}
+const stocked = async (db, items) =>
+  !!(await db.prepare(`SELECT ${covered} AS ok`).bind(JSON.stringify(items)).first()).ok;
+
+async function sell(env, player, {good, qty, request_id}, now) {
+  if (typeof good !== 'string' || !Object.hasOwn(GOOD_VALUE, good)
+    || !Number.isSafeInteger(qty) || qty < 1 || qty > 999) fail('Geçersiz ürün veya adet.', 400);
+  // Aynı satışın ağ hatasından sonra tekrarı için isteğe bağlı istemci kimliği.
+  if (request_id !== undefined && (typeof request_id !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(request_id)))
+    fail('Geçersiz kimlik.', 400);
+  const db = env.DB, day = istanbulDay(now);
+  const ref = request_id ? `farm:sell:${player.id}:${request_id}` : 'farm-' + crypto.randomUUID();
+  const done = await pay(env, player, {items: {[good]: qty}, price: sellPrice(good) * qty, reason: 'farm:sell', ref,
+    guard: [`${earnedSQL}<? AND NOT EXISTS (SELECT 1 FROM wallet_ledger WHERE ref=?)`, day, FARM_GOLD_DAILY_CAP, ref],
+  }, now);
+  if (done) return {paid: done.paid};
+  const previous = await db.prepare('SELECT delta FROM wallet_ledger WHERE ref=?').bind(ref).first();
+  if (previous) return {paid: previous.delta};
+  if ((await db.prepare(`SELECT ${earnedSQL} AS n`).bind(day).first()).n >= FARM_GOLD_DAILY_CAP)
+    fail('Bugünlük çiftlik kazancı doldu.');
+  fail('Malzeme yetmiyor.');
+}
+
+async function order(env, player, {slot, ready_at}, now, garden, skip) {
+  const db = env.DB;
+  if (!Number.isSafeInteger(slot) || slot < 0 || slot >= orderSlots(garden.level)) fail('Geçersiz sipariş.', 400);
+  // Eski istemciler yalnız yuvayı gönderir. ready_at verilirse aynı
+  // yuvaya sonradan gelen başka bir siparişe dokunma.
+  if (ready_at !== undefined) integer(ready_at, 'Geçersiz sipariş.');
+  const o = await db.prepare("SELECT * FROM farm_orders WHERE slot=? AND items<>'{}' AND ready_at<=?")
+    .bind(slot, now).first();
+  if (!o || (ready_at !== undefined && ready_at !== o.ready_at)) fail('Sipariş açık değil.');
+  const guard = [`${placementSQL}=? AND EXISTS (SELECT 1 FROM farm_orders WHERE slot=? AND items=? AND ready_at=?)`,
+    garden.snapshot, slot, o.items, o.ready_at];
+  const clear = db.prepare(`UPDATE farm_orders SET items='{}',gold=0,charm=0,ready_at=? WHERE slot=? AND ${won}`)
+    .bind(now + (skip ? ORDER_SKIP_MS : ORDER_NEXT_MS), slot);
+  if (skip) {
+    if (!await commit(env, guard, [clear])) fail('Sipariş açık değil.');
     return {};
   }
-  if (job.ready_at > now) fail('Henüz hazır değil.');
-  // Diğer oyuncu arada ambarı kaldırdıysa eski kapasiteyle hasat yapma.
-  const barn = highest(garden, 'barn', 0);
-  const removed = await paired(env, db.prepare(`DELETE FROM farm_jobs WHERE uid=? AND recipe=?
-    AND started_at=? AND ready_at<=? AND yield=? AND EXISTS
-    (SELECT 1 FROM inventory WHERE id=? AND placed_uid=?)
-    AND (SELECT COALESCE(MAX(level - CASE WHEN upgrade_until>? THEN 1 ELSE 0 END),0) FROM inventory WHERE kind='barn' AND placed_uid IS NOT NULL)=?
-    AND (SELECT COALESCE(SUM(qty),0) FROM farm_goods)+yield<=? RETURNING yield`)
-    .bind(uid, job.recipe, job.started_at, now, job.yield, row.id, uid, now, barn, storeCapacity(barn)),
-  ok => db.prepare(`INSERT INTO farm_goods(good,qty) SELECT ?,? WHERE ${ok}
-    ON CONFLICT(good) DO UPDATE SET qty=qty+excluded.qty`).bind(r.output, job.yield));
-  if (!removed) {
-    if (!await db.prepare('SELECT uid FROM farm_jobs WHERE uid=?').bind(uid).first()) fail('İş bulunamadı.');
-    fail('Ambar dolu.');
-  }
-  return {gained: {[r.output]: removed.yield}};
+  const items = JSON.parse(o.items);
+  const done = await pay(env, player, {items, price: o.gold, charm: o.charm, reason: 'farm:order',
+    ref: 'farm-' + crypto.randomUUID(), stats: {order: 1}, guard}, now, [clear]);
+  if (done) return {paid: done.paid, charm: o.charm};
+  if ((await gardenContext(env, now)).snapshot !== garden.snapshot) fail(CHANGED);
+  fail(await stocked(db, items) ? 'Sipariş açık değil.' : 'Malzeme yetmiyor.');
 }
 
-const openOrder = "slot=? AND items<>'{}' AND ready_at<=?";
-const clearOrder = "UPDATE farm_orders SET items='{}',gold=0,charm=0,ready_at=? WHERE slot=?";
-
-async function trade(env, player, path, {slot, good, qty, request_id, ready_at}, now, garden) {
-  const db = env.DB, sale = path === '/farm/sell';
-  let items, price, order;
-  if (sale) {
-    if (typeof good !== 'string' || !Object.hasOwn(GOOD_VALUE, good)
-      || !Number.isSafeInteger(qty) || qty < 1 || qty > 999) fail('Geçersiz ürün veya adet.', 400);
-    items = JSON.stringify({[good]: qty});
-    price = sellPrice(good) * qty;
-  } else {
-    if (!Number.isSafeInteger(slot) || slot < 0 || slot >= orderSlots(garden.level))
-      fail('Geçersiz sipariş.', 400);
-    // Eski istemciler yalnız yuvayı gönderir. ready_at verilirse aynı
-    // yuvaya sonradan gelen başka bir siparişe dokunma.
-    if (ready_at !== undefined && (!Number.isSafeInteger(ready_at) || ready_at < 0))
-      fail('Geçersiz sipariş.', 400);
-    if (path === '/farm/order/skip') {
-      const [[skipped]] = await batch(env, [
-        db.prepare(`${clearOrder} AND items<>'{}' AND ready_at<=?
-          AND ready_at=COALESCE(?,ready_at) AND ${placementSQL}=? RETURNING slot`)
-          .bind(now + ORDER_SKIP_MS, slot, now, ready_at ?? null, garden.snapshot), revision(db),
-      ]);
-      if (!skipped) fail('Sipariş açık değil.');
-      return {};
-    }
-    order = await db.prepare(`SELECT * FROM farm_orders WHERE ${openOrder}`).bind(slot, now).first();
-    if (!order || (ready_at !== undefined && ready_at !== order.ready_at)) fail('Sipariş açık değil.');
-    items = order.items;
-    price = order.gold;
+async function visitor(env, player, {slot, at}, now, garden, skip) {
+  integer(slot, 'Geçersiz ziyaretçi.');
+  integer(at, 'Geçersiz ziyaretçi.');
+  const db = env.DB;
+  const v = slot < visitorSlots(garden.level) && await db.prepare(
+    'SELECT * FROM farm_visitors WHERE slot=? AND at=? AND qty>0 AND at<=? AND until>?').bind(slot, at, now, now).first();
+  if (!v) fail('Ziyaretçi gitmiş.');
+  const guard = ['EXISTS (SELECT 1 FROM farm_visitors WHERE slot=? AND at=? AND who=? AND qty>0)', slot, at, v.who];
+  // who ve good kalır: yerine gelen başka biri olsun, başka ürün istesin.
+  const next = now + (skip ? VISITOR_SKIP_MS : VISITOR_NEXT_MS);
+  const leave = db.prepare(`UPDATE farm_visitors SET qty=0,gold=0,charm=0,at=?,until=? WHERE slot=? AND ${won}`)
+    .bind(next, next, slot);
+  if (skip) {
+    if (!await commit(env, guard, [leave])) fail('Ziyaretçi gitmiş.');
+    return {};
   }
+  const items = {[v.good]: v.qty};
+  const done = await pay(env, player, {items, price: v.gold, charm: v.charm, reason: 'farm:visitor',
+    ref: `farm:visitor:${slot}:${at}`, stats: {visitor: 1}, guard}, now, [leave]);
+  if (done) return {paid: done.paid, charm: v.charm};
+  fail(await stocked(db, items) ? 'Ziyaretçi gitmiş.' : 'Malzeme yetmiyor.');
+}
 
-  // Kalan günlük pay ve malzeme aynı yazmada sınanır. Sıfır altınlı
-  // sipariş de deftere girer; her adım öncekinin değiştirdiği satıra bağlıdır.
-  // Aynı satışın ağ hatasından sonra tekrarı için isteğe bağlı istemci kimliği.
-  if (sale && request_id !== undefined &&
-      (typeof request_id !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(request_id)))
-    fail('Geçersiz kimlik.', 400);
-  const ref = sale && request_id ? `farm:sell:${player.id}:${request_id}` : 'farm-' + crypto.randomUUID();
-  const day = istanbulDay(now);
-  const writes = [
+async function fillCrate(env, player, {trip, idx}, now, garden) {
+  integer(trip, 'Geçersiz sandık.');
+  if (!Number.isSafeInteger(idx) || idx < 0 || idx >= BALLOON_CRATES) fail('Geçersiz sandık.', 400);
+  const db = env.DB, here = 'EXISTS (SELECT 1 FROM farm_balloon WHERE trip=? AND until>?)';
+  const crate = garden.level >= BALLOON_LEVEL && await db.prepare(`SELECT c.*,b.bonus_gold,b.bonus_charm
+    FROM farm_crates c JOIN farm_balloon b USING(trip) WHERE c.trip=? AND c.idx=? AND b.until>?`)
+    .bind(trip, idx, now).first();
+  if (!crate) fail('Balon gitmiş.');
+  if (crate.by_player !== null) fail('Bu sandık dolu.');
+  const items = {[crate.good]: crate.qty}, day = istanbulDay(now);
+  // Sandığı işaretledikten sonra boş kalmadıysa ikramiye bu isteğindir.
+  const full = `NOT EXISTS (SELECT 1 FROM farm_crates WHERE trip=${trip} AND by_player IS NULL)`;
+  const done = await pay(env, player, {items, price: crate.gold, charm: crate.charm, reason: 'farm:balloon',
+    ref: `farm:crate:${trip}:${idx}`, stats: {crate: 1},
+    guard: [`${here} AND EXISTS (SELECT 1 FROM farm_crates WHERE trip=? AND idx=? AND by_player IS NULL)`,
+      trip, now, trip, idx]}, now, [
+    db.prepare(`UPDATE farm_crates SET by_player=? WHERE trip=? AND idx=? AND ${won}`).bind(player.id, trip, idx),
     db.prepare(`INSERT INTO wallet_ledger(player,delta,reason,day,at,ref)
-      SELECT ?2,MIN(?,MAX(0,?-${earned})),?,?1,?,?
-      WHERE ${covered} AND ${sale ? earned + '<?' :
-        'EXISTS (SELECT 1 FROM farm_orders WHERE ' + openOrder + ' AND items=? AND ready_at=?) AND ' + placementSQL + '=?'}
-      ${sale && request_id ? 'ON CONFLICT(ref) WHERE ref IS NOT NULL DO NOTHING' : ''}
-      RETURNING delta`)
-      .bind(day, player.id, price, FARM_GOLD_DAILY_CAP, sale ? 'farm:sell' : 'farm:order',
-        now, ref, items, ...(sale ? [FARM_GOLD_DAILY_CAP] : [slot, now, items, order.ready_at, garden.snapshot])),
-    db.prepare(`${consume} AND changes()=1`).bind(items),
-  ];
-  if (order) writes.push(
-    db.prepare(`UPDATE farm_meta SET xp=xp+? WHERE id=1 AND changes()>0`).bind(order.charm),
-    db.prepare(`${clearOrder} AND changes()=1`).bind(now + ORDER_NEXT_MS, slot));
-  const [[payment]] = await batch(env, [...writes, revision(db)]);
-  if (!payment && sale && request_id) {
-    const previous = await db.prepare('SELECT delta FROM wallet_ledger WHERE ref=?').bind(ref).first();
-    if (previous) return {paid: previous.delta};
+      SELECT ?,?,'reward:balloon',?,?,? WHERE ${won} AND ${full} RETURNING id`)
+      .bind(player.id, crate.bonus_gold, day, now, `farm:balloon-bonus:${trip}`),
+    db.prepare(`UPDATE farm_meta SET xp=xp+? WHERE id=1 AND ${won} AND ${full}`).bind(crate.bonus_charm),
+    ...count(db, now, {balloon: 1}, 'AND ' + full),
+    db.prepare(`UPDATE farm_balloon SET until=? WHERE trip=? AND ${won} AND ${full}`).bind(now, trip),
+  ]);
+  if (!done) {
+    const c = await db.prepare('SELECT by_player FROM farm_crates WHERE trip=? AND idx=?').bind(trip, idx).first();
+    if (c && c.by_player !== null) fail('Bu sandık dolu.');
+    fail(await stocked(db, items) ? 'Balon gitmiş.' : 'Malzeme yetmiyor.');
   }
-  if (!payment) {
-    if (sale && (await db.prepare(`SELECT ${earned} AS n`).bind(day).first()).n >= FARM_GOLD_DAILY_CAP)
-      fail('Bugünlük çiftlik kazancı doldu.');
-    if (order && (await gardenContext(env, now)).snapshot !== garden.snapshot)
-      fail('Bahçe değişti. Tekrar dene.');
-    fail('Malzeme yetmiyor.');
-  }
-  return order ? {paid: payment.delta, charm: order.charm} : {paid: payment.delta};
+  return {paid: done.paid, charm: crate.charm,
+    ...(done.rows[1].length ? {bonus: {gold: crate.bonus_gold, charm: crate.bonus_charm}} : {})};
 }
 
-export async function farmRoute(env, player, path, method, data) {
+// ---- Görev defteri ----
+
+async function claim(env, player, {kind, idx, id, day}, now, garden) {
+  const db = env.DB, taken = 'Bu ödül zaten alındı.', notYet = 'Bu görev henüz bitmedi.';
+  const has = async ref => !!await db.prepare('SELECT 1 AS n FROM farm_claims WHERE id=?').bind(ref).first();
+  const stat = async key => (await db.prepare('SELECT n FROM farm_stats WHERE key=?').bind(key).first())?.n ?? 0;
+  if (kind !== 'chest') integer(idx, 'Geçersiz görev.');
+  let ref, gold, guard = ['1=1'];
+  if (kind === 'story') {
+    const step = STORY_STEPS[idx];
+    if (!step) fail('Geçersiz görev.', 400);
+    ref = `story:${idx}`;
+    if (await has(ref)) fail(taken);
+    if (idx && !await has(`story:${idx - 1}`)) fail('Önce sıradaki dosyayı bitirin.');
+    if (step.own ? !garden.placed.some(r => r.kind === step.own) : await stat(step.stat) < step.target) fail(notYet);
+    if (step.own) guard = [`${placementSQL}=?`, garden.snapshot];
+    gold = step.gold;
+  } else if (kind === 'badge') {
+    const badge = BADGES.find(b => b.id === id);
+    if (!badge || idx >= badge.tiers.length) fail('Geçersiz rozet.', 400);
+    ref = `badge:${id}:${idx}`;
+    if (await has(ref)) fail(taken);
+    if (idx && !await has(`badge:${id}:${idx - 1}`)) fail('Önce bir önceki kademeyi alın.');
+    if (await stat(badge.stat) < badge.tiers[idx]) fail(notYet);
+    gold = BADGE_GOLD[idx];
+  } else if (kind === 'daily' || kind === 'chest') {
+    // Gece yarısını açık ekranda geçirenler dünkü ödülü de alabilsin.
+    if (typeof day !== 'string' || ![istanbulDay(now), istanbulDay(now - 86400000)].includes(day))
+      fail('Bu görevlerin günü geçti.');
+    const row = await db.prepare('SELECT * FROM farm_daily WHERE day=?').bind(day).first();
+    if (!row) fail('Bu görevlerin günü geçti.');
+    const quests = JSON.parse(row.quests);
+    if (kind === 'daily') {
+      const quest = quests[idx];
+      if (!quest) fail('Geçersiz görev.', 400);
+      ref = `daily:${day}:${idx}`;
+      if (await has(ref)) fail(taken);
+      const n = (await db.prepare('SELECT n FROM farm_day_stats WHERE day=? AND key=?').bind(day, quest.stat).first())?.n;
+      if ((n ?? 0) < quest.target) fail(notYet);
+      gold = quest.gold;
+    } else {
+      ref = `chest:${day}`;
+      if (await has(ref)) fail(taken);
+      for (const q of quests) if (!await has(`daily:${day}:${q.idx}`)) fail('Önce günün görevlerini tamamlayın.');
+      gold = row.chest_gold;
+    }
+  } else fail('Geçersiz görev.', 400);
+  const [sql, ...args] = guard;
+  const ok = await commit(env, [`NOT EXISTS (SELECT 1 FROM farm_claims WHERE id=?) AND ${sql}`, ref, ...args], [
+    db.prepare(`INSERT INTO farm_claims(id,gold,by_player,at) SELECT ?,?,?,? WHERE ${won}`)
+      .bind(ref, gold, player.id, now),
+    db.prepare(`INSERT INTO wallet_ledger(player,delta,reason,day,at,ref) SELECT ?,?,'reward:quest',?,?,? WHERE ${won}`)
+      .bind(player.id, gold, istanbulDay(now), now, 'quest:' + ref),
+  ]);
+  if (!ok) fail(await has(ref) ? taken : CHANGED); // partner az önce aldı ya da yapı kalktı
+  return {paid: gold};
+}
+
+export async function farmRoute(env, player, path, method, body) {
   const now = Date.now();
-  if (player.id === 0 && path === '/farm' && method === 'GET')
-    return {now, goods: {}, capacity: storeCapacity(0), jobs: [], orders: [], farm_gold_today: 0,
-      gold_cap: FARM_GOLD_DAILY_CAP, xp: 0, gold: 0};
+  if (player.id === 0 && path === '/farm' && method === 'GET') return emptyState(now);
   if (![1, 2].includes(player.id)) fail('Bu bölüm yalnız kayıtlı oyunculara açıktır.', 403);
   if (!player.active) fail('Önce oyuncu adını kaydet.', 403);
-  const garden = await gardenContext(env, now);
-  if (method === 'GET' && path === '/farm') return state(env, now, garden);
+  if (method === 'GET' && path === '/farm') return farmState(env, now);
   if (method !== 'POST') fail('Bulunamadı.', 404);
+  const data = body && typeof body === 'object' ? body : {};
+  const garden = () => gardenContext(env, now);
+  // Eski istemciler tek yapı ({uid}), yeniler liste ({uids}) gönderir.
+  const bulk = data.uids !== undefined;
+  const uids = () => checkUids(bulk ? data.uids : [data.uid]);
   let extra;
   switch (path) {
     case '/farm/start':
-      extra = await start(env, player, data || {}, now, garden);
+      extra = await plant(env, player, {recipe: data.recipe, plots: [{uid: data.uid, near: data.near}]}, now, false);
       break;
-    case '/farm/water':
-    case '/farm/harvest':
-      extra = await finish(env, data?.uid, path === '/farm/water', now, garden);
+    case '/farm/plant':
+      if (!Array.isArray(data.plots)) fail('Geçersiz liste.', 400);
+      extra = await plant(env, player, data, now, true);
       break;
+    case '/farm/water': extra = await water(env, uids(), now, bulk); break;
+    case '/farm/harvest': extra = await harvest(env, player, uids(), now); break;
+    case '/farm/rush': extra = await rush(env, player, data, now); break;
     case '/farm/order':
     case '/farm/order/skip':
-    case '/farm/sell':
-      extra = await trade(env, player, path, data || {}, now, garden);
+      extra = await order(env, player, data, now, await garden(), path === '/farm/order/skip');
       break;
+    case '/farm/sell': extra = await sell(env, player, data, now); break;
+    case '/farm/visitor':
+    case '/farm/visitor/skip':
+      extra = await visitor(env, player, data, now, await garden(), path === '/farm/visitor/skip');
+      break;
+    case '/farm/balloon/fill': extra = await fillCrate(env, player, data, now, await garden()); break;
+    case '/farm/claim': extra = await claim(env, player, data, now, await garden()); break;
     default: fail('Bulunamadı.', 404);
   }
-  return {...await state(env, now, await gardenContext(env, now)), ...extra};
+  return {...await farmState(env, now), ...extra};
 }

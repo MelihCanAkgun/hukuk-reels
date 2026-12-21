@@ -63,6 +63,8 @@ class GardenAudio {
     'well_bucket': .45,
     'chimney_puff': .36,
     'door_bell': .38,
+    'cow_moo': .34,
+    'sheep_baa': .3,
   };
 
   static const ambients = [

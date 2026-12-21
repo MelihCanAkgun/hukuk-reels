@@ -98,7 +98,9 @@ void main() {
         // Seviye 5, seviye 1'den belirgin fazla opak piksele sahip olmalı
         final op1 = _opaqueCount(canvases[1]!);
         final op5 = _opaqueCount(canvases[5]!);
-        expect(op5, greaterThan((op1 * 1.25).round()),
+        // Tarla parselleri yan yana birleşsin diye her seviyede aynı boydadır.
+        final grow = kind == 'cropPlot' ? 1.0 : 1.25;
+        expect(op5, greaterThan((op1 * grow).round()),
             reason:
                 '$kind $t lv5 ($op5) lv1 ($op1) değerinden belirgin fazla opak piksele sahip olmalı');
       }

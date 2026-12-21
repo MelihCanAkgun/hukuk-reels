@@ -2,6 +2,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hukuk_reels/features/garden/garden_edit.dart';
+import 'package:hukuk_reels/features/garden/garden_farm_tools.dart';
 import 'package:hukuk_reels/features/garden/garden_items.dart';
 import 'package:hukuk_reels/features/garden/garden_screen.dart';
 import 'package:hukuk_reels/features/garden/garden_select_bar.dart';
@@ -59,12 +60,21 @@ void main() {
     expect(edit.isDragging, isFalse);
   });
 
-  test('Tarlalar dört yönde iki birim aralık bırakır', () {
+  test('Tarlalar dört yönde aralıksız birleşir', () {
     const plot = GardenItem('a', 'cropPlot', 100, 100, variant: 1);
     final ghosts = gardenChainCandidates(plot, [plot]);
     expect(ghosts.map((g) => (g.x, g.y)),
-        [(130, 100), (70, 100), (100, 114), (100, 86)]);
+        [(128, 100), (72, 100), (100, 112), (100, 88)]);
     expect(ghosts.every((g) => g.variant == 1), isTrue);
+  });
+
+  test('Sürüklenen tarla komşusunun sırasına oturur', () {
+    const a = GardenItem('a', 'cropPlot', 100, 100);
+    const b = GardenItem('b', 'cropPlot', 200, 200);
+    expect(snapToPlots(b, 132, 98, [a, b]), (128, 100));
+    expect(snapToPlots(b, 102, 110, [a, b]), (100, 112));
+    expect(snapToPlots(b, 140, 130, [a, b]), (140, 130));
+    expect(snapToPlots(b, 100, 102, [a, b]), (100, 102));
   });
 
   test('Önizleme çantadaki seviyeyi taşır (etki halkası ve görünüş)', () {
@@ -127,7 +137,7 @@ void main() {
     }
   });
 
-  testWidgets('Tarlaya ilk dokunuş seçer, ikinci dokunuş sayfayı açar',
+  testWidgets('Boş tarlaya ilk dokunuş tohum tepsisini açar, ikinci kapatır',
       (tester) async {
     final layout = GardenLayout(0);
     final x = layout.title.center.dx.round() - 73;
@@ -150,12 +160,14 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.byType(GardenSelectBar), findsOneWidget);
-    expect(find.text('Ek'), findsOneWidget);
+    expect(find.byType(FarmTray), findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);
     await tester.tapAt(pos);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
-    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.byType(FarmTray), findsNothing);
+    expect(find.byType(GardenSelectBar), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

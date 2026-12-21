@@ -18,6 +18,15 @@ const List<String> _uiIconIds = [
   'lock',
   'heart',
   'coin',
+  'quests',
+  'balloon',
+  'wateringCan',
+  'seedBag',
+  'chest',
+  'badge1',
+  'badge2',
+  'badge3',
+  'cart',
 ];
 
 bool _samePixels(PixelCanvas a, PixelCanvas b) {
@@ -59,7 +68,7 @@ PixelCanvas _onTile(PixelCanvas icon, ui.Color bg) {
 void main() {
   test('kGoodIconSize 12 ve bütün ürünler + arayüz simgeleri geçerli', () {
     expect(kGoodIconSize, 12);
-    expect(kFarmGoods, hasLength(14));
+    expect(kFarmGoods, hasLength(28));
 
     final allNamed = <(String, PixelCanvas)>[
       for (final g in kFarmGoods) ('good:${g.id}', paintGoodIcon(g.id)),
@@ -108,13 +117,13 @@ void main() {
     }
   });
 
-  test('14 ürün + 9 arayüz simgesi + bilinmeyen kutu çift olarak farklı', () {
+  test('28 ürün + 18 arayüz simgesi + bilinmeyen kutu çift olarak farklı', () {
     final items = <(String, PixelCanvas)>[
       for (final g in kFarmGoods) ('good:${g.id}', paintGoodIcon(g.id)),
       for (final id in _uiIconIds) ('ui:$id', paintFarmUiIcon(id)),
       ('good:__unknown__', paintGoodIcon('__unknown__')),
     ];
-    expect(items, hasLength(24));
+    expect(items, hasLength(47));
 
     for (var i = 0; i < items.length; i++) {
       for (var j = i + 1; j < items.length; j++) {
@@ -127,38 +136,30 @@ void main() {
     }
   });
 
-  test('PREVIEW=1 verilirse açık ve koyu zeminli ×4 önizleme sayfası yazar',
+  test('PREVIEW=1 verilirse açık ve koyu zeminli ×6 önizleme sayfası yazar',
       () async {
     if (!previewEnabled) return;
 
     const lightBg = ui.Color(0xFFFFF4DE); // Uygulama parşömen/kart zemini.
     const darkBg = ui.Color(0xFF2B1A0E); // Uygulama koyu ahşap HUD zemini.
 
-    final goodsRow1 = [
-      for (final g in kFarmGoods.take(7)) paintGoodIcon(g.id),
-    ];
-    final goodsRow2 = [
-      for (final g in kFarmGoods.skip(7)) paintGoodIcon(g.id),
-    ];
-    final uiRow = [
+    final goods = [for (final g in kFarmGoods) paintGoodIcon(g.id)];
+    final uiIcons = [
       for (final id in _uiIconIds) paintFarmUiIcon(id),
-      paintGoodIcon('__unknown__'),
+      paintFarmUiIcon('__unknown__'),
     ];
-
     final rows = <List<PixelCanvas>>[
-      [for (final s in goodsRow1) _onTile(s, lightBg)],
-      [for (final s in goodsRow1) _onTile(s, darkBg)],
-      [for (final s in goodsRow2) _onTile(s, lightBg)],
-      [for (final s in goodsRow2) _onTile(s, darkBg)],
-      [for (final s in uiRow) _onTile(s, lightBg)],
-      [for (final s in uiRow) _onTile(s, darkBg)],
+      for (final list in [goods, uiIcons])
+        for (var i = 0; i < list.length; i += 10)
+          for (final bg in const [lightBg, darkBg])
+            [for (final s in list.skip(i).take(10)) _onTile(s, bg)],
     ];
 
-    const outPath = 'build/previews/farm/icons.png';
+    const outPath = 'build/previews/ciftlik/ikonlar.png';
     await writeSheet(
       outPath,
       rows,
-      scale: 4,
+      scale: 6,
       pad: 3,
       bg: const ui.Color(0xFF6E7580),
     );

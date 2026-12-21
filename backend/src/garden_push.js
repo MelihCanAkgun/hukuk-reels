@@ -67,6 +67,14 @@ const labels = {
   chickenCoop: 'Kümes',
   barn: 'Ambar',
   stoneOven: 'Taş fırın',
+  feedMill: 'Yem değirmeni',
+  cowShed: 'Ahır',
+  sheepPen: 'Koyun ağılı',
+  dairy: 'Mandıra',
+  jamPot: 'Reçel ocağı',
+  loom: 'Dokuma tezgâhı',
+  appleTree: 'Elma ağacı',
+  berryBush: 'Ahududu çalısı',
   heartBench: 'Kalpli bank',
   heartFlowerBed: 'Kalp tarhı',
   bunting: 'Bayrak süsü',
@@ -131,6 +139,9 @@ export async function gardenDeliveryAllowed(env, event, seconds) {
 // level yükseltme başlarken artar. Süre dolunca ayrıca bir yazma yapılmaz.
 const jobs = `SELECT rowid FROM farm_jobs WHERE notified=0 AND ready_at<=?
   ORDER BY ready_at, rowid LIMIT 64`;
+// Atölye kuyruğu: son işi de bitince, iş başına değil bir kez.
+const queues = `SELECT uid FROM farm_queue GROUP BY uid
+  HAVING MAX(ready_at)<=? AND MIN(notified)=0 ORDER BY uid LIMIT 64`;
 const upgrades = `SELECT id FROM inventory WHERE upgrade_until IS NOT NULL
   AND upgrade_notified IS NOT upgrade_until AND upgrade_until<=?
   ORDER BY upgrade_until, id LIMIT 64`;
@@ -143,10 +154,14 @@ export async function gardenPushTick(env, now = Date.now()) {
       SELECT p.id,e.* FROM (
         SELECT ready_at,recipe,yield,NULL,NULL FROM farm_jobs WHERE rowid IN (${jobs})
         UNION ALL
+        SELECT MAX(ready_at),recipe,SUM(yield),NULL,NULL FROM farm_queue
+          WHERE notified=0 AND uid IN (${queues}) GROUP BY uid,recipe
+        UNION ALL
         SELECT upgrade_until,NULL,NULL,kind,level FROM inventory WHERE id IN (${upgrades})
       ) e CROSS JOIN players p WHERE p.active=1 AND p.garden_push=1 AND p.last_seen<?`)
-      .bind(now, now, onlineSince),
+      .bind(now, now, now, onlineSince),
     db.prepare(`UPDATE farm_jobs SET notified=1 WHERE rowid IN (${jobs})`).bind(now),
+    db.prepare(`UPDATE farm_queue SET notified=1 WHERE notified=0 AND uid IN (${queues})`).bind(now),
     db.prepare(`UPDATE inventory SET upgrade_notified=upgrade_until WHERE id IN (${upgrades})`).bind(now),
     db.prepare(`DELETE FROM garden_pending WHERE ready<? OR player_id IN
       (SELECT id FROM players WHERE active=0 OR garden_push=0 OR last_seen>=?)`)

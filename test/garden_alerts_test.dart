@@ -54,6 +54,26 @@ void main() {
       expect(check(100, [e.key]), e.value);
     });
   }
+  test('Atölye kuyruğu ancak sonuncu iş bitince tek kez haber verir', () {
+    FarmBatch batch(int id, String recipe, int ready) => FarmBatch(
+        id: id,
+        uid: 'oven',
+        recipe: recipe,
+        startedAt: ready - 50,
+        readyAt: ready,
+        yieldCount: 1);
+    String? at(int now, List<FarmBatch> q) =>
+        alerts.check(FarmState(loaded: true, queues: {'oven': q}), [], now,
+            inGarden: false, enabled: true);
+    final a = batch(1, 'bread', 100), b = batch(2, 'carrotCake', 150);
+    expect(at(10, [a, b]), isNull);
+    expect(at(110, [a, b]), isNull);
+    expect(at(150, [a, b]), 'Ürünler hazır: ekmek, havuçlu kek');
+    expect(at(160, [a, b]), isNull);
+    expect(at(170, [a, b, batch(3, 'bread', 220)]), isNull);
+    // Biten ikisi toplandı, yenisi bitince ayrı haber.
+    expect(at(220, [batch(3, 'bread', 220)]), 'Ekmek hazır!');
+  });
   test('Kapalı tercih şeridi susturur, bahçedeki mesajı korur', () {
     expect(check(100, ['corn'], enabled: false), isNull);
     expect(check(101, ['corn']), isNull);

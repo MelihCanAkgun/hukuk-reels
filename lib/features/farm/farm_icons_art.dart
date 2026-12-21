@@ -57,12 +57,30 @@ PixelCanvas paintGoodIcon(String good) => switch (good) {
       'tomatoSoup' => _tomatoSoup(),
       'pumpkinPie' => _pumpkinPie(),
       'strawberryCake' => _strawberryCake(),
+      'feed' => _feed(),
+      'apple' => _apple(),
+      'raspberry' => _raspberry(),
+      'milk' => _milk(),
+      'wool' => _wool(),
+      'menemen' => _menemen(),
+      'appleJam' => _appleJam(),
+      'berryJam' => _berryJam(),
+      'butter' => _butter(),
+      'cheese' => _cheese(),
+      'applePie' => _applePie(),
+      'cheesePide' => _cheesePide(),
+      'scarf' => _scarf(),
+      'sweater' => _sweater(),
       _ => _unknownCrate(),
     };
 
 /// Arayüz simgeleri: 'barn' (ambar), 'orders' (sipariş panosu), 'water'
 /// (sulama damlası), 'seed' (tohum kesesi), 'sickle' (orak/hasat),
-/// 'clock' (saat), 'lock' (kilit), 'heart' (aşk puanı), 'coin' (altın).
+/// 'clock' (saat), 'lock' (kilit), 'heart' (aşk puanı), 'coin' (altın),
+/// 'quests' (görev defteri), 'balloon' (sıcak hava balonu), 'wateringCan'
+/// (sulama kabı), 'seedBag' (tohum torbası), 'chest' (sandık), 'badge1..3'
+/// (bronz, gümüş, altın rozet), 'cart' (teslimat arabası). Bilinmeyen kimlik
+/// soru işaretli kutudur.
 PixelCanvas paintFarmUiIcon(String id) => switch (id) {
       'barn' => _barn(),
       'orders' => _orders(),
@@ -73,11 +91,20 @@ PixelCanvas paintFarmUiIcon(String id) => switch (id) {
       'lock' => _lock(),
       'heart' => _heart(),
       'coin' => _coin(),
+      'quests' => _quests(),
+      'balloon' => _balloon(),
+      'wateringCan' => _wateringCan(),
+      'seedBag' => _seedBag(),
+      'chest' => _chest(),
+      'badge1' => _badge(_bronze),
+      'badge2' => _badge(_silver),
+      'badge3' => _badge(_goldBadge),
+      'cart' => _cart(),
       _ => _unknownCrate(),
     };
 
 // ============================================================================
-// ÜRÜNLER (14 adet + bilinmeyen soru işaretli kasa)
+// ÜRÜNLER (28 adet + bilinmeyen soru işaretli kasa)
 // ============================================================================
 
 /// Buğday demeti: sağ-üste açılan üç altın başak, kırmızı kurdele bağı ve saplar.
@@ -469,6 +496,377 @@ PixelCanvas _strawberryCake() => _icon(
       },
     );
 
+/// Yem: teneke kovada tepeleme sarı tane.
+PixelCanvas _feed() => _icon(
+      const [
+        '............',
+        '.....HY.....',
+        '...HYYHYD...',
+        '..HYDYYDYD..',
+        '.TTTTTTTTTT.',
+        '.WTTTTTTTtt.',
+        '..WTTTTTtt..',
+        '..gGGGGGGg..',
+        '..WTTTTTtt..',
+        '...WTTTtt...',
+        '...tttttt...',
+        '............',
+      ],
+      const {
+        'H': Color(0xFFFFF2A0),
+        'Y': Color(0xFFF0BE3C),
+        'D': Color(0xFFB97F1E),
+        'W': Color(0xFFE6F0F8),
+        'T': Color(0xFFA9B8C8),
+        't': Color(0xFF6F8094),
+        'G': Color(0xFF6FB85C),
+        'g': Color(0xFF438A3C),
+      },
+    );
+
+/// Elma: çukur tepeli kırmızı elma, kahverengi sap ve tek iri yaprak.
+PixelCanvas _apple() => _icon(
+      const [
+        '............',
+        '......s.LL..',
+        '.....s.LGg..',
+        '..HHR.sRRR..',
+        '.HWHRRRRRRD.',
+        '.HWRRRRRRRD.',
+        '.YRRRRRRRRD.',
+        '.YYRRRRRRDD.',
+        '..YYRRRRDD..',
+        '..YYRRRRDD..',
+        '...DD..DD...',
+        '............',
+      ],
+      const {
+        's': Color(0xFF6B4226),
+        'L': Color(0xFF9CE66E),
+        'G': Color(0xFF58B14C),
+        'g': Color(0xFF2F7A34),
+        'H': Color(0xFFFF8A80),
+        'W': Color(0xFFFFF0EC),
+        'R': Color(0xFFE23A30),
+        'Y': Color(0xFFF6A23C),
+        'D': Color(0xFFA01E22),
+      },
+    );
+
+/// Ahududu: iri taneli pembe-mor meyve, yeşil taç.
+PixelCanvas _raspberry() => _icon(
+      const [
+        '............',
+        '.....g......',
+        '...LGGGGg...',
+        '..HPGPHPGp..',
+        '.HPDHPDHPDp.',
+        '.PDHPDHPDPp.',
+        '..HPDHPDHp..',
+        '..PDHPDPDp..',
+        '...HPDHPp...',
+        '...PDPDpp...',
+        '....Dppp....',
+        '............',
+      ],
+      const {
+        'L': Color(0xFF9CE66E),
+        'G': Color(0xFF4CA844),
+        'g': Color(0xFF2B6E2A),
+        'H': Color(0xFFFFA8D4),
+        'P': Color(0xFFE0409A),
+        'D': Color(0xFFA81E72),
+        'p': Color(0xFF7C1258),
+      },
+    );
+
+/// Süt: mavi kapaklı cam şişe.
+PixelCanvas _milk() => _icon(
+      const [
+        '............',
+        '....bBBd....',
+        '....bBBd....',
+        '....GWWg....',
+        '...GWWWWg...',
+        '...GWWWWg...',
+        '...BBBBBd...',
+        '...BWWWBd...',
+        '...GWWWWg...',
+        '...GWWWWg...',
+        '...ggggGg...',
+        '............',
+      ],
+      const {
+        'b': Color(0xFFA6DCFF),
+        'B': Color(0xFF4A98DC),
+        'd': Color(0xFF2A62A4),
+        'G': Color(0xFFDCEEFA),
+        'W': Color(0xFFFFFFFF),
+        'g': Color(0xFFA4BCD2),
+      },
+    );
+
+/// Yün: kabarık beyaz post, kıvırcık tutamlı.
+PixelCanvas _wool() => _icon(
+      const [
+        '............',
+        '....WWW.....',
+        '..WWWWWWWW..',
+        '.WWCCWWWCWW.',
+        '.WCWWCWCWWc.',
+        '.WWWWCWCWCc.',
+        '..WCCWWWCc..',
+        '.WWWWWCCWWc.',
+        '.WCWWCWWCWc.',
+        '.WWCCWWWCCc.',
+        '..cccWcccc..',
+        '............',
+      ],
+      const {
+        'W': Color(0xFFFFFFFF),
+        'C': Color(0xFFE6E0EC),
+        'c': Color(0xFFAFA6C0),
+      },
+    );
+
+/// Menemen: sapı sağ üstte kara tava, domates ve yumurta.
+PixelCanvas _menemen() => _icon(
+      const [
+        '............',
+        '.........KK.',
+        '........KkK.',
+        '..SSSSSSKk..',
+        '.SRRWWRRGS..',
+        'SRRWYYWRRRS.',
+        'SRGWYYWRRRS.',
+        'SRRRWWRRGRS.',
+        '.KRRRGRRRK..',
+        '.kKKKKKKKk..',
+        '...kkkkk....',
+        '............',
+      ],
+      const {
+        'S': Color(0xFF8A8698),
+        'K': Color(0xFF5C586A),
+        'k': Color(0xFF3E3A4A),
+        'R': Color(0xFFE2442C),
+        'W': Color(0xFFFFF6E4),
+        'Y': Color(0xFFFFC533),
+        'G': Color(0xFF5CB84A),
+      },
+    );
+
+/// Elma reçeli: yeşil bez kapaklı, kehribar rengi kavanoz.
+PixelCanvas _appleJam() => _icon(
+      const [
+        '............',
+        '...GgGgGg...',
+        '..gGgGgGgG..',
+        '...tTTTTt...',
+        '..WAAAAAAd..',
+        '..WAEEEEAd..',
+        '..WAERREAd..',
+        '..WAERREAd..',
+        '..WAEEEEAd..',
+        '..AAAAAAdd..',
+        '...dddddd...',
+        '............',
+      ],
+      const {
+        'G': Color(0xFF9CE07A),
+        'g': Color(0xFF4E9E46),
+        't': Color(0xFFA98350),
+        'T': Color(0xFFF0D9A8),
+        'W': Color(0xFFFFF0B8),
+        'A': Color(0xFFF2A02C),
+        'd': Color(0xFFB4641A),
+        'E': Color(0xFFFFF6E2),
+        'R': Color(0xFFE23A30),
+      },
+    );
+
+/// Ahududu reçeli: beyaz-pembe bez kapaklı, koyu pembe kavanoz.
+PixelCanvas _berryJam() => _icon(
+      const [
+        '............',
+        '...PWPWPW...',
+        '..WPWPWPWP..',
+        '...tTTTTt...',
+        '..HBBBBBBd..',
+        '..HBEEEEBd..',
+        '..HBERPEBd..',
+        '..HBEPREBd..',
+        '..HBEEEEBd..',
+        '..BBBBBBdd..',
+        '...dddddd...',
+        '............',
+      ],
+      const {
+        'P': Color(0xFFFF7EB4),
+        'W': Color(0xFFFFFFFF),
+        't': Color(0xFFA98350),
+        'T': Color(0xFFF0D9A8),
+        'H': Color(0xFFFFB4DC),
+        'B': Color(0xFFC42A78),
+        'd': Color(0xFF7C1250),
+        'E': Color(0xFFFFF6E2),
+        'R': Color(0xFF8E1A62),
+      },
+    );
+
+/// Tereyağı: mavi tabakta kesilmiş sarı kalıp.
+PixelCanvas _butter() => _icon(
+      const [
+        '............',
+        '............',
+        '...HHHHHH...',
+        '..HHHHHHYy..',
+        '.HHHHHHYyy..',
+        '.YYYYYYyyy..',
+        '.YYYYYYyyHH.',
+        '.YYYYYYyHYy.',
+        'WWWWWWWWWWWW',
+        '.BWBBWBBWBb.',
+        '...bbbbbb...',
+        '............',
+      ],
+      const {
+        'H': Color(0xFFFFF8C0),
+        'Y': Color(0xFFFFDC5A),
+        'y': Color(0xFFD9A42C),
+        'W': Color(0xFFFFFFFF),
+        'B': Color(0xFF8CC4EC),
+        'b': Color(0xFF4A86BC),
+      },
+    );
+
+/// Peynir: iri delikli üçgen dilim.
+PixelCanvas _cheese() => _icon(
+      const [
+        '............',
+        '............',
+        '.......HHH..',
+        '.....HHHHHH.',
+        '...HHHHHHHh.',
+        '.HHHHHHHHHh.',
+        '.YYYYYYYYYd.',
+        '.YoOYYYYoYd.',
+        '.YOOYYoYYYd.',
+        '.YYYYYYYOOd.',
+        '.dddddddddd.',
+        '............',
+      ],
+      const {
+        'H': Color(0xFFFFEE9A),
+        'h': Color(0xFFE8B83C),
+        'Y': Color(0xFFFFC83A),
+        'o': Color(0xFFA86A14),
+        'O': Color(0xFFCE8E22),
+        'd': Color(0xFFB4781A),
+      },
+    );
+
+/// Elmalı turta: hasır kabuklu bütün turta, üstünde elma dilimi yaprağı.
+PixelCanvas _applePie() => _icon(
+      const [
+        '............',
+        '............',
+        '....HHHH....',
+        '..HHRKKRHH..',
+        '.HRKKRRKKRK.',
+        '.KKRRKKRRKK.',
+        '.KRKKRRKKRd.',
+        '.HKHKHKHKHd.',
+        '..TTTTTTTt..',
+        '..tTtTtTtt..',
+        '...tttttt...',
+        '............',
+      ],
+      const {
+        'H': Color(0xFFFFE6A0),
+        'K': Color(0xFFE8AC4E),
+        'd': Color(0xFFA66B28),
+        'R': Color(0xFFC8501E),
+        'T': Color(0xFFD8E2EC),
+        't': Color(0xFF8A9AAE),
+      },
+    );
+
+/// Peynirli pide: uçları sivri kayık, erimiş peynir ve domates.
+PixelCanvas _cheesePide() => _icon(
+      const [
+        '............',
+        '.........BB.',
+        '.......BBYB.',
+        '.....BBYYBd.',
+        '....BYYRYBd.',
+        '...BYRYYBd..',
+        '..BYYYRBd...',
+        '.BYRYYBd....',
+        '.BYYBBd.....',
+        '.BBBdd......',
+        '..dd........',
+        '............',
+      ],
+      const {
+        'B': Color(0xFFE8A04A),
+        'd': Color(0xFFA05E22),
+        'Y': Color(0xFFFFF2B4),
+        'R': Color(0xFFE23A30),
+      },
+    );
+
+/// Atkı: boyun halkası ve sarkan ucu, kırmızı-krem çizgili, saçaklı.
+PixelCanvas _scarf() => _icon(
+      const [
+        '............',
+        '...rrrrrr...',
+        '..RR....Rr..',
+        '.RW......Wr.',
+        '.RRW....WRr.',
+        '..RRWWRRRr..',
+        '...RRWWRr...',
+        '....RRRr....',
+        '....WWWw....',
+        '....RRRr....',
+        '....WWWw....',
+        '....R.R.....',
+      ],
+      const {
+        'R': Color(0xFFE8505E),
+        'r': Color(0xFFA82A3E),
+        'W': Color(0xFFFFF6E4),
+        'w': Color(0xFFD0BEA8),
+      },
+    );
+
+/// Kazak: mavi örgü, iki kollu, göğsünde kalp.
+PixelCanvas _sweater() => _icon(
+      const [
+        '............',
+        '...LLddBB...',
+        '..LBBddBBB..',
+        '.LBBBBBBBBD.',
+        '.LBBPBPBBBD.',
+        '.LBPPPPPBBD.',
+        '.LBBPPPBBBD.',
+        '.LDBBPBBDBD.',
+        '.WDBBBBBDWW.',
+        '...BBBBBD...',
+        '...WWWWWw...',
+        '............',
+      ],
+      const {
+        'L': Color(0xFFA6DCFF),
+        'B': Color(0xFF4A98DC),
+        'D': Color(0xFF2A62A4),
+        'd': Color(0xFF1E4878),
+        'P': Color(0xFFFF9CC0),
+        'W': Color(0xFFFFF6E4),
+        'w': Color(0xFFC8B8A0),
+      },
+    );
+
 /// Bilinmeyen ürün kimliği: üzerinde piksel soru işareti olan ahşap kasa.
 PixelCanvas _unknownCrate() => _icon(
       const [
@@ -495,7 +893,7 @@ PixelCanvas _unknownCrate() => _icon(
     );
 
 // ============================================================================
-// ARAYÜZ SİMGELERİ (9 adet)
+// ARAYÜZ SİMGELERİ (18 adet)
 // ============================================================================
 
 /// Ambar: beyaz şeritli iki eğimli kırmızı çatı, çatı penceresi ve X kapı.
@@ -731,5 +1129,201 @@ PixelCanvas _coin() => _icon(
         'Y': Color(0xFFFFC93C),
         'D': Color(0xFFE08A1E),
         'O': Color(0xFF9C5A12),
+      },
+    );
+
+/// Görev defteri: kırmızı kapaklı, onay işaretli sayfa ve ayraç.
+PixelCanvas _quests() => _icon(
+      const [
+        '............',
+        '.RRRRRRRRR..',
+        '.RWWWWWWWCr.',
+        '.RWlllllWCr.',
+        '.RWWWWWWGCr.',
+        '.RWllWWGGCr.',
+        '.RWWGWGGWCr.',
+        '.RWWGGGWWCr.',
+        '.RWWWGWWWCr.',
+        '.RRRRRRRRRr.',
+        '..rrrrYYrr..',
+        '......Y.....',
+      ],
+      const {
+        'R': Color(0xFFD9505C),
+        'r': Color(0xFF9C2A3C),
+        'W': Color(0xFFFFFBEE),
+        'C': Color(0xFFDCCBA8),
+        'l': Color(0xFFA89478),
+        'G': Color(0xFF3FA648),
+        'Y': Color(0xFFFFC533),
+      },
+    );
+
+/// Sıcak hava balonu: dilimli pembe-krem küre ve hasır sepet.
+PixelCanvas _balloon() => _icon(
+      const [
+        '....RWWR....',
+        '..RRWWWRRr..',
+        '.HRRWWWRRrr.',
+        '.HRRWWWRRrr.',
+        '.RRRWWWRRrr.',
+        '..RRWWWRRr..',
+        '...RRWWRr...',
+        '....s..s....',
+        '....s..s....',
+        '....BbBb....',
+        '....bBbd....',
+        '............',
+      ],
+      const {
+        'R': Color(0xFFFF7EA8),
+        'H': Color(0xFFFFCCE0),
+        'r': Color(0xFFC83C70),
+        'W': Color(0xFFFFF6E4),
+        's': Color(0xFF7A4A2E),
+        'B': Color(0xFFE2B07E),
+        'b': Color(0xFFB07A4C),
+        'd': Color(0xFF7A4A2E),
+      },
+    );
+
+/// Sulama kabı: yeşil gövde, süzgeçli uzun ağız, kulp ve damla.
+PixelCanvas _wateringCan() => _icon(
+      const [
+        '............',
+        '....GGGG....',
+        'WW.G....G...',
+        '.WW......G..',
+        '..LG.GGGGG..',
+        '...LGLGGGGg.',
+        'B...LLGGGGg.',
+        '.B...LGGGGg.',
+        'B....LGGGGg.',
+        '.....LGGGGg.',
+        '.....gggggg.',
+        '............',
+      ],
+      const {
+        'G': Color(0xFF5CB08A),
+        'L': Color(0xFFA6E6C4),
+        'g': Color(0xFF2F7458),
+        'W': Color(0xFFE6F0F8),
+        'B': Color(0xFF58B4F0),
+      },
+    );
+
+/// Tohum torbası: ağzı büzgülü bez torba, filiz ve dökülen tohumlar.
+PixelCanvas _seedBag() => _icon(
+      const [
+        '............',
+        '...L....G...',
+        '...GL..Gg...',
+        '....GGgg....',
+        '..tTTTTTTt..',
+        '...rrrrrr...',
+        '..TTTTTTTt..',
+        '.TTTggTTTTt.',
+        '.TTgLLgTTTt.',
+        '.TTTggTTTtt.',
+        '..tttttttt..',
+        '............',
+      ],
+      const {
+        'L': Color(0xFF9CE66E),
+        'G': Color(0xFF58B14C),
+        'g': Color(0xFF2F7A34),
+        'T': Color(0xFFF0D9A8),
+        't': Color(0xFFB08A56),
+        'r': Color(0xFFC83C4C),
+      },
+    );
+
+/// Sandık: demir kuşaklı tahta sandık, altın kilit.
+PixelCanvas _chest() => _icon(
+      const [
+        '............',
+        '............',
+        '..HHHHHHHH..',
+        '.HWgWWWWgWd.',
+        '.WWgWWWWgWd.',
+        '.kkkkYYkkkk.',
+        '.HWgWYyWgWd.',
+        '.WWgWyyWgWd.',
+        '.WWgWWWWgWd.',
+        '.ddgddddgdd.',
+        '............',
+        '............',
+      ],
+      const {
+        'H': Color(0xFFF0BC84),
+        'W': Color(0xFFBC7C48),
+        'd': Color(0xFF7A4A2E),
+        'g': Color(0xFF8E9AAC),
+        'k': Color(0xFF4D2D19),
+        'Y': Color(0xFFFFE26E),
+        'y': Color(0xFFC8881E),
+      },
+    );
+
+/// Teslimat arabası: kırmızı kasa, dolu yük, iki tekerlek.
+PixelCanvas _cart() => _icon(
+      const [
+        '............',
+        '...OO.GG....',
+        '..OOOGGGYY..',
+        '..OOoGGgYy..',
+        'HHRRRRRRRRR.',
+        '..RrRrRrRrd.',
+        '..RrRrRrRrd.',
+        '..dddddddd..',
+        '...KKd.KKd..',
+        '..KwKd.KwKd.',
+        '...KK...KK..',
+        '............',
+      ],
+      const {
+        'O': Color(0xFFF68A32),
+        'o': Color(0xFFB8560E),
+        'G': Color(0xFF6FC45C),
+        'g': Color(0xFF3A8A3C),
+        'Y': Color(0xFFFFD85A),
+        'y': Color(0xFFC8881E),
+        'H': Color(0xFFB07A4C),
+        'R': Color(0xFFD9505C),
+        'r': Color(0xFFA83444),
+        'd': Color(0xFF6E2030),
+        'K': Color(0xFF7A4A2E),
+        'w': Color(0xFFF0D9A8),
+      },
+    );
+
+/// Rozet metalleri: parlak, ana, koyu.
+const _bronze = (Color(0xFFFFC698), Color(0xFFCE7E48), Color(0xFF8A4A24));
+const _silver = (Color(0xFFE8F0FA), Color(0xFF9AAAC0), Color(0xFF62728A));
+const _goldBadge = (Color(0xFFFFF4B0), Color(0xFFFFC533), Color(0xFFC07A16));
+
+/// Kurdeleli yuvarlak rozet, ortasında yıldız; seviyeyi metali anlatır.
+PixelCanvas _badge((Color, Color, Color) metal) => _icon(
+      const [
+        '............',
+        '....HHMM....',
+        '..HHMMMMDD..',
+        '..HMMWWMMD..',
+        '.HMWWWWWWMD.',
+        '.HMMWWWWMMD.',
+        '.MMMWWWWMMD.',
+        '..MMWMMWMD..',
+        '..RDMMMDDR..',
+        '..RRRDDrRr..',
+        '..RR....rr..',
+        '............',
+      ],
+      {
+        'H': metal.$1,
+        'M': metal.$2,
+        'D': metal.$3,
+        'W': const Color(0xFFFFFBEE),
+        'R': const Color(0xFFE8505E),
+        'r': const Color(0xFFA82A3E),
       },
     );

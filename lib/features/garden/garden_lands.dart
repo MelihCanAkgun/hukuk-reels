@@ -31,7 +31,7 @@ const int kLandWorldW = kLandBaseW + 2 * kLandColW; // 784
 const int kLandRow1 = 160, kLandRow2 = 320;
 
 enum LandPerk {
-  /// Geniş Çayır: buradaki kümes her üretimde +1 yumurta verir.
+  /// Geniş Çayır: buradaki kümes, ahır ve ağıl her üretimde +1 ürün verir.
   meadow,
 
   /// Verimli Ova: buradaki tarlalarda ekinler %20 hızlı büyür.

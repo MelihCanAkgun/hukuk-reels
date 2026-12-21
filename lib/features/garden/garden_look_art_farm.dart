@@ -52,8 +52,6 @@ PixelCanvas paintFarmBase(String kind, GardenTime t) {
 const _k = Color(0xFF2E2018);
 
 // Toprak (tarla)
-const _soilHi = Color(0xFF96633D);
-const _soilLt = Color(0xFF805130);
 const _soil = Color(0xFF683F24);
 const _soilDk = Color(0xFF4D2D18);
 const _soilDp = Color(0xFF381F10);
@@ -158,9 +156,7 @@ const _sageHi = Color(0xFFA4D0A0);
 const _sage = Color(0xFF6F9F72);
 const _sageDk = Color(0xFF4C7650);
 
-const _canHi = Color(0xFFA8D8F0);
 const _can = Color(0xFF64A4CC);
-const _canDk = Color(0xFF3E749A);
 
 const _strawHi = Color(0xFFFFEC94);
 const _straw = Color(0xFFDDB04A);
@@ -196,7 +192,6 @@ const _autRed = Color(0xFFC43A22);
 const _white = Color(0xFFFFFFFF);
 const _snow = Color(0xFFF2F7FD);
 const _snowSh = Color(0xFFC3D3EA);
-const _icicle = Color(0xFFDDEFFF);
 
 // Ateş & ışıklar
 const _emberDeep = Color(0xFF4A1812);
@@ -481,219 +476,209 @@ void _plankWall(
 
 // ============================================================================
 // 1. TARLA — cropPlot (lookBox 34×20, base 30×16 @ ox=2, oy=4)
-//    Ekin katmanı üstüne çizilir (28×24, alt kenar y=17, ortalı x=3..30).
-//    Orta toprak alanı temiz ve okunaklı kalır; seviye merdiveni ÇERÇEVEDİR.
+//    Ekin katmanı üstüne çizilir (28×24, alt kenar y=17, ortalı x=3..30);
+//    ekin sıraları y=8, 12, 16'daki sırtlara basar.
+//    Üstten görünen sürülmüş toprak: sırtlar 4 pikselde bir. Ayak izi 28×12
+//    olduğundan yan yana (28) ve alt alta (12) konan parseller tek tarla olur:
+//    karıklar birleşir, komşu kenarlar üst üste biner. Bu yüzden her seviye
+//    x=2..31 içinde kalır, yana taşan süs YOK.
 // ============================================================================
+
+/// Sürülmüş toprak: [x0]..[x1] (dahil), [y0]..[y1]. Sırt/karık fazı y'ye bağlı.
+void _tilled(GPx px, int x0, int x1, int y0, int y1, GardenTime t, int lv) {
+  // Seviye arttıkça toprak daha koyu ve bereketli.
+  final (hi, lt, md, dp) = lv >= 4
+      ? (
+          const Color(0xFF9A6440),
+          const Color(0xFF7C4A2C),
+          const Color(0xFF603720),
+          const Color(0xFF3C2013)
+        )
+      : (
+          const Color(0xFFB98052),
+          const Color(0xFF96603A),
+          const Color(0xFF7A4A2A),
+          const Color(0xFF52301A)
+        );
+  for (var y = y0; y <= y1; y++) {
+    final f = y % 4;
+    final base = switch (f) { 3 => hi, 0 => lt, 1 => md, _ => dp };
+    for (var x = x0; x <= x1; x++) {
+      final n = (((x * 73 + 911) ^ (y * 151 + 377)) * 31) % 23;
+      var c = base;
+      if (f == 3 && n < 7) c = lt; // sırt kesekleri
+      if (f == 0 && n < 3) c = hi;
+      if (f == 1 && n < 5) c = dp;
+      if (f == 2 && n < 4) c = md;
+      if (t.winter && f == 2 && n > 5) c = n.isEven ? _snow : _snowSh;
+      px.p(x, y, c);
+    }
+  }
+}
+
+/// Parsel çerçevesi: 1 px koyu hat, üstte ve yanlarda ince kenar, önde 2 px
+/// yükseklik. Komşu parselle paylaşılır.
+void _plotFrame(GPx px, Color hi, Color md, Color dk, Color dp) {
+  px.r(2, 4, 30, 16, _k);
+  px.r(3, 5, 28, 14, md);
+  px.r(3, 5, 28, 1, hi);
+  px.r(3, 5, 1, 13, hi);
+  px.r(30, 6, 1, 12, dk);
+  px.r(3, 17, 28, 1, hi);
+  px.r(3, 18, 28, 1, dk);
+  px.r(4, 6, 26, 11, dp);
+}
 
 PixelCanvas _paintCropPlot(int lv, GardenTime t) {
   final px = GPx.size(34, 20, t.soft);
   final (stHi, stLt, stMd, stDk, stDp) = _stone(t);
-
-  /// 3-4 yatay karıklı temiz sürülmüş toprak yatağı.
-  void drawFurrows(int x0, int y0, int w, int h) {
-    px.r(x0, y0, w, h, _soil);
-    px.r(x0, y0, w, 1, _soilDp); // üst çerçeve iç gölgesi
-    // Yatay karıklar (her 2-3px'te bir aydınlık sırt + koyu yarık).
-    var row = 0;
-    for (var y = y0 + 1; y < y0 + h; y++) {
-      final phase = (y - (y0 + 1)) % 3;
-      if (phase == 0) {
-        px.r(x0 + 1, y, w - 2, 1, _soilLt);
-        for (var x = x0 + 2; x < x0 + w - 2; x += 4) {
-          px.p(x + (row.isOdd ? 1 : 0), y, _soilHi);
-        }
-        row++;
-      } else if (phase == 2) {
-        px.r(x0 + 1, y, w - 2, 1, _soilDk);
-        for (var x = x0 + 3; x < x0 + w - 2; x += 5) {
-          px.p(x, y, _soilDp);
-        }
-      }
-    }
-    // Yan iç gölgeler.
-    px.r(x0, y0, 1, h, _soilDp);
-    px.r(x0 + w - 1, y0, 1, h, _soilDk);
-    // Kışın hafif don ışıltısı (toprak yine ekilebilir kahverengi kalır).
-    if (t.winter) {
-      px.p(x0 + 2, y0 + 1, _snowSh);
-      px.p(x0 + w - 3, y0 + 1, _icicle);
-      px.p(x0 + 4, y0 + h - 2, _icicle);
-      px.p(x0 + w - 5, y0 + h - 1, _snowSh);
-    }
-  }
+  final (lfDk, lf, lfHi, flA, flB) = _flora(t);
 
   switch (lv) {
     case 1:
-      // L1: Temel kutu içinde (x=2..31, y=4..19) gevşek toprak yatağı + birkaç taş.
-      // Ovalleştirilmiş doğal toprak yaması (x=5..28, y=7..16).
-      px.r(6, 7, 22, 10, _soilDk);
-      px.r(5, 8, 24, 8, _soilDk);
-      drawFurrows(6, 8, 22, 8);
-      // Kenarlarda küçük tarla taşları ve toprak kesekleri.
-      px.r(4, 9, 2, 2, stMd);
-      px.p(4, 9, stHi);
-      px.r(28, 8, 2, 2, stDk);
-      px.p(28, 8, stLt);
-      px.r(7, 16, 3, 2, stMd);
-      px.p(7, 16, stHi);
-      px.p(9, 17, stDk);
-      px.r(24, 16, 2, 2, stLt);
-      px.p(25, 17, stDk);
-      px.p(15, 7, stLt);
-      px.p(22, 7, _soilDp);
-      px.p(5, 15, _soilLt);
-      if (t.winter) {
-        px.p(4, 9, _white);
-        px.p(7, 16, _snow);
-        px.p(28, 8, _snow);
+      // L1: Çerçevesiz, çimin içine sürülmüş toprak; kenarları tırtıklı.
+      const inset = [2, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 2];
+      for (var y = 4; y < 20; y++) {
+        final l = 2 + inset[y - 4], r = 31 - inset[(y - 4 + 5) % 16] ~/ 2;
+        final r2 = y < 5 || y > 18 ? r - 2 : r;
+        px.r(l, y, r2 - l + 1, 1, _soilDp);
       }
-      px.outline(_k);
+      _tilled(px, 4, 29, 6, 17, t, lv);
+      for (var y = 6; y < 18; y++) {
+        if (y % 4 != 2) {
+          px.p(3, y, _soil);
+          px.p(30, y, _soilDk);
+        }
+      }
+      px.r(5, 5, 24, 1, _soilDk);
+      // Kenarda ot tutamları ve birkaç tarla taşı.
+      final g = t.winter ? _snow : lf, gh = t.winter ? _white : lfHi;
+      final gd = t.winter ? _snowSh : lfDk;
+      for (final (x, y) in const [
+        (2, 5),
+        (30, 6),
+        (2, 18),
+        (29, 18),
+        (12, 18)
+      ]) {
+        px.p(x, y, gd);
+        px.p(x + 1, y, g);
+        px.p(x + 1, y - 1, gh);
+        px.p(x, y - 1, g);
+      }
+      px.r(21, 18, 3, 1, stMd);
+      px.p(21, 18, stHi);
+      px.p(9, 4, stLt);
+      px.p(10, 4, stDk);
 
     case 2:
-      // L2: Ahşap kalas çerçeveli tarla (x=3..30, y=6..18).
-      // Dış ahşap çerçeve + önde 2px derinlik.
-      px.r(3, 6, 28, 12, _wood);
-      px.r(3, 6, 28, 1, _woodHi);
-      px.r(3, 6, 1, 12, _woodLt);
-      px.r(30, 6, 1, 12, _woodDk);
-      // Ön 3/4 kalas yüzeyi (y=16..18).
-      px.r(3, 16, 28, 2, _woodDk);
-      px.r(3, 16, 28, 1, _wood);
-      px.r(3, 17, 28, 1, _woodDp);
-      // Kalas ek yerleri ve çiviler.
-      for (final nx in const [4, 16, 29]) {
-        px.p(nx, 6, _woodDp);
-        px.p(nx, 16, _woodDp);
+      // L2: Kalas kenarlı parsel, köşelerde kazıklar.
+      _plotFrame(px, _woodHi, _wood, _woodDk, _soilDp);
+      _tilled(px, 4, 29, 6, 16, t, lv);
+      for (final x in const [12, 21]) {
+        px.r(x, 17, 1, 2, _woodDp);
+        px.p(x, 5, _woodDk);
       }
-      drawFurrows(5, 7, 24, 9);
-      if (t.winter) {
-        _snowCap(px, 3, 6, 10);
-        _snowCap(px, 21, 6, 10);
-        px.r(4, 16, 6, 1, _snow);
+      for (final x in const [2, 30]) {
+        px.r(x, 3, 2, 3, _woodDk);
+        px.p(x, 3, _woodHi);
+        px.r(x, 15, 2, 5, _woodDk);
+        px.r(x, 15, 1, 4, _woodHi);
+        px.r(x, 19, 2, 1, _k);
       }
-      px.outline(_k);
 
     case 3:
-      // L3: Boyalı (adaçayı & krem) ahşap çerçeve + 4 köşe direği (x=2..31, y=4..18).
-      // Ana çerçeve (x=2..31, y=6..18).
-      px.r(2, 6, 30, 12, _sage);
-      px.r(2, 6, 30, 1, _sageHi);
-      px.r(2, 6, 2, 12, _sageHi);
-      px.r(30, 6, 2, 12, _sageDk);
-      // Ön boyalı duvar (3px derinlik: y=16..18).
-      px.r(2, 16, 30, 3, _sage);
-      px.r(2, 16, 30, 1, _creamHi);
-      px.r(2, 18, 30, 1, _sageDk);
-      for (var sx = 8; sx <= 26; sx += 6) {
-        px.r(sx, 17, 1, 2, _sageDk);
+      // L3: Adaçayı boyalı kenar, krem köşe babaları, köşede küçük çiçekler.
+      _plotFrame(px, _sageHi, _sage, _sageDk, _soilDp);
+      _tilled(px, 4, 29, 6, 16, t, lv);
+      for (var x = 7; x < 28; x += 4) {
+        px.r(x, 17, 2, 1, _creamHi);
       }
-      // 4 köşe direği (arka direkler biraz yükselir).
-      for (final cx in const [2, 29]) {
-        px.r(cx, 4, 3, 3, _cream);
-        px.r(cx, 4, 3, 1, _creamHi);
-        px.r(cx + 2, 4, 1, 3, _creamDk);
-        // Ön köşe direkleri
-        px.r(cx, 15, 3, 4, _cream);
-        px.r(cx, 15, 2, 1, _creamHi);
-        px.r(cx + 2, 15, 1, 4, _creamDk);
+      for (final x in const [2, 29]) {
+        px.r(x, 3, 3, 3, _cream);
+        px.r(x, 3, 2, 1, _creamHi);
+        px.r(x, 5, 3, 1, _creamDk);
+        px.r(x, 15, 3, 4, _cream);
+        px.r(x, 15, 2, 1, _creamHi);
+        px.r(x + 2, 16, 1, 3, _creamDk);
+        px.r(x, 19, 3, 1, _k);
       }
-      drawFurrows(5, 7, 24, 9);
-      if (t.winter) {
-        _snowCap(px, 2, 4, 3);
-        _snowCap(px, 29, 4, 3);
-        _snowCap(px, 7, 6, 20);
-      }
-      px.outline(_k);
 
     case 4:
-      // L4: Taş ve tuğla yükseltilmiş tarh + sağ köşede net sulama kabı (x=1..32, y=2..18).
-      // Tuğla/taş gövde (x=1..31, y=6..18).
-      _brickRect(px, 1, 6, 30, 13);
-      // Üst kesme taş kenar pervazı.
-      px.r(1, 5, 30, 2, stLt);
-      px.r(1, 5, 16, 1, stHi);
-      px.r(27, 5, 4, 2, stDk);
-      for (var sx = 6; sx < 30; sx += 6) {
-        px.r(sx, 5, 1, 2, stDp);
+      // L4: Kesme taş bordür: tek tek taşlar, köşelerde yosun ve çiçek.
+      _plotFrame(px, stLt, stMd, stDk, _soilDp);
+      _tilled(px, 4, 29, 6, 16, t, lv);
+      for (var x = 6; x < 30; x += 5) {
+        px.r(x, 5, 1, 1, stDp);
+        px.r(x + 2, 17, 1, 2, stDp);
+        px.p(x + 1, 5, stHi);
+        px.p(x + 3, 17, stHi);
       }
-      // Ön alt taş kaide çizgisi.
-      _stonePlinth(px, 1, 17, 30, 2, t, step: 6);
-      drawFurrows(4, 7, 24, 9);
-      // Sağ arka köşede sevimli mavi teneke sulama kabı (başlık payında net siluet, y=2..8).
-      // Kulp (sağda kavisli)
-      px.r(31, 4, 2, 1, _canDk);
-      px.r(32, 5, 1, 2, _canDk);
-      px.p(31, 7, _canDk);
-      // Gövde (x=28..31, y=4..8)
-      px.r(28, 4, 4, 5, _can);
-      px.r(28, 4, 2, 5, _canHi);
-      px.r(31, 4, 1, 5, _canDk);
-      px.r(28, 3, 3, 1, _canDk); // üst ağız kenarı
-      // Yukarı-sola uzanan uzun emzik + altın süzgeç ucu (çim üstünde net okunur!)
-      px.p(27, 6, _canHi);
-      px.p(26, 5, _canHi);
-      px.p(25, 4, _can);
-      px.r(24, 2, 2, 2, _gold); // süzgeç başlığı
-      px.p(24, 2, _goldHi);
-      if (t.winter) {
-        _snowCap(px, 2, 5, 20);
-        px.p(29, 3, _white);
+      for (var y = 9; y < 16; y += 4) {
+        px.p(3, y, stDp);
+        px.p(30, y, stDp);
       }
-      px.outline(_k);
+      for (final x in const [2, 28]) {
+        px.r(x, 3, 4, 3, stMd);
+        px.r(x, 3, 3, 1, stHi);
+        px.p(x + 3, 5, stDp);
+        px.r(x, 15, 4, 4, stMd);
+        px.r(x, 15, 3, 1, stHi);
+        px.r(x, 18, 4, 1, stDk);
+        px.r(x + 3, 16, 1, 3, stDk);
+        px.r(x, 19, 4, 1, _k);
+        px.p(x + 1, 17, lf);
+        px.p(x + 2, 17, lfHi);
+        px.p(x + 1, 16, flA);
+      }
 
     default:
-      // L5: Beyaz mermer/taş yükseltilmiş tarh + altın şerit + köşelerde kalp
-      // işaretleri + sol arka köşede zarif fener direği (başlık payını kullanır!).
-      // Sol arka fener direği: ince 1px demir direk + kavisli kol + 1px boşlukla asılı fener!
-      px.r(2, 1, 1, 6, _iron);
-      px.p(2, 1, _ironHi);
-      px.r(2, 1, 5, 1, _gold); // üst kol
-      px.p(2, 1, _goldHi);
-      px.p(5, 2, _goldDk); // asma halkası
-      // Asılı minik fener (x=4..6, y=3..6, x=3 boş kalır -> net fener direği silueti!)
-      px.r(4, 3, 3, 1, _gold);
-      px.p(4, 3, _goldHi);
-      px.r(4, 4, 3, 2, _glass);
-      px.p(4, 4, _glassHi);
-      px.r(4, 6, 3, 1, _goldDk);
-
-      // Mermer yükseltilmiş yatak (x=1..32, y=6..18).
-      px.r(1, 6, 32, 13, _marble);
-      px.r(1, 6, 18, 1, _marbleHi);
-      px.r(1, 6, 2, 13, _marbleHi);
-      px.r(31, 6, 2, 13, _marbleDk);
-      // Ön duvar mermer derzleri ve belirgin ALTIN şerit.
-      px.r(1, 16, 32, 3, _marbleMd);
-      px.r(1, 16, 32, 1, _gold);
-      px.r(1, 16, 12, 1, _goldLt);
-      px.r(1, 17, 32, 1, _goldDk);
-      px.r(1, 18, 32, 1, _marbleDp);
-      for (var mx = 7; mx <= 27; mx += 5) {
-        px.p(mx, 18, _marbleDk);
+      // L5: Beyaz mermer, altın şerit, altın başlıklı babalar, önde kalp.
+      _plotFrame(px, _marbleHi, _marble, _marbleMd, _soilDp);
+      _tilled(px, 4, 29, 6, 16, t, lv);
+      px.r(3, 18, 28, 1, _gold);
+      px.r(3, 18, 12, 1, _goldLt);
+      for (var x = 9; x < 26; x += 5) {
+        px.p(x, 17, _marbleDk);
+        px.p(x, 5, _gold);
       }
-      // Sağ arka altın süs topuzu.
-      px.r(30, 4, 3, 2, _gold);
-      px.p(30, 4, _goldHi);
-      // Toprak içi (temiz, ferah 24×9).
-      drawFurrows(5, 7, 24, 9);
-      // Ön köşelerde minik kalp işaretleri!
-      _heart3(px, 2, 14, t, lit: true);
-      _heart3(px, 31, 14, t, lit: true);
-      if (t.winter) {
-        _snowCap(px, 8, 6, 20);
-        px.p(4, 3, _white);
+      for (final x in const [2, 29]) {
+        px.r(x, 3, 3, 3, _marble);
+        px.r(x, 3, 3, 1, _gold);
+        px.p(x + 1, 2, _goldLt);
+        px.r(x + 2, 4, 1, 2, _marbleDk);
+        px.r(x, 14, 3, 5, _marble);
+        px.r(x, 14, 3, 1, _gold);
+        px.p(x + 1, 13, _goldLt);
+        px.r(x + 2, 15, 1, 3, _marbleDk);
+        px.r(x, 18, 3, 1, _goldDk);
+        px.r(x, 19, 3, 1, _k);
       }
-      px.outline(_k);
-      // Gece fener ve köşe kalpleri sıcak parlar.
-      if (t.dark) {
-        px.lit(4, 4, 3, 2, _glowHi);
-        px.lit(5, 4, 1, 2, _glowCore);
-        px.lit(3, 4, 1, 2, _glowHalo);
-        px.lit(7, 4, 1, 2, _glowHalo);
-        px.c.glow(5.0, 5.0, 6.0, 5.0, _glowWarm, 0.36, steps: 2);
-        _heart3(px, 2, 14, t, lit: true);
-        _heart3(px, 31, 14, t, lit: true);
+      _heart3(px, 16, 17, t, lit: true);
+      // Ön kenarda sarkan güller.
+      for (final x in const [8, 22]) {
+        px.r(x, 17, 3, 1, lf);
+        px.p(x, 18, lfDk);
+        px.p(x + 1, 17, flA);
+        px.p(x + 2, 18, flB);
       }
+  }
+  if (t.winter && lv > 1) {
+    px.r(7, 5, 9, 1, _white);
+    px.r(19, 5, 7, 1, _snow);
+    px.r(6, 17, 5, 1, _snow);
+    px.r(16, 17, 3, 1, _snow);
+  }
+  if (lv > 1) {
+    // Köşe babaları hattın dışına taştığı yerde koyu kontur (yanlar hariç).
+    for (var x = 2; x < 32; x++) {
+      for (var y = 0; y < 4; y++) {
+        if (px.c.pixel(x, y).a == 0 && px.c.pixel(x, y + 1).a > 0) {
+          if (y < 3) px.p(x, y, _k);
+          break;
+        }
+      }
+    }
   }
   return px.c;
 }

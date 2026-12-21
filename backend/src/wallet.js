@@ -79,6 +79,14 @@ export const SHOP_ITEMS = [
   ['chickenCoop', 150, null, null],
   ['stoneOven', 260, null, null],
   ['windmill', 1200, null, null],
+  ['feedMill', 80, null, null],
+  ['berryBush', 45, null, null],
+  ['appleTree', 60, null, null],
+  ['jamPot', 240, null, null],
+  ['cowShed', 320, null, null],
+  ['dairy', 380, null, null],
+  ['sheepPen', 480, null, null],
+  ['loom', 600, null, null],
   ['tulipBed', 45, null, [0]],
   ['parasol', 90, null, [1]],
   ['kiddiePool', 150, null, [1]],
@@ -170,7 +178,8 @@ const INV_COLS = 'id, kind, variant, price, bought_by, at, placed_uid, level, up
 export const UPGRADABLE = new Set(['picketFence', 'hedge', 'lamp', 'bench', 'well', 'scarecrow', 'fountain', 'gazebo',
   'catHouse', 'apiary', 'birdhouse', 'mailbox', 'toolShed', 'heartBench', 'catTree',
   'swing', 'hammock', 'firePit', 'stoneLantern', 'birdBath',
-  'cropPlot', 'chickenCoop', 'barn', 'stoneOven']);
+  'cropPlot', 'chickenCoop', 'barn', 'stoneOven',
+  'cowShed', 'sheepPen', 'appleTree', 'berryBush', 'feedMill', 'windmill', 'dairy', 'jamPot', 'loom']);
 export const MAX_LEVEL = 5;
 /** Aynı anda en çok iki inşaat (ikinizin birer ustası). */
 export const BUILDERS = 2;
@@ -341,6 +350,9 @@ async function sell(env, player, data) {
     ...(FARM_BUILDINGS.has(row.kind) ? [env.DB.prepare(
       'DELETE FROM farm_jobs WHERE uid = ? AND EXISTS (SELECT 1 FROM wallet_ledger WHERE ref = ?)')
       .bind('shop-' + id, ref),
+      env.DB.prepare(
+        'DELETE FROM farm_queue WHERE uid = ? AND EXISTS (SELECT 1 FROM wallet_ledger WHERE ref = ?)')
+        .bind('shop-' + id, ref),
       env.DB.prepare('UPDATE garden_meta SET rev=rev+1 WHERE id=1 AND EXISTS (SELECT 1 FROM wallet_ledger WHERE ref=?)')
         .bind(ref)] : []),
   ]);

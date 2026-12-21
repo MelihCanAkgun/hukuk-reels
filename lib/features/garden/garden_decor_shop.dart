@@ -6,6 +6,8 @@
 import 'dart:ui';
 
 import '../../core/utils/pixel_canvas.dart';
+import 'garden_look_art_ranch.dart' show kRanchKinds, paintRanchBase;
+import 'garden_look_art_works.dart' show kWorksKinds, paintWorksBase;
 import 'garden_look_art_farm.dart' show kFarmLookKinds, paintFarmBase;
 import 'garden_look.dart' show kTierHeadroom;
 import 'garden_look_art_seats.dart' show paintSeatsLook;
@@ -45,6 +47,8 @@ Color _lt(Color c, [double k = .35]) =>
 /// Market türünün ([kShopOnlyKinds]) çizimi; tam w×h, ayak alt ortada.
 PixelCanvas paintShopDecor(String kind, int variant, GardenTime t) {
   if (kFarmLookKinds.contains(kind)) return paintFarmBase(kind, t);
+  if (kRanchKinds.contains(kind)) return paintRanchBase(kind, t);
+  if (kWorksKinds.contains(kind)) return paintWorksBase(kind, t);
   final k = kShopOnlyKinds[kind]!;
   if (kind == 'heartBench') {
     final (top, side) = kTierHeadroom[kind]!;

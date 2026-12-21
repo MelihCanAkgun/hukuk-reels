@@ -7,7 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hukuk_reels/features/farm/farm_state.dart';
-import 'package:hukuk_reels/features/farm/farm_icon.dart';
+import 'package:hukuk_reels/features/garden/garden_farm_tools.dart';
 import 'package:hukuk_reels/features/garden/garden_gifts.dart';
 import 'package:hukuk_reels/features/garden/garden_items.dart';
 import 'package:hukuk_reels/features/garden/garden_level_chip.dart';
@@ -125,7 +125,7 @@ void main() {
           () => Future<void>.delayed(const Duration(milliseconds: 300)));
       await tester.pump(const Duration(milliseconds: 400));
     }
-    expect(find.byType(FarmUiIcon), findsNWidgets(2));
+    expect(find.byType(GardenHudButton), findsNWidgets(6));
     final scene = find.byKey(const ValueKey('garden-world'));
     final box = tester.renderObject<RenderBox>(scene);
     Future<void> tap(double x, double y) async {
@@ -137,6 +137,8 @@ void main() {
     await tap(223, 90);
     expect(find.text('Kuyu'), findsOneWidget);
     if (_previewDir.isNotEmpty) {
+      debugGardenCull = false;
+      addTearDown(() => debugGardenCull = true);
       final painter = tester.widget<CustomPaint>(scene).painter!;
       final rec = ui.PictureRecorder();
       final canvas = Canvas(rec)
@@ -154,32 +156,34 @@ void main() {
       });
       picture.dispose();
     }
+    final can = find.bySemanticsLabel('Sula');
     await tap(200, 108);
-    expect(find.text('Sula'), findsOneWidget);
+    expect(can, findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);
     await tap(200, 108);
     expect(find.byType(BottomSheet), findsOneWidget);
     Navigator.of(tester.element(find.byType(GardenScreen))).pop();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
-    expect(find.text('Sula'), findsOneWidget);
+    expect(can, findsOneWidget);
     farm.debugSet(FarmState(
         loaded: true,
         jobs: {...jobs, 'shop-1': jobs['shop-1']!.copyWith(watered: true)}));
     await tester.pump();
+    expect(can, findsNothing);
     expect(find.text('Durum'), findsOneWidget);
     farm.debugSet(FarmState(
         loaded: true,
         jobs: {...jobs, 'shop-1': jobs['shop-1']!.copyWith(readyAt: now - 1)}));
     await tester.pump();
-    expect(find.text('Topla'), findsOneWidget);
+    expect(find.bySemanticsLabel('Hasat et'), findsOneWidget);
     // Olgun tarlaya dokunmak pano açmaz, hasat ister (testte bağlantı yok).
     await tap(200, 108);
     expect(find.text('Bağlantı yok.'), findsOneWidget);
     expect(find.text('Hasat'), findsNothing);
     farm.debugSet(const FarmState(loaded: true));
     await tester.pump();
-    expect(find.text('Ek'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Buğday ek')), findsOneWidget);
     tester.view.physicalSize = const Size(844, 390);
     await tester.pump();
     expect(tester.takeException(), isNull);
@@ -308,7 +312,6 @@ void main() {
       });
     }
 
-    expect(find.byType(FarmUiIcon), findsNothing);
     await tester.tap(find.byIcon(Icons.construction_rounded));
     await shot('panel_yukseltme');
     await tester.tap(find.byType(GardenLevelChip));

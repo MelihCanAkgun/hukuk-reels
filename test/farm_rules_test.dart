@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hukuk_reels/features/farm/farm_rules.dart';
+import 'package:hukuk_reels/features/garden/garden_lands.dart';
 
 void main() {
   test('Korkuluk hasadı ve etki alanları', () {
@@ -24,5 +25,26 @@ void main() {
     expect(orderBatch(d, kFarmRecipeById['wheat']!, false, 0.9), 5);
     expect(orderGold(100), 162);
     expect(orderCharm(100), 5);
+  });
+
+  test('Kuyruk boyu, hayvan ve atölye verimi', () {
+    expect([for (var l = 1; l <= 5; l++) queueSlots(l)], [2, 3, 4, 5, 6]);
+    final egg = kFarmRecipeById['egg']!, bread = kFarmRecipeById['bread']!;
+    expect([for (var l = 1; l <= 5; l++) jobYield(egg, buildingLevel: l)],
+        [2, 3, 3, 4, 4]);
+    expect(jobYield(egg, buildingLevel: 1, perk: LandPerk.meadow), 3);
+    expect(jobYield(bread, buildingLevel: 5, perk: LandPerk.meadow), 1);
+    expect(farmRushCost(1), 1);
+    expect(farmRushCost(600001), 2);
+  });
+
+  test('Her tarifin girdisi tarifle aynı ya da önceki seviyede açılır', () {
+    for (final r in kFarmRecipes) {
+      for (final id in r.inputs.keys) {
+        expect(
+            kFarmRecipeById[id]!.unlockLevel, lessThanOrEqualTo(r.unlockLevel),
+            reason: '${r.id} <- $id');
+      }
+    }
   });
 }

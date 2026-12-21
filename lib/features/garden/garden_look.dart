@@ -157,3 +157,11 @@ PixelCanvas _mirror(PixelCanvas src) {
   }
   return out;
 }
+
+/// Durağan küçük resim (market, çanta, yükseltme): bahçede hareketli çizilen
+/// parçalar (yel değirmeninin kanatları) da resmin içindedir.
+PixelCanvas paintLookStill(
+        String kind, int variant, int dir, int level, GardenTime t) =>
+    kind == 'windmill'
+        ? paintWindmillPortrait(level, t)
+        : paintLook(kind, variant, dir, level, t);

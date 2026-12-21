@@ -1,3 +1,4 @@
+import '../farm/farm_rules.dart';
 import 'shop_contract.dart';
 
 enum ShopShelf {
@@ -14,7 +15,22 @@ enum ShopShelf {
   final String label, icon;
 }
 
-ShopShelf shelfOf(ShopItem item) => switch (item.category) {
+/// Üretim yapıları (ateş çukuru dahil) hep Çiftlik rafındadır.
+ShopShelf shelfOf(ShopItem item) => kFarmBuildings.contains(item.kind)
+    ? ShopShelf.farm
+    : _shelfByCategory(item);
+
+/// Çiftlik rafının okunuş sırası: tarla ve ambar, hayvanlar, meyveler,
+/// atölyeler.
+int farmGroupOf(String kind) => switch (kind) {
+      kCropPlot => 0,
+      _ when kAnimalBuildings.contains(kind) => 2,
+      _ when kFruitBuildings.contains(kind) => 3,
+      _ when kMachines.contains(kind) => 4,
+      _ => 1,
+    };
+
+ShopShelf _shelfByCategory(ShopItem item) => switch (item.category) {
       ShopCategory.fences => ShopShelf.fences,
       ShopCategory.plants || ShopCategory.trees => ShopShelf.plants,
       ShopCategory.buildings => ShopShelf.buildings,
@@ -44,17 +60,27 @@ enum ShopSort {
   final String label;
 }
 
+/// Raftaki eşyalar. Çiftlik rafında önce [farmGroupOf] sırası, [sort] her
+/// grubun içinde geçerlidir.
 List<ShopItem> shelfItems(
     List<ShopItem> catalog, ShopShelf? shelf, ShopSort sort) {
-  final items =
-      catalog.where((i) => shelf == null || shelfOf(i) == shelf).toList();
-  if (sort == ShopSort.newest) {
-    return [...items.where((i) => i.isNew), ...items.where((i) => !i.isNew)];
-  }
-  return items
-    ..sort((a, b) {
-      final order = a.price.compareTo(b.price);
-      if (order == 0) return a.id.compareTo(b.id);
-      return sort == ShopSort.ascending ? order : -order;
-    });
+  final items = [
+    for (final (n, i) in catalog.indexed)
+      if (shelf == null || shelfOf(i) == shelf) (n, i)
+  ];
+  items.sort((x, y) {
+    final (an, a) = x;
+    final (bn, b) = y;
+    if (shelf == ShopShelf.farm) {
+      final group = farmGroupOf(a.kind).compareTo(farmGroupOf(b.kind));
+      if (group != 0) return group;
+    }
+    if (sort == ShopSort.newest) {
+      return a.isNew == b.isNew ? an.compareTo(bn) : (a.isNew ? -1 : 1);
+    }
+    final order = a.price.compareTo(b.price);
+    if (order == 0) return a.id.compareTo(b.id);
+    return sort == ShopSort.ascending ? order : -order;
+  });
+  return [for (final (_, i) in items) i];
 }

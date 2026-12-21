@@ -11,6 +11,7 @@ import 'package:hukuk_reels/features/guide/guide_store.dart';
 import 'package:hukuk_reels/features/guide/guides.dart';
 import 'package:hukuk_reels/features/guide/kind_info.dart';
 import 'package:hukuk_reels/features/garden/garden_items.dart';
+import 'package:hukuk_reels/features/garden/garden_lands.dart';
 import 'package:hukuk_reels/features/garden/garden_shop_kinds.dart';
 import 'package:hukuk_reels/features/garden/garden_select_bar.dart';
 import 'package:hukuk_reels/features/farm/farm_rules.dart';
@@ -96,6 +97,15 @@ void main() {
     }
   });
 
+  test('Yapı bilgisi kuraldan hesaplanır', () {
+    expect(kindInfo('dairy', level: 4).pages.last.text,
+        allOf(contains('tereyağı, peynir'), contains('${queueSlots(4)} iş')));
+    expect(kindInfo('sheepPen', level: 5).pages.last.text,
+        allOf(contains('3 yem'), contains('4 yün'), contains('%32')));
+    expect(landBadge(kGardenLandById['meadow'], 'cowShed'), 'Çayır +1 süt');
+    expect(landBadge(kGardenLandById['orchard'], 'appleTree'), 'Meyve +1 elma');
+  });
+
   test('Sıfırlama eski kuyruğu ve açık rehberin kaydını iptal eder', () async {
     final store = GuideStore.instance;
     final started = Completer<void>();
@@ -177,8 +187,14 @@ void main() {
     });
   }
 
-  test('katalogda 12 rehber var ve sayfalar 1-3 aralığında', () {
+  test('katalogda 18 rehber var ve sayfalar 1-3 aralığında', () {
     const expectedIds = [
+      'swipe',
+      'queue',
+      'animals',
+      'visitors',
+      'balloon',
+      'quests',
       'garden_welcome',
       'lands',
       'lands_bought',
@@ -574,6 +590,13 @@ void main() {
         ),
       ),
     );
+
+    for (final id in ['swipe', 'queue', 'animals', 'visitors', 'balloon']) {
+      await capture('$id.png', id);
+    }
+    await capture('quests.png', 'quests', page: 1);
+    await capture('info_dairy.png', 'dairy', page: 1);
+    await capture('info_cowShed.png', 'cowShed', page: 1);
 
     await capture(
       'notifications.png',

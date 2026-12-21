@@ -65,7 +65,8 @@ const List<GuidePage> _kUpgradePages = [
     'Yükseltme biraz zaman alır; bitince sana haber veririm.',
   ),
   GuidePage(
-    'Yükselttiğin eşya bahçenize daha çok aşk puanı katar.',
+    'Atölyeler hızlanır ve sıraya daha çok iş alır. '
+    'Tarla, hayvan ve meyveler daha çok ürün verir.',
     point: true,
   ),
 ];
@@ -107,12 +108,12 @@ const List<GuidePage> _kOrdersPages = [
 
 const List<GuidePage> _kWorkshopPages = [
   GuidePage(
-    'Kayıtlara geçsin: bu yapı ambardaki malzemelerle ürün hazırlar. '
-    'Aynı anda tek iş sıraya girer.',
+    'Kayıtlara geçsin: bu atölye ambardaki malzemelerle çalışır. '
+    'Biri pişerken yenilerini sıraya koyabilirsin.',
   ),
   GuidePage(
-    'Alet kulübesi ve yapı seviyesi arttıkça üretim hızlanır. '
-    'Bitince dokunup topla!',
+    'Yükselttikçe hem hızlanır hem sırası uzar. '
+    'Bitenlere dokunup topla!',
     point: true,
   ),
 ];
@@ -124,7 +125,7 @@ const List<GuidePage> _kAuraPages = [
     point: true,
   ),
   GuidePage(
-    'Kuyu ekinleri kendiliğinden sular. '
+    'Kuyunun yanına ekilen tohum sulanmış başlar. '
     'Korkuluk tüm ekinlerin, arı kutusu çiçekli ekinlerin verimini artırır.',
   ),
 ];
@@ -132,10 +133,10 @@ const List<GuidePage> _kAuraPages = [
 const List<GuidePage> _kLevelUpPages = [
   GuidePage(
     'Tebrikler, bahçe seviyen yükseldi! '
-    'Yeni ekinlerin ve çiftlik yapılarının kilidi açıldı.',
+    'Her seviye yeni bir şey açar ve üretimi biraz hızlandırır.',
   ),
   GuidePage(
-    'Üstteki kalbe dokunup seviye ödül altınını almayı unutma!',
+    'Almadığın seviye ödülü kaybolmaz, üstteki kalpte seni bekler.',
     point: true,
   ),
 ];
@@ -151,8 +152,78 @@ const List<GuidePage> _kNotificationsPages = [
   ),
 ];
 
+const List<GuidePage> _kSwipePages = [
+  GuidePage(
+    'Tek tek uğraşma! Tohumu seç, parmağını kaldırmadan '
+    'boş tarlaların üstünden geçir.',
+    point: true,
+  ),
+  GuidePage('Hasat ve sulama da öyle: kaydır, hepsi bir çırpıda bitsin.'),
+];
+
+const List<GuidePage> _kQueuePages = [
+  GuidePage(
+    'Celseler sırayla! Bir iş pişerken yenilerini ekle, '
+    'biri bitince öteki kendiliğinden başlar.',
+  ),
+  GuidePage('Atölyeyi yükselttikçe sıraya bir iş daha sığar.', point: true),
+];
+
+const List<GuidePage> _kAnimalsPages = [
+  GuidePage(
+    'Hayvanlar yem ister. Yem değirmeni buğday ve mısırdan yem yapar.',
+    point: true,
+  ),
+  GuidePage(
+    'Karınları doyunca yumurta, süt ve yün hazırlarlar. '
+    'Hazır olunca dokunup topla!',
+  ),
+];
+
+const List<GuidePage> _kVisitorsPages = [
+  GuidePage(
+    'Kapıda biri var! Ziyaretçiler ambarınızdan tek bir ürün ister, '
+    'satıştan iyi öder.',
+  ),
+  GuidePage(
+    'İstediği yoksa acele yok, birkaç saat bekler. '
+    'Geri çevirirsen yerine başkası gelir.',
+    point: true,
+  ),
+];
+
+const List<GuidePage> _kBalloonPages = [
+  GuidePage(
+    'Yukarı bak, balon indi! Sandıkları ambarınızdaki ürünlerle '
+    'ikiniz birlikte doldurun.',
+    point: true,
+  ),
+  GuidePage(
+    'Her sandık altın ve aşk puanı verir. '
+    'Balon kalkmadan hepsi dolarsa ikramiye de var!',
+  ),
+];
+
+const List<GuidePage> _kQuestsPages = [
+  GuidePage(
+    'Bu defter benden! Dosyaları sırayla kapatın, '
+    'her birinde altın var.',
+  ),
+  GuidePage(
+    'Her gün üç yeni görev gelir, üçünü de bitirince sandık açılır. '
+    'Rozetler ise uzun yolun ödülü.',
+    point: true,
+  ),
+];
+
 /// Tüm rehberlerin listesi.
 const List<GuideSpec> kAllGuides = [
+  GuideSpec(id: 'swipe', title: 'Kaydırarak çalış', pages: _kSwipePages),
+  GuideSpec(id: 'queue', title: 'İş sırası', pages: _kQueuePages),
+  GuideSpec(id: 'animals', title: 'Yem ve hayvanlar', pages: _kAnimalsPages),
+  GuideSpec(id: 'visitors', title: 'Ziyaretçiler', pages: _kVisitorsPages),
+  GuideSpec(id: 'balloon', title: 'Balon', pages: _kBalloonPages),
+  GuideSpec(id: 'quests', title: 'Görev defteri', pages: _kQuestsPages),
   GuideSpec(id: 'lands', title: 'Doğuda yeni araziler', pages: [
     GuidePage(
         'Haritanın doğusunda altı satılık arazi var. Her birinin ayrı bir avantajı var!',

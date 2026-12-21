@@ -35,9 +35,13 @@ class GardenSelectAction {
     this.enabled = true,
     this.badge,
     this.armed = false,
+    this.glyph,
   });
 
   final IconData icon;
+
+  /// Verilirse [icon] yerine çizilen piksel simge (18 px).
+  final Widget? glyph;
   final String label;
   final VoidCallback onTap;
 
@@ -307,25 +311,27 @@ class _ActionButton extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(a.icon, size: 18, color: fg),
+                a.glyph ?? Icon(a.icon, size: 18, color: fg),
                 const SizedBox(height: 1),
                 SizedBox(
                   width: double.infinity,
-                  child: Text(
-                    caption,
-                    maxLines: 1,
-                    softWrap: false,
-                    textAlign: TextAlign.center,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: _font,
-                      fontSize: 9,
-                      letterSpacing: -0.15,
-                      fontWeight: a.armed ? FontWeight.w700 : FontWeight.w400,
-                      color: fg,
-                      height: 1.05,
-                    ),
-                  ),
+                  child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        caption,
+                        maxLines: 1,
+                        softWrap: false,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: _font,
+                          fontSize: 9,
+                          letterSpacing: -0.15,
+                          fontWeight:
+                              a.armed ? FontWeight.w700 : FontWeight.w400,
+                          color: fg,
+                          height: 1.05,
+                        ),
+                      )),
                 ),
               ],
             ),

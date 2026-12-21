@@ -253,9 +253,9 @@ class _ThumbState extends State<_Thumb> {
   Widget build(BuildContext context) {
     final glow = widget.glow;
     if (widget.kind case final k?) {
-      _look ??=
-          paintLook(k, widget.variant, widget.dir, widget.level, widget.time)
-              .toImageSync();
+      _look ??= paintLookStill(
+              k, widget.variant, widget.dir, widget.level, widget.time)
+          .toImageSync();
     }
     final image = _look ?? widget.base;
     return Column(mainAxisSize: MainAxisSize.min, children: [

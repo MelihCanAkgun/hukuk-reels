@@ -41,7 +41,7 @@ class KindSprite extends StatelessWidget {
     final key =
         '$kind#$variant#$dir#$level#${stage ?? -1}#${t.season.index}#${t.christmas}';
     return _cache[key] ??= (stage == null
-            ? paintLook(kind, variant, dir, level, t)
+            ? paintLookStill(kind, variant, dir, level, t)
             : paintAnyKind(kind, variant, t, stage: stage))
         .toImage();
   }

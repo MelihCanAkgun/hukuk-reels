@@ -150,6 +150,9 @@ class GardenLayout {
   GardenItem? itemByUid(String uid) => _byUid[uid];
   List<GardenItem> itemsOfKind(String kind) => _byKind[kind] ?? const [];
 
+  /// Bahçede en az bir tane duran türler.
+  Set<String> get kinds => _byKind.keys.toSet();
+
   /// [uid] bir hediye yatağıysa (`bed-0`..) hediye indisini döndürür.
   int? giftIndexOf(String uid) {
     if (!uid.startsWith('bed-')) return null;
@@ -1146,6 +1149,14 @@ class GardenArt {
         }
       }
     }
+    for (final queue in state.queues.values) {
+      for (final batch in queue) {
+        wanted['good:${batch.recipe}'] = (_) => paintGoodIcon(batch.recipe);
+      }
+    }
+    if (kAnimalBuildings.any((k) => scene.itemsOfKind(k).isNotEmpty)) {
+      wanted['good:feed'] = (_) => paintGoodIcon('feed');
+    }
     if (scene.itemsOfKind('chickenCoop').isNotEmpty) {
       for (var v = 0; v < 3; v++) {
         for (var f = 0; f < 5; f++) {
@@ -1155,10 +1166,20 @@ class GardenArt {
     }
     if (scene.itemsOfKind(kCropPlot).isNotEmpty) {
       wanted['buff:well'] = (_) => paintFarmUiIcon('water');
+      wanted['ui:sickle'] = (_) => paintFarmUiIcon('sickle');
+      wanted['ui:wateringCan'] = (_) => paintFarmUiIcon('wateringCan');
       wanted['buff:scarecrow'] = (t) => paintLook('scarecrow', 0, 0, 1, t);
     }
     return ensureExtras(wanted);
   }
+
+  /// Tepsideki tohumlar: imleç resmi ve ekilir ekilmez görünecek ilk aşama.
+  Future<bool> ensureSeeds(Iterable<String> crops) => ensureExtras({
+        for (final c in crops) ...{
+          'good:$c': (_) => paintGoodIcon(c),
+          'crop:$c:0': (t) => paintCrop(c, 0, t),
+        },
+      });
 
   Future<bool> ensureLooks(Iterable<(GardenItem, int)> wanted) => ensureExtras({
         for (final (it, level) in wanted)

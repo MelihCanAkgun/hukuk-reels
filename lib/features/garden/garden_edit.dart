@@ -346,6 +346,11 @@ class GardenEditController {
     if (item == null) return;
     _ghostX = snapToGardenGrid(fingerVillage.dx + _grabDx);
     _ghostY = snapToGardenGrid(fingerVillage.dy + _grabDy);
+    if (item.kind == 'cropPlot' && _followers.isEmpty) {
+      final (x, y) = snapToPlots(item, _ghostX, _ghostY, items);
+      _ghostX = x;
+      _ghostY = y;
+    }
     _ghostValid = _validAt(village, items, winter);
   }
 
@@ -553,6 +558,30 @@ class GardenPlacement {
   }
 }
 
+/// Komşu tarlanın sırasına yaklaşan tarla ona tam oturur (28 × 12 aralık):
+/// parmakla tek tek konan tarlalar da boşluksuz tek bir tarla olur.
+(int, int) snapToPlots(GardenItem plot, int x, int y, List<GardenItem> items) {
+  final w = plot.spec.fw, h = plot.spec.fh;
+  var best = (x, y);
+  var bestD = 1 << 20;
+  for (final o in items) {
+    if (o.kind != plot.kind || o.uid == plot.uid) continue;
+    final dx = x - o.x, dy = y - o.y;
+    if (dx.abs() > 2 * w || dy.abs() > 2 * h) continue;
+    final c = (dx / w).round(), r = (dy / h).round();
+    if (c == 0 && r == 0) continue;
+    final nx = o.x + c * w, ny = o.y + r * h;
+    final ex = (nx - x).abs(), ey = (ny - y).abs();
+    if (ex > 6 || ey > 4) continue;
+    final d = dx * dx + dy * dy;
+    if (d < bestD) {
+      bestD = d;
+      best = (nx, ny);
+    }
+  }
+  return best;
+}
+
 /// Ayak izleriyle hizala. Görünüşün üst ve yan çizim payı aralık eklemez.
 List<GardenItem> gardenChainCandidates(
     GardenItem anchor, List<GardenItem> items) {
@@ -561,8 +590,10 @@ List<GardenItem> gardenChainCandidates(
   if (anchor.kind != 'picketFence' && anchor.kind != 'hedge') {
     // Adım ızgaraya (2 birim) yuvarlanır: tek ölçülü yapılar (kümes fh 11)
     // tek koordinata düşüp sonraki sürüklemede kaymasın.
+    // Tarlalar aralıksız birleşir (28 × 12).
+    final gap = anchor.kind == 'cropPlot' ? 0 : 2;
     int step(int f) =>
-        (f + 2 + kEditGridSnap - 1) ~/ kEditGridSnap * kEditGridSnap;
+        (f + gap + kEditGridSnap - 1) ~/ kEditGridSnap * kEditGridSnap;
     final dx = step(anchor.spec.fw), dy = step(anchor.spec.fh);
     return [
       for (final sign in [1, -1]) ghost.moved(anchor.x + sign * dx, anchor.y),
