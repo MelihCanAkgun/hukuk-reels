@@ -3057,8 +3057,7 @@ class _GardenScreenState extends State<GardenScreen>
   }
 
   GardenItem? _findMovableAt(Offset world) {
-    GardenItem? best;
-    var bestDepth = double.negativeInfinity;
+    final hits = <(GardenItem, double, Offset)>[];
     for (final it in _layout.items) {
       if (!it.spec.movable) continue;
       if (!_time.winter && it.kind == 'snowman') continue;
@@ -3082,13 +3081,42 @@ class _GardenScreenState extends State<GardenScreen>
         r = r.inflate(2);
       }
       if (!r.contains(world)) continue;
-      final depth = _layout.ground + vf.dy;
-      if (depth >= bestDepth) {
-        bestDepth = depth;
+      hits.add(
+          (it, vf.dy, Offset(vf.dx - s.ax, _layout.ground + vf.dy - s.ay)));
+    }
+    if (hits.isEmpty) return null;
+    // Öndeki (ayağı aşağıda) önce; eşitlikte sonra çizilen.
+    var front = hits.first;
+    for (final h in hits) {
+      if (h.$2 >= front.$2) front = h;
+    }
+    if (hits.length == 1) return front.$1;
+    // Kutular üst üste: öndeki yapının resmindeki saydam boşluk arkadakini
+    // kapatmasın (ahırın çatısının yanından görünen tarla).
+    GardenItem? best;
+    var bestDepth = double.negativeInfinity;
+    for (final (it, depth, origin) in hits) {
+      if (depth >= bestDepth && _solidAt(it, world - origin)) {
         best = it;
+        bestDepth = depth;
       }
     }
-    return best;
+    return best ?? front.$1;
+  }
+
+  /// Seviyeli yapının resmi [at] noktasında (sprite içi) dolu mu? Bir
+  /// piksellik pay vardır; öbür türler kutularıyla dolu sayılır.
+  bool _solidAt(GardenItem it, Offset at) {
+    if (it.kind == kCropPlot || !kTieredKinds.contains(it.kind)) return true;
+    final c =
+        paintLookStill(it.kind, it.variant, it.dir, _farmLevel(it), _time);
+    final x = at.dx.floor(), y = at.dy.floor();
+    for (var py = max(0, y - 1); py <= min(c.height - 1, y + 1); py++) {
+      for (var px = max(0, x - 1); px <= min(c.width - 1, x + 1); px++) {
+        if (c.pixel(px, py).a > 0) return true;
+      }
+    }
+    return false;
   }
 
   void _finishDrag() {

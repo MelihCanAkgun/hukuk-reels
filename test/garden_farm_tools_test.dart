@@ -480,6 +480,25 @@ void main() {
     await _close(tester);
   });
 
+  testWidgets('Ahırın saydam köşesi arkasındaki tarlayı kapatmaz',
+      (tester) async {
+    final server = _Server();
+    final rig = await _pump(tester, server, more: const {
+      'shop-40': ('cropPlot', 262, 146),
+      'shop-41': ('cowShed', 250, 190),
+    });
+    // Çatının sağındaki boşluk: kutu ahırın, görünen tarla.
+    await tester.tapAt(rig.at(262, 143));
+    await rig.settle(2);
+    expect(find.byType(FarmTray), findsOneWidget);
+    // Çatının kendisi yine ahırdır.
+    await tester.tapAt(rig.at(238, 158));
+    await rig.settle(2);
+    expect(find.byType(FarmTray), findsNothing);
+    expect(find.text('Ahır'), findsOneWidget);
+    await _close(tester);
+  });
+
   testWidgets('Tohum tutulurken ikinci parmak başka tarla ekmez',
       (tester) async {
     final server = _Server();
