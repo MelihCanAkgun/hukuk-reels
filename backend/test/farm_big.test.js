@@ -156,7 +156,9 @@ test('hızlandırma: kuyruk öne kayar, bedel bir kez alınır', async () => {
   await post('start', {uid: 'shop-2', recipe: 'carrot', near: []});
   assert.equal((await post('rush', {uid: 'shop-2'})).spent, 2);
   assert.equal((await call('/farm/rush', {uid: 'shop-2'})).data.error, 'İş zaten hazır.');
-  assert.deepEqual((await post('harvest', {uid: 'shop-2'})).gained, {carrot: 3});
+  // Altınla bitirilen iş puan vermez: ek, bitir, sat döngüsü puan basmasın.
+  const picked = await post('harvest', {uid: 'shop-2'});
+  assert.deepEqual([picked.gained, picked.charm], [{carrot: 3}, 0]);
   for (const bad of [{}, {uid: 'shop-1', id: 'x'}]) assert.equal((await call('/farm/rush', bad)).status, 400);
 });
 

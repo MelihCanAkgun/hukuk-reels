@@ -931,6 +931,18 @@ class _GardenScreenState extends State<GardenScreen>
 
   /// Süren çiftlik isteği bitene kadar bekler: art arda kaydırmalar "Biraz
   /// bekle…" demeden sıraya girer ([FarmStore] aynı anda tek istek gönderir).
+  /// Bekleyenler tek zincirdedir: ikisi birden uyanıp aynı boşluğa istek
+  /// göndermesin (WebAssembly'de sonuncular "Biraz bekle…" ile düşüyordu).
+  Future<void> _farmTail = Future.value();
+  Future<T> _farmQueued<T>(Future<T> Function() request) {
+    final turn = _farmTail.then((_) async {
+      await _farmIdle();
+      return request();
+    });
+    _farmTail = turn.then<void>((_) {}, onError: (_) {});
+    return turn;
+  }
+
   Future<void> _farmIdle() async {
     while (_farm.busy.value != null) {
       final idle = Completer<void>();
@@ -965,10 +977,10 @@ class _GardenScreenState extends State<GardenScreen>
             continue;
           }
           _fruitTried[it.uid] = _elapsed;
-          await _farmIdle();
-          if (!mounted) return;
-          if (_farm.jobFor(it.uid) != null) continue;
-          await _farm.start(it.uid, recipesOf(kind).first.id);
+          await _farmQueued(() async {
+            if (!mounted || _farm.jobFor(it.uid) != null) return;
+            await _farm.start(it.uid, recipesOf(kind).first.id);
+          });
           if (!mounted) return;
         }
       }
@@ -1196,12 +1208,11 @@ class _GardenScreenState extends State<GardenScreen>
     final FarmBatchResult r;
     try {
       // Ekran bu arada kapansa da istek gider: kullanıcı işi yapılmış gördü.
-      await _farmIdle();
-      r = await switch (k.tool) {
-        FarmTool.seed => _farm.plantMany(k.recipe!, near),
-        FarmTool.water => _farm.waterMany(uids),
-        FarmTool.sickle => _farm.harvestMany(uids),
-      };
+      r = await _farmQueued(() => switch (k.tool) {
+            FarmTool.seed => _farm.plantMany(k.recipe!, near),
+            FarmTool.water => _farm.waterMany(uids),
+            FarmTool.sickle => _farm.harvestMany(uids),
+          });
     } finally {
       uids.forEach(_ghosts.remove);
       if (mounted) {
@@ -1291,20 +1302,20 @@ class _GardenScreenState extends State<GardenScreen>
     if (last > 0) open.insert(0, open.removeAt(last));
     FarmTrayItem seed(FarmRecipe r) {
       final locked = r.unlockLevel > level;
-      final time = formatUpgradeTime(Duration(
+      final span = Duration(
           milliseconds: jobMs(r,
               buildingLevel: _farmLevel(it),
               gardenLevel: level,
               shedLevel: _shedLevel,
               perk: _land(it)?.perk,
-              watered: near.contains('well'))));
+              watered: near.contains('well')));
       final name = kFarmGoodById[r.id]!.label;
       return FarmTrayItem(FarmTool.seed,
           recipe: r.id,
           label: locked
               ? '$name, seviye ${r.unlockLevel} olunca açılır'
-              : '$name ek, ${r.seedGold} altın, $time',
-          lines: [time],
+              : '$name ek, ${r.seedGold} altın, ${formatUpgradeTime(span)}',
+          lines: [trayTime(span)],
           gold: r.seedGold,
           lockLevel: locked ? r.unlockLevel : null,
           enabled: gold >= r.seedGold);
@@ -1344,6 +1355,9 @@ class _GardenScreenState extends State<GardenScreen>
         _trayBlocked(item);
         return;
       }
+      // Bahçede bekleyen başka parmak bu sürüklemeyi yönetmesin.
+      _lpTimer?.cancel();
+      _pressPointer = null;
       _startStroke(item.tool, recipe: item.recipe);
     }
     _strokeTo(p);
@@ -1409,7 +1423,19 @@ class _GardenScreenState extends State<GardenScreen>
   /// Çiftlik yapısına dokunuldu.
   void _tapFarm(GardenItem it) {
     if (_ghosts.containsKey(it.uid)) return;
-    if (_farm.state.value.readyAt(it.uid, _farm.now())) {
+    final st = _farm.state.value, now = _farm.now();
+    if (kMachines.contains(it.kind)) {
+      // Atölye: hazır iş sığıyorsa toplanır, yoksa üretim sayfası açılır
+      // (ambar doluyken malzeme harcayıp yer açılabilsin). Seçili kalır:
+      // sayfa kapanınca yükselt ve döndür elinin altında.
+      final fits = st.queueOf(it.uid).any(
+          (b) => b.readyAtTime(now) && st.stored + b.yieldCount <= st.capacity);
+      if (fits) return _farmTapOne(FarmTool.sickle, it.uid);
+      if (_sel != it.uid) _select(it.uid);
+      unawaited(_openFarm(it));
+      return;
+    }
+    if (st.readyAt(it.uid, now)) {
       _farmTapOne(FarmTool.sickle, it.uid);
       return;
     }
@@ -1434,9 +1460,7 @@ class _GardenScreenState extends State<GardenScreen>
           '${st.have(e.key)}/${e.value}. Yem değirmeninde yapılır.');
       return;
     }
-    await _farmIdle();
-    if (!mounted) return;
-    final res = await _farm.start(it.uid, r.id);
+    final res = await _farmQueued(() => _farm.start(it.uid, r.id));
     if (!mounted) return;
     if (res.error case final msg?) return _say(msg);
     final y = _layout.worldY(it.y) - 10.0;
@@ -1581,8 +1605,7 @@ class _GardenScreenState extends State<GardenScreen>
                     onTap: () => showQuestBook(context)),
                 gap,
                 GardenHudButton(
-                    icon: const Icon(Icons.construction_rounded,
-                        color: _ink, size: 20),
+                    icon: const FarmUiIcon('hammer', size: 24),
                     label: 'Yükseltmeler',
                     badge: _upOpen ? null : count(ready),
                     color: _upOpen
@@ -1600,8 +1623,7 @@ class _GardenScreenState extends State<GardenScreen>
                     onTap: _openShop),
                 gap,
                 GardenHudButton(
-                    icon: const Icon(Icons.backpack_rounded,
-                        color: _ink, size: 20),
+                    icon: const FarmUiIcon('bag', size: 24),
                     label: 'Çanta',
                     onTap: () => showBag(context, onPlace: _placeFromBag)),
               ]),
@@ -2786,7 +2808,7 @@ class _GardenScreenState extends State<GardenScreen>
     // Sürükleme sürerken ikinci parmak (avuç, yakınlaştırma denemesi) yok
     // sayılır; yoksa ilk parmak kalkınca sürükleme hiç bitmezdi.
     if (_pointers.length > 1 && (_edit.isDragging || _stroke != null)) return;
-    if (_stroke != null) {
+    if (_stroke != null || _trayPointer != null) {
       // Tohum tepsiden sürüklenirken bahçeye değen ikinci parmak.
       _suppressTap = true;
       return;

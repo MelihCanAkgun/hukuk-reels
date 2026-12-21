@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hukuk_reels/features/farm/farm_icon.dart';
 import 'package:hukuk_reels/features/farm/farm_state.dart';
 import 'package:hukuk_reels/features/garden/garden_farm_tools.dart';
 import 'package:hukuk_reels/features/garden/garden_gifts.dart';
@@ -312,7 +313,8 @@ void main() {
       });
     }
 
-    await tester.tap(find.byIcon(Icons.construction_rounded));
+    await tester.tap(
+        find.byWidgetPredicate((w) => w is FarmUiIcon && w.id == 'hammer'));
     await shot('panel_yukseltme');
     await tester.tap(find.byType(GardenLevelChip));
     await shot('panel_seviye');

@@ -27,6 +27,8 @@ const List<String> _uiIconIds = [
   'badge2',
   'badge3',
   'cart',
+  'hammer',
+  'bag',
 ];
 
 bool _samePixels(PixelCanvas a, PixelCanvas b) {
@@ -117,13 +119,13 @@ void main() {
     }
   });
 
-  test('28 ürün + 18 arayüz simgesi + bilinmeyen kutu çift olarak farklı', () {
+  test('28 ürün + 20 arayüz simgesi + bilinmeyen kutu çift olarak farklı', () {
     final items = <(String, PixelCanvas)>[
       for (final g in kFarmGoods) ('good:${g.id}', paintGoodIcon(g.id)),
       for (final id in _uiIconIds) ('ui:$id', paintFarmUiIcon(id)),
       ('good:__unknown__', paintGoodIcon('__unknown__')),
     ];
-    expect(items, hasLength(47));
+    expect(items, hasLength(49));
 
     for (var i = 0; i < items.length; i++) {
       for (var j = i + 1; j < items.length; j++) {

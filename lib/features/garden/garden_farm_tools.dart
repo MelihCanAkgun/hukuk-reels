@@ -342,6 +342,14 @@ class FarmFlightPainter extends CustomPainter {
 
 // ── Tarlanın yanındaki tepsi ──
 
+/// Tepsideki kısa süre: bir saatten uzunlar yarım saate yuvarlanır
+/// ("52 dk", "2 sa", "3,5 sa"), dar sütunlar birbirine girmesin.
+String trayTime(Duration d) {
+  if (d.inMinutes < 60) return formatUpgradeTime(d);
+  final halves = (d.inMinutes / 30).round();
+  return halves.isEven ? '${halves ~/ 2} sa' : '${halves ~/ 2},5 sa';
+}
+
 /// Tepside bir araç: tohum, sulama kabı ya da orak.
 class FarmTrayItem {
   const FarmTrayItem(this.tool,

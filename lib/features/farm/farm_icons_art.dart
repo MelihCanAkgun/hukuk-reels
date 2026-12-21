@@ -100,6 +100,8 @@ PixelCanvas paintFarmUiIcon(String id) => switch (id) {
       'badge2' => _badge(_silver),
       'badge3' => _badge(_goldBadge),
       'cart' => _cart(),
+      'hammer' => _hammer(),
+      'bag' => _bag(),
       _ => _unknownCrate(),
     };
 
@@ -1294,6 +1296,58 @@ PixelCanvas _cart() => _icon(
         'd': Color(0xFF6E2030),
         'K': Color(0xFF7A4A2E),
         'w': Color(0xFFF0D9A8),
+      },
+    );
+
+/// Ustalar: çelik başlı, ahşap saplı çekiç.
+PixelCanvas _hammer() => _icon(
+      const [
+        '............',
+        '....WSSS....',
+        '...WSSSSs...',
+        '..WSSSSSSs..',
+        '..SSSsHHss..',
+        '...ss.HNs...',
+        '.....HNn....',
+        '....HNn.....',
+        '...HNn......',
+        '..HNn.......',
+        '..Nn........',
+        '............',
+      ],
+      const {
+        'W': Color(0xFFF4F8FF),
+        'S': Color(0xFFA9B7CB),
+        's': Color(0xFF66758E),
+        'H': Color(0xFFE0A868),
+        'N': Color(0xFFB9783E),
+        'n': Color(0xFF7C4A24),
+      },
+    );
+
+/// Çanta: kapaklı, tokalı sırt çantası.
+PixelCanvas _bag() => _icon(
+      const [
+        '............',
+        '....dddd....',
+        '...d....d...',
+        '..HLLLLLLl..',
+        '..HLLLLLLl..',
+        '..LLLLLLLl..',
+        '..ddlYYldd..',
+        '..LLlYyllL..',
+        '..LHHHHHlL..',
+        '..LHLLLLlL..',
+        '..dLlllldd..',
+        '............',
+      ],
+      const {
+        'H': Color(0xFF9FD9C0),
+        'L': Color(0xFF5BB08E),
+        'l': Color(0xFF3B8468),
+        'd': Color(0xFF275C48),
+        'Y': Color(0xFFFFD85A),
+        'y': Color(0xFFC8881E),
       },
     );
 

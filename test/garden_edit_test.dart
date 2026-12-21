@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hukuk_reels/features/farm/farm_icon.dart';
 import 'package:hukuk_reels/features/garden/garden_edit.dart';
 import 'package:hukuk_reels/features/garden/garden_gifts.dart';
 import 'package:hukuk_reels/features/garden/garden_facing.dart';
@@ -390,7 +391,8 @@ void main() {
       await pumpFullVillage(tester);
       tester.view.physicalSize = const Size(740, 360);
       await tester.pump();
-      final hammer = find.byIcon(Icons.construction_rounded);
+      final hammer =
+          find.byWidgetPredicate((w) => w is FarmUiIcon && w.id == 'hammer');
       final chip = find.byType(GardenLevelChip);
       final panel = find.byType(GardenUpgradesPanel);
       final sheet = find.byType(GardenLevelSheet);

@@ -459,6 +459,48 @@ void main() {
     await _close(tester);
   });
 
+  testWidgets('İstek sürerken art arda dokunuşlar sıraya girer',
+      (tester) async {
+    final server = _Server();
+    for (final u in _plots) {
+      server.crop(u, 'wheat', ready: true);
+    }
+    final rig = await _pump(tester, server);
+    server.hold = Completer<void>();
+    for (final i in [0, 1, 2]) {
+      await tester.tapAt(rig.plot(i));
+      await tester.pump(const Duration(milliseconds: 320));
+    }
+    expect(server.calls, hasLength(1));
+    server.hold!.complete();
+    server.hold = null;
+    await rig.settle(3);
+    expect(server.calls, hasLength(3));
+    expect(server.jobs.keys, unorderedEquals(['shop-4', 'shop-5', 'shop-6']));
+    await _close(tester);
+  });
+
+  testWidgets('Tohum tutulurken ikinci parmak başka tarla ekmez',
+      (tester) async {
+    final server = _Server();
+    final rig = await _pump(tester, server);
+    await tester.tapAt(rig.plot(0));
+    await rig.settle(2);
+    final seed = find.bySemanticsLabel(RegExp('^Buğday ek'));
+    final a = await tester.startGesture(tester.getCenter(seed), pointer: 7);
+    final b = await tester.startGesture(rig.plot(5), pointer: 8);
+    await a.moveTo(rig.plot(0));
+    await tester.pump();
+    await b.moveBy(const Offset(1, 0));
+    await tester.pump();
+    await a.up();
+    await b.up();
+    await rig.settle(3);
+    final (_, data) = server.calls.single;
+    expect([for (final p in data['plots'] as List) p['uid']], ['shop-1']);
+    await _close(tester);
+  });
+
   testWidgets('Basılı tutmak olgun tarlayı da taşır', (tester) async {
     final server = _Server()..crop('shop-5', 'wheat', ready: true);
     final rig = await _pump(tester, server);
@@ -521,8 +563,12 @@ void main() {
     expect(server.calls.single.$2['uids'], ['shop-20']);
     await tester.tapAt(rig.at(170, 160));
     await rig.settle(2);
+    // Toplanacak iş yok: üretim sayfası tek dokunuşla açılır, kapanınca
+    // yapı seçili kalır.
+    expect(find.textContaining('Taş fırın · Sv'), findsOneWidget);
+    Navigator.of(tester.element(find.textContaining('Taş fırın · Sv'))).pop();
+    await rig.settle(2);
     expect(find.text('Üret'), findsOneWidget);
-    expect(find.textContaining('Ekmek · '), findsOneWidget);
     // Tek tarifli hayvan: kart açılmadan yem.
     server.calls.clear();
     await tester.tapAt(rig.at(225, 160));

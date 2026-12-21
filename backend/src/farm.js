@@ -56,6 +56,9 @@ const covered = `NOT EXISTS (SELECT 1 FROM json_each(?) i LEFT JOIN farm_goods g
 const consume = (db, items) => db.prepare(`UPDATE farm_goods SET
   qty=qty-(SELECT value FROM json_each(?) WHERE key=good)
   WHERE good IN (SELECT key FROM json_each(?)) AND ${won}`).bind(items, items);
+// notified=2: altınla bitirildi. Bildirim gerekmez, aşk puanı da vermez
+// (yoksa ek, bitir, sat döngüsü sınırsız puan basardı).
+const RUSHED = 2;
 const addXp = (db, xp) => db.prepare(`UPDATE farm_meta SET xp=xp+? WHERE id=1 AND ${won}`).bind(xp);
 const spend = (db, player, cost, reason, now) => db.prepare(`INSERT INTO wallet_ledger(player,delta,reason,day,at,ref)
   SELECT ?,?,?,?,?,? WHERE ${won}`)
@@ -242,7 +245,7 @@ async function harvest(env, player, uids, now) {
     for (const j of kept) {
       const {output} = RECIPE_BY_ID[j.recipe];
       gained[output] = (gained[output] || 0) + j.yield;
-      charm += jobXp(RECIPE_BY_ID[j.recipe]);
+      if (j.notified !== RUSHED) charm += jobXp(RECIPE_BY_ID[j.recipe]);
       // Karışık kuyrukta ilk ürün gösterilir; tamamı gained içindedir.
       const d = done[j.uid] ??= {good: output, qty: 0};
       if (d.good === output) d.qty += j.yield;
@@ -299,8 +302,10 @@ async function water(env, uids, now, bulk) {
 async function rush(env, player, {uid, id}, now) {
   checkUids([uid]);
   if (id !== undefined) integer(id, 'Geçersiz iş.');
-  const db = env.DB;
+  const db = env.DB, asked = now, began = Date.now();
   for (let i = 0; i < TRIES; i++) {
+    // Ortak bu arada bitirdiyse eski saatle "5 ms kaldı" sanılmasın.
+    now = asked + Date.now() - began;
     const garden = await gardenContext(env, now), {jobs, queue} = await work(db, [uid]);
     building(garden, uid);
     const job = id === undefined ? [...jobs, ...queue].find(j => j.ready_at > now) : queue.find(j => j.id === id);
@@ -312,8 +317,8 @@ async function rush(env, player, {uid, id}, now) {
     if (queued) writes.push(
       db.prepare(`UPDATE farm_queue SET started_at=started_at-?, ready_at=ready_at-? WHERE uid=? AND started_at>=?
         AND id<>? AND ${won}`).bind(left, left, uid, job.ready_at, job.id),
-      db.prepare(`UPDATE farm_queue SET ready_at=? WHERE id=? AND ${won}`).bind(now, job.id));
-    else writes.push(db.prepare(`UPDATE farm_jobs SET ready_at=? WHERE uid=? AND ${won}`).bind(now, uid));
+      db.prepare(`UPDATE farm_queue SET ready_at=?, notified=${RUSHED} WHERE id=? AND ${won}`).bind(now, job.id));
+    else writes.push(db.prepare(`UPDATE farm_jobs SET ready_at=?, notified=${RUSHED} WHERE uid=? AND ${won}`).bind(now, uid));
     if (await commit(env, [`${placementSQL}=? AND ${queued ? sameBatches : sameJobs} AND ${goldSQL}>=?`,
       garden.snapshot, JSON.stringify([job]), 1, cost], writes)) return {spent: cost};
     if ((await db.prepare(`SELECT ${goldSQL} AS gold`).first()).gold < cost) fail('Yeterli altın yok.');
