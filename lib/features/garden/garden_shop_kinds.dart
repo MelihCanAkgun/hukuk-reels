@@ -56,6 +56,8 @@ const Map<String, GardenKind> kShopOnlyKinds = {
       fw: 24, fh: 9, sound: 'chimney_puff', label: 'Reçel ocağı'),
   'loom': GardenKind('loom', 30, 28,
       fw: 26, fh: 9, sound: 'fence_tap', label: 'Dokuma tezgâhı'),
+  'pastryTable': GardenKind('pastryTable', 36, 34,
+      fw: 32, fh: 10, sound: 'knock_door', label: 'Pasta tezgâhı'),
   'appleTree': GardenKind('appleTree', 34, 42,
       fw: 12, fh: 6, sound: 'tree_rustle', label: 'Elma ağacı'),
   'berryBush': GardenKind('berryBush', 22, 16,

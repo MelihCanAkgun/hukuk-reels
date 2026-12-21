@@ -36,12 +36,19 @@ export const FARM_GOODS = [
   ['cheesePide', 'Peynirli pide', 55],
   ['scarf', 'Atkı', 38],
   ['sweater', 'Kazak', 75],
+  ['butterCookie', 'Tereyağlı kurabiye', 18],
+  ['raspberryTart', 'Ahududulu tart', 75],
+  ['breakfastPlate', 'Köy kahvaltısı', 108],
+  ['cheesecake', 'Çilekli cheesecake', 120],
+  ['weddingCake', 'Kat kat aşk pastası', 160],
+  ['teddy', 'Örgü ayıcık', 100],
 ];
 export const GOOD_VALUE = Object.fromEntries(FARM_GOODS.map(([id, , v]) => [id, v]));
 
 export const CROP_PLOT = 'cropPlot';
 /** Kuyruk alan atölyeler; hayvanlar ve meyveler tek işlidir. */
-export const MACHINES = new Set(['feedMill', 'windmill', 'firePit', 'stoneOven', 'jamPot', 'dairy', 'loom']);
+export const MACHINES = new Set(['feedMill', 'windmill', 'firePit', 'stoneOven', 'jamPot', 'dairy', 'loom',
+  'pastryTable']);
 export const ANIMAL_BUILDINGS = new Set(['chickenCoop', 'cowShed', 'sheepPen']);
 export const FRUIT_BUILDINGS = new Set(['appleTree', 'berryBush']);
 
@@ -75,21 +82,32 @@ export const FARM_RECIPES = [
   {building: 'dairy', output: 'cheese', out: 1, minutes: 45, unlock: 6, inputs: {milk: 3}},
   {building: 'loom', output: 'scarf', out: 1, minutes: 90, unlock: 8, inputs: {wool: 2}},
   {building: 'loom', output: 'sweater', out: 1, minutes: 180, unlock: 10, inputs: {wool: 4}},
+  {building: 'loom', output: 'teddy', out: 1, minutes: 150, unlock: 9, inputs: {scarf: 1, wool: 3}},
+  {building: 'pastryTable', output: 'butterCookie', out: 2, minutes: 30, unlock: 6, inputs: {flour: 2, butter: 1, egg: 1}},
+  {building: 'pastryTable', output: 'raspberryTart', out: 1, minutes: 75, unlock: 7, inputs: {flour: 2, butter: 1, berryJam: 1}},
+  {building: 'pastryTable', output: 'breakfastPlate', out: 1, minutes: 20, unlock: 8, inputs: {menemen: 1, bread: 1, cheese: 1, appleJam: 1}},
+  {building: 'pastryTable', output: 'cheesecake', out: 1, minutes: 100, unlock: 8, inputs: {cheese: 1, butterCookie: 2, strawberry: 3, egg: 2}},
+  {building: 'pastryTable', output: 'weddingCake', out: 1, minutes: 180, unlock: 10, inputs: {strawberryCake: 1, butter: 2, berryJam: 1, flour: 2}},
 ].map(r => ({inputs: {}, seedGold: 0, flowering: false, ...r, id: r.output, isCrop: r.building === CROP_PLOT, isMachine: MACHINES.has(r.building)}));
 export const RECIPE_BY_ID = Object.fromEntries(FARM_RECIPES.map(r => [r.id, r]));
+/** Aşama derinliği: ham ürün 0, atölye ürünü en derin malzemesi + 1. */
+export function goodDepth(good) {
+  const r = RECIPE_BY_ID[good];
+  return r.isMachine ? 1 + Math.max(...Object.keys(r.inputs).map(goodDepth)) : 0;
+}
 
 export const FARM_BUILDINGS = new Set([CROP_PLOT, ...ANIMAL_BUILDINGS, ...FRUIT_BUILDINGS, ...MACHINES]);
 export const recipesOf = building => FARM_RECIPES.filter(r => r.building === building);
 
 export const FARM_KIND_UNLOCK = {[CROP_PLOT]: 1, barn: 1, chickenCoop: 2, stoneOven: 3, feedMill: 2, appleTree: 3,
-  jamPot: 4, cowShed: 4, dairy: 5, berryBush: 5, sheepPen: 7, loom: 8};
+  jamPot: 4, cowShed: 4, dairy: 5, berryBush: 5, sheepPen: 7, loom: 8, pastryTable: 6};
 export function farmKindLimit(kind, gardenLevel) {
   switch (kind) {
     case CROP_PLOT: return Math.min(36, 5 + gardenLevel);
     case 'chickenCoop': case 'cowShed': case 'sheepPen':
     case 'stoneOven': case 'feedMill': case 'jamPot': return 2;
     case 'appleTree': case 'berryBush': return Math.min(8, 2 + Math.trunc(gardenLevel / 4));
-    case 'dairy': case 'loom': case 'barn': return 1;
+    case 'dairy': case 'loom': case 'pastryTable': case 'barn': return 1;
     default: return 1 << 20;
   }
 }
@@ -151,7 +169,21 @@ export const ORDER_PUSH_CHANCE = 1 / 3;
 export const orderDifficulty = (level, plots, buildingLevels) => level + Math.floor(plots / 2) + buildingLevels;
 export const orderKinds = d => Math.min(ORDER_MAX_KINDS, 1 + Math.floor(d / 5));
 export const orderQty = d => Math.min(ORDER_MAX_QTY, 2 + Math.floor(d / 3));
-export const processedChance = d => Math.min(0.8, d / 30);
+/** Çeşidin atölye ürünü olma olasılığı (mode: bahçe ayarı). */
+export const processedChance = (d, mode = 'balanced') => (mode === 'easy' ? Math.min(0.4, d / 40)
+  : mode === 'master' ? Math.min(1, 0.5 + d / 25) : Math.min(0.85, 0.25 + d / 30));
+export const orderDepthWeight = (depth, mode) => (mode === 'easy' ? 1 / (1 + depth)
+  : mode === 'master' ? (1 + depth) * (1 + depth) : 1 + depth);
+/** Özel siparişler: [id, ad, ürünler]. */
+export const ORDER_THEMES = [
+  ['breakfast', 'Köy kahvaltısı', ['breakfastPlate', 'bread', 'cheese', 'butter', 'appleJam', 'berryJam', 'menemen']],
+  ['wedding', 'Nikâh masası', ['weddingCake', 'cheesecake', 'strawberryCake', 'raspberryTart', 'butterCookie']],
+  ['canteen', 'Adliye kantini', ['cheesePide', 'tomatoSoup', 'roastedCorn', 'bread', 'butterCookie']],
+  ['winter', 'Kış sandığı', ['teddy', 'sweater', 'scarf', 'berryJam', 'appleJam', 'tomatoSoup']],
+  ['tea', 'Beş çayı', ['raspberryTart', 'applePie', 'pumpkinPie', 'carrotCake', 'butterCookie']],
+];
+export const ORDER_THEME_CHANCE = 0.3;
+export const ORDER_THEME_MUL = 1.25;
 export const orderVolume = (capacity, push) => Math.floor(capacity * (push ? 0.9 : 0.7));
 export function orderBatch(d, r, push, roll) {
   const max = Math.ceil(orderQty(d) / (r.isCrop ? 1 : Math.sqrt(GOOD_VALUE[r.id] / 3)));
@@ -179,6 +211,32 @@ export const VISITOR_SKIP_MS = 3 * MIN;
 export const VISITOR_STAY_MS = 8 * 60 * MIN;
 export const visitorGold = (good, qty) => Math.max(2, round(GOOD_VALUE[good] * qty * 13 / 10));
 export const visitorMaxQty = good => clamp(Math.trunc(24 / (GOOD_VALUE[good] + 3)), 1, 6);
+
+// ── Tüccar ──
+export const MERCHANT_LEVEL = 3;
+export const MERCHANT_OFFERS = 5;
+export const MERCHANT_STAY_MS = 3 * 60 * MIN;
+export const MERCHANT_AWAY_MIN_MS = 5 * 60 * MIN;
+export const MERCHANT_AWAY_MAX_MS = 9 * 60 * MIN;
+export const MERCHANT_MAX_DEPTH = 2;
+export const merchantMaxQty = good => clamp(Math.trunc(90 / (GOOD_VALUE[good] + 4)), 1, 10);
+export const merchantPrice = (good, qty, deal = false) =>
+  Math.max(qty * sellPrice(good) + 1, round(GOOD_VALUE[good] * qty * (deal ? 8 : 11) / 10));
+
+// ── Bahçe ayarları (lib/features/farm/farm_settings.dart) ──
+/** Alan: izinli değerler; ilk değer varsayılandır. merchant: 1/0. */
+export const FARM_SETTINGS = {
+  season: ['auto', 'winter', 'spring', 'summer', 'autumn'],
+  weather: ['auto', 'clear', 'wet'],
+  fruit: ['always', 'season'],
+  orders: ['balanced', 'easy', 'master'],
+};
+export const FRUIT_SEASONS = {apple: ['summer', 'autumn'], raspberry: ['spring', 'summer']};
+export const calendarSeason = month => (month === 12 || month <= 2 ? 'winter' : month <= 5 ? 'spring'
+  : month <= 8 ? 'summer' : 'autumn');
+/** Meyve kuralı 'season' iken [good] bu mevsimde yetişir mi. */
+export const fruitGrows = (good, fruit, season) =>
+  fruit !== 'season' || !FRUIT_SEASONS[good] || FRUIT_SEASONS[good].includes(season);
 
 // ── Balon ──
 export const BALLOON_LEVEL = 5;
@@ -215,6 +273,10 @@ export const STORY_STEPS = [
   {text: 'Bahçeye koyun ağılı koy', gold: 80, own: 'sheepPen'},
   {text: 'Dokuma tezgâhını kur', gold: 90, own: 'loom'},
   {text: 'Bir atkı doku', gold: 100, stat: 'good:scarf', target: 1},
+  {text: 'Tüccardan bir şey al', gold: 40, stat: 'merchant', target: 1},
+  {text: 'Pasta tezgâhını kur', gold: 100, own: 'pastryTable'},
+  {text: '4 tereyağlı kurabiye yap', gold: 60, stat: 'good:butterCookie', target: 4},
+  {text: 'Kat kat aşk pastası yap', gold: 200, stat: 'good:weddingCake', target: 1},
 ];
 /** Günlük havuz: hedef = target + floor(perLevel × seviye). */
 export const DAILY_POOL = [
@@ -243,4 +305,6 @@ export const BADGES = [
   {id: 'balloon', stat: 'balloon', label: 'Bulutların üstünde', tiers: [1, 10, 50]},
   {id: 'bread', stat: 'good:bread', label: 'Mis gibi ekmek', tiers: [10, 75, 300]},
   {id: 'cheese', stat: 'good:cheese', label: 'Peynir ustası', tiers: [5, 50, 200]},
+  {id: 'merchant', stat: 'merchant', label: 'Sıkı pazarlıkçı', tiers: [5, 40, 150]},
+  {id: 'cake', stat: 'good:weddingCake', label: 'Pasta sanatçısı', tiers: [1, 10, 50]},
 ];

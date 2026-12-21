@@ -11,7 +11,9 @@
 //   "jobs": [{"uid": "shop-12", "recipe": "wheat", "started_at": ms,
 //             "ready_at": ms, "watered": false, "yield": 4, "by": 1}],
 //   "orders": [{"slot": 0, "items": {"wheat": 4, "egg": 2}, "gold": 14,
-//               "charm": 1, "ready_at": ms}],   // ready_at > now: boş yuva,
+//               "charm": 1, "ready_at": ms,
+//               "theme": "wedding"}],  // kOrderThemes ya da null.
+//                                               // ready_at > now: boş yuva,
 //                                               // yeni sipariş o an gelir
 //   // Atölye kuyrukları (kMachines): sırayla pişer, ready_at artan sırada.
 //   // Eski istemciler için ilk iş "jobs" içinde de yer alır; yeni istemci
@@ -27,6 +29,14 @@
 //     "bonus_gold": 90, "bonus_charm": 7,
 //     "crates": [{"idx": 0, "good": "milk", "qty": 3, "gold": 41,
 //                 "charm": 2, "by": null}]},   // by dolu: sandık dolduruldu
+//   // Bahçe ayarları (farm_settings.dart), ikinize ortak
+//   "settings": {"season": "auto", "weather": "auto", "fruit": "always",
+//                "orders": "balanced", "merchant": true, "by": 1, "at": ms},
+//   // Tüccar: here=false iken at geliş anı, offers boş. Seviye <
+//   // kMerchantLevel ya da ayar kapalı: null. by dolu: göz satıldı.
+//   "merchant": {"trip": 4, "here": true, "at": ms, "until": ms, "offers":
+//     [{"idx": 0, "good": "milk", "qty": 3, "price": 26, "deal": false,
+//       "needed": true, "by": null}]},   // needed: bir isteğinizde eksik
 //   // Görev defteri
 //   "stats": {"harvest": 120, "good:egg": 14},
 //   "story": 4,                        // sıradaki dosya (kStorySteps indeksi)
@@ -64,6 +74,9 @@
 //                                         // sandıkta "bonus": {gold, charm}
 //   POST /farm/claim   {kind: 'story'|'daily'|'chest'|'badge', idx?, id?,
 //                       day?}             // ödül -> paid (sınıra girmez)
+//   POST /farm/merchant/buy {trip, idx}   // -> spent, gained {ürün: adet}
+//   POST /farm/settings {season?, weather?, fruit?, orders?, merchant?}
+//                                         // yalnız değişen alanlar
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -73,6 +86,7 @@ import 'package:flutter/foundation.dart';
 import '../../core/services/social_bridge.dart';
 import '../shop/wallet_store.dart';
 import 'farm_rules.dart';
+import 'farm_settings.dart';
 
 abstract class FarmTransport {
   Future<Map<String, dynamic>> call(String action,
@@ -145,6 +159,7 @@ class FarmOrder {
     required this.gold,
     required this.charm,
     required this.readyAt,
+    this.theme,
   });
 
   factory FarmOrder.fromJson(Map<String, dynamic> j) => FarmOrder(
@@ -156,8 +171,11 @@ class FarmOrder {
         gold: (j['gold'] as num?)?.toInt() ?? 0,
         charm: (j['charm'] as num?)?.toInt() ?? 0,
         readyAt: (j['ready_at'] as num?)?.toInt() ?? 0,
+        theme: kOrderThemeById[j['theme']],
       );
 
+  /// Özel sipariş; null: olağan.
+  final FarmOrderTheme? theme;
   final int slot, gold, charm, readyAt;
   final Map<String, int> items;
 
@@ -285,6 +303,55 @@ class FarmBalloon {
 }
 
 @immutable
+class MerchantOffer {
+  const MerchantOffer(this.idx, this.good, this.qty, this.price,
+      {this.deal = false, this.needed = false, this.by});
+  factory MerchantOffer.fromJson(Map<String, dynamic> j) => MerchantOffer(
+        (j['idx'] as num).toInt(),
+        j['good'] as String,
+        (j['qty'] as num).toInt(),
+        (j['price'] as num).toInt(),
+        deal: j['deal'] == true,
+        needed: j['needed'] == true,
+        by: (j['by'] as num?)?.toInt(),
+      );
+  final int idx, qty, price;
+  final String good;
+
+  /// Günün fırsatı; [needed] bir sipariş, sandık ya da ziyaretçide eksik.
+  final bool deal, needed;
+
+  /// Alan oyuncu; null: hâlâ satılık.
+  final int? by;
+  bool get sold => by != null;
+}
+
+@immutable
+class FarmMerchant {
+  const FarmMerchant(
+      {required this.trip,
+      required this.here,
+      required this.at,
+      required this.until,
+      this.offers = const []});
+  factory FarmMerchant.fromJson(Map<String, dynamic> j) => FarmMerchant(
+        trip: (j['trip'] as num).toInt(),
+        here: j['here'] == true,
+        at: (j['at'] as num?)?.toInt() ?? 0,
+        until: (j['until'] as num?)?.toInt() ?? 0,
+        offers: [
+          for (final o in (j['offers'] as List?) ?? const [])
+            MerchantOffer.fromJson(Map<String, dynamic>.from(o as Map)),
+        ],
+      );
+  final int trip, at, until;
+  final bool here;
+  final List<MerchantOffer> offers;
+
+  bool hereAt(int now) => here && now >= at && now < until;
+}
+
+@immutable
 class DailyEntry {
   const DailyEntry(
       this.idx, this.stat, this.target, this.done, this.gold, this.claimed);
@@ -352,6 +419,8 @@ class FarmState {
     this.goldCap = kFarmGoldDailyCap,
     this.xp = 0,
     this.loaded = false,
+    this.settings = const FarmSettings(),
+    this.merchant,
   });
 
   factory FarmState.fromJson(Map<String, dynamic> j) => FarmState(
@@ -378,6 +447,14 @@ class FarmState {
                 Map<String, dynamic>.from(j['balloon'] as Map))
             : null,
         stats: _ints(j['stats']),
+        settings: j['settings'] is Map
+            ? FarmSettings.fromJson(
+                Map<String, dynamic>.from(j['settings'] as Map))
+            : const FarmSettings(),
+        merchant: j['merchant'] is Map
+            ? FarmMerchant.fromJson(
+                Map<String, dynamic>.from(j['merchant'] as Map))
+            : null,
         story: (j['story'] as num?)?.toInt() ?? 0,
         daily: j['daily'] is Map
             ? FarmDaily.fromJson(Map<String, dynamic>.from(j['daily'] as Map))
@@ -414,6 +491,8 @@ class FarmState {
   final Map<String, List<FarmBatch>> queues;
   final List<FarmVisitor> visitors;
   final FarmBalloon? balloon;
+  final FarmSettings settings;
+  final FarmMerchant? merchant;
 
   /// Görev sayaçları (anahtarlar farm_rules.dart "Görev defteri").
   final Map<String, int> stats;
@@ -642,7 +721,13 @@ class FarmStore {
       }
       if (spent > 0) {
         unawaited(WalletStore.instance.noteServerGain(
-            r, -spent, action == 'farmRush' ? 'farm:rush' : 'farm:seed'));
+            r,
+            -spent,
+            switch (action) {
+              'farmRush' => 'farm:rush',
+              'farmMerchant' => 'farm:merchant',
+              _ => 'farm:seed',
+            }));
       }
       return (
         error: null,
@@ -711,6 +796,14 @@ class FarmStore {
 
   Future<FarmBatchResult> fillCrate(int trip, int idx) =>
       _runBatch('crate:$idx', 'farmBalloon', {'trip': trip, 'idx': idx});
+
+  Future<FarmResult> buyOffer(int trip, int idx) =>
+      _run('offer:$idx', 'farmMerchant', {'trip': trip, 'idx': idx});
+
+  /// Ortak bahçe ayarları; yalnız verilen alanlar değişir. Mevsimi takvime
+  /// döndürmek için `season: 'auto'`.
+  Future<FarmResult> saveSettings(Map<String, Object> changes) =>
+      _run('settings', 'farmSettings', changes);
 
   Future<FarmResult> claimStory(int idx) =>
       _run('claim', 'farmClaim', {'kind': 'story', 'idx': idx});

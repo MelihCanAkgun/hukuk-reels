@@ -38,6 +38,12 @@ Elle yayın yapman gerekirse şu kurallar ŞART:
 
 - `dart format` yalnız düzenlediğin dosyalara. Depoda biçimlendirilmemiş çok dosya var; toplu format gereksiz fark üretir.
 
+## Aşk Bahçesi kuralları
+
+- **Altın tutarı düz yazı olmaz.** "12 altın" gösteren her yazı `GoldText` (`lib/features/shop/gold_amount.dart`) ya da sayı + `GoldCoin` kullanır.
+- `lib/features/farm/farm_rules.dart` ↔ `backend/src/farm_rules.js` birebir aynıdır (`test/farm_parity_test.dart`).
+- **Native/tek kişilik sürüm:** Melih oyunu ileride Google Play ve App Store'a tek kişilik çıkarmak istiyor. Bu iş açıldığında ÖNCE `docs/NATIVE_TEK_KISILIK_NOTLARI.md` dosyasını oku ve oradaki soruları Melih'e yeniden sor; o zaman ayrıntılı anlatacak. Yeni özellik eklerken aynı dosyadaki ilkelere uy ve listeyi güncelle.
+
 ## Web görüntü motoru
 
 - iPhone/iPad/Safari (WebKit) varsayılanı **JavaScript (CanvasKit)**, Chrome/Android varsayılanı WebAssembly (skwasm). Seçim `web/flutter_bootstrap.js` içinde, `hukuk_engine_v2` anahtarıyla.

@@ -3,7 +3,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hukuk_reels/features/farm/farm_rules.dart';
+import 'package:hukuk_reels/features/farm/farm_settings.dart';
 import 'package:hukuk_reels/features/garden/garden_lands.dart';
+import 'package:hukuk_reels/features/garden/garden_time.dart';
 import 'package:hukuk_reels/features/shop/shop_contract.dart';
 import 'package:hukuk_reels/features/shop/upgrades.dart';
 
@@ -203,8 +205,65 @@ out('story', f.STORY_STEPS.map(s=>[s.text,s.gold,s.stat??null,s.target??1,s.own?
 out('daily', f.DAILY_POOL.map(q=>[q.stat,q.text,q.gold,q.minLevel]));
 out('badges', f.BADGES.map(b=>[b.id,b.stat,b.label,b.tiers]));
 out('badgeGold', f.BADGE_GOLD);
+const modes = ['easy','balanced','master'];
+out('themes', f.ORDER_THEMES);
+out('orderModes', modes.map(m=>[...range(0,40).map(d=>f.processedChance(d,m)), ...range(0,4).map(n=>f.orderDepthWeight(n,m))]));
+out('depths', f.FARM_GOODS.map(([id])=>f.goodDepth(id)));
+out('merchant', [f.MERCHANT_LEVEL,f.MERCHANT_OFFERS,f.MERCHANT_STAY_MS,f.MERCHANT_AWAY_MIN_MS,f.MERCHANT_AWAY_MAX_MS,
+  f.MERCHANT_MAX_DEPTH,f.ORDER_THEME_CHANCE,f.ORDER_THEME_MUL]);
+out('merchantPay', f.FARM_GOODS.map(([id])=>[f.merchantMaxQty(id), ...range(1,10).flatMap(n=>[f.merchantPrice(id,n),f.merchantPrice(id,n,true)])]));
+out('settings', Object.fromEntries(Object.entries(f.FARM_SETTINGS).map(([k,v])=>[k,[v[0],[...v].sort()]])));
+out('fruitSeasons', Object.fromEntries(Object.entries(f.FRUIT_SEASONS).map(([k,v])=>[k,[...v].sort()])));
+out('months', range(1,12).map(f.calendarSeason));
 ''');
+    List<Object> choice(List<Enum> values, Enum first, [String? extra]) => [
+          extra ?? first.name,
+          [if (extra != null) extra, for (final v in values) v.name]..sort()
+        ];
+    const basic = FarmSettings();
     _same(worker, {
+      'themes': [
+        for (final t in kOrderThemes) [t.id, t.label, t.goods]
+      ],
+      'orderModes': [
+        for (final m in FarmOrderMode.values)
+          [
+            for (final d in _range(0, 40)) processedChance(d, m),
+            for (final n in _range(0, 4)) orderDepthWeight(n, m)
+          ]
+      ],
+      'depths': [for (final g in kFarmGoods) goodDepth(g.id)],
+      'merchant': [
+        kMerchantLevel,
+        kMerchantOffers,
+        kMerchantStayMs,
+        kMerchantAwayMinMs,
+        kMerchantAwayMaxMs,
+        kMerchantMaxDepth,
+        kOrderThemeChance,
+        kOrderThemeMul
+      ],
+      'merchantPay': [
+        for (final g in kFarmGoods)
+          [
+            merchantMaxQty(g.id),
+            for (final n in _range(1, 10)) ...[
+              merchantPrice(g.id, n),
+              merchantPrice(g.id, n, deal: true)
+            ]
+          ]
+      ],
+      'settings': {
+        'season': choice(GardenSeason.values, GardenSeason.winter, 'auto'),
+        'weather': choice(FarmWeather.values, basic.weather),
+        'fruit': choice(FarmFruitRule.values, basic.fruit),
+        'orders': choice(FarmOrderMode.values, basic.orders),
+      },
+      'fruitSeasons': {
+        for (final e in kFruitSeasons.entries)
+          e.key: [for (final s in e.value) s.name]..sort()
+      },
+      'months': [for (final m in _range(1, 12)) calendarSeason(m).name],
       'visitors': [
         for (final v in kVisitors) [v.id, v.name, v.hello]
       ],

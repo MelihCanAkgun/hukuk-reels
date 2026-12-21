@@ -73,6 +73,7 @@ const labels = {
   dairy: 'Mandıra',
   jamPot: 'Reçel ocağı',
   loom: 'Dokuma tezgâhı',
+  pastryTable: 'Pasta tezgâhı',
   appleTree: 'Elma ağacı',
   berryBush: 'Ahududu çalısı',
   heartBench: 'Kalpli bank',

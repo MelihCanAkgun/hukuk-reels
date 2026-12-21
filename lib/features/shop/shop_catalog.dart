@@ -88,6 +88,7 @@ const List<ShopItem> kShopItems = [
   ShopItem('dairy', 380, ShopCategory.farm, isNew: true),
   ShopItem('sheepPen', 480, ShopCategory.farm, isNew: true),
   ShopItem('loom', 600, ShopCategory.farm, isNew: true),
+  ShopItem('pastryTable', 700, ShopCategory.farm, isNew: true),
   // Mevsimlik
   ShopItem('tulipBed', 45, ShopCategory.seasonal, seasons: {0}, isNew: true),
   ShopItem('parasol', 90, ShopCategory.seasonal, seasons: {1}, isNew: true),

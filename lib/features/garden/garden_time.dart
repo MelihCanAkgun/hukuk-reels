@@ -8,9 +8,10 @@ enum GardenPhase { night, dawn, day, dusk }
 class GardenTime {
   const GardenTime(this.season, this.phase, this.christmas, this.sky);
 
-  factory GardenTime.at(DateTime t) {
+  /// [season] verilirse takvim yerine o mevsim (bahçe ayarı).
+  factory GardenTime.at(DateTime t, {GardenSeason? season}) {
     final m = t.month;
-    final season = m == 12 || m <= 2
+    season ??= m == 12 || m <= 2
         ? GardenSeason.winter
         : m <= 5
             ? GardenSeason.spring
@@ -32,7 +33,10 @@ class GardenTime {
         ? (((step - 20.5) % 24 + 24) % 24 / 9).clamp(0.0, 1.0)
         : ((step - 6) / 14.5).clamp(0.0, 1.0);
     return GardenTime(
-        season, phase, m == 12 || (m == 1 && t.day <= 6), sky.toDouble());
+        season,
+        phase,
+        season == GardenSeason.winter && (m == 12 || (m == 1 && t.day <= 6)),
+        sky.toDouble());
   }
 
   final GardenSeason season;

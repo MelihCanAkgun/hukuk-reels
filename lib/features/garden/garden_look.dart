@@ -70,6 +70,7 @@ const Map<String, (int top, int side)> kTierHeadroom = {
   'dairy': (10, 4),
   'jamPot': (10, 4),
   'loom': (8, 3),
+  'pastryTable': (10, 4),
 };
 
 Set<String> get kTieredKinds => kTierHeadroom.keys.toSet();

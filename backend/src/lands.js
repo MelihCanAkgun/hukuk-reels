@@ -3,7 +3,7 @@ export const BASE_W = 464, COL_W = 160, ROW1 = 160, ROW2 = 320;
 export const WORLD_W = BASE_W + 2 * COL_W;
 export const FERTILE_MUL = 0.8, SUNNY_MUL = 0.85, COLLECTOR_BONUS_PCT = 25;
 export const SUNNY_KINDS = new Set(['chickenCoop', 'cowShed', 'sheepPen', 'feedMill', 'windmill',
-  'firePit', 'stoneOven', 'jamPot', 'dairy', 'loom']);
+  'firePit', 'stoneOven', 'jamPot', 'dairy', 'loom', 'pastryTable']);
 export const ORCHARD_KINDS = new Set(['fruitTree', 'cherry']);
 export const BLOSSOM_KINDS = new Set(['apiary', 'hiveTree']);
 

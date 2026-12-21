@@ -17,7 +17,11 @@
 //      Hasat ve üretim de küçük aşk puanı verir ([jobXp]).
 //   5. Ziyaretçiler ([kVisitors]) bahçeye gelip tek ürün ister. Balon
 //      ([kBalloonCrates] sandık) arada iner; sandıkları ikiniz doldurursunuz.
-//   6. Görev defteri: Ari'nin dosyaları ([kStorySteps]), günlük görevler
+//   6. Tüccar ([kMerchantLevel]) ara sıra uğrar, eksik malzemeyi altınla satar.
+//   7. Bahçe ayarları (farm_settings.dart) mevsimi, havayı, meyve kuralını ve
+//      sipariş zorluğunu İKİNİZ için değiştirir. İstekler yalnız o an
+//      üretilebilen ürünlerden gelir.
+//   8. Görev defteri: Ari'nin dosyaları ([kStorySteps]), günlük görevler
 //      ([kDailyPool]) ve rozetler ([kBadges]). Hepsi sayaçlardan
 //      (FarmState.stats) hesaplanır.
 //
@@ -38,6 +42,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import '../garden/garden_lands.dart';
+import 'farm_settings.dart';
 
 const int _min = 60 * 1000;
 
@@ -84,6 +89,13 @@ const List<FarmGood> kFarmGoods = [
   FarmGood('cheesePide', 'Peynirli pide', 55),
   FarmGood('scarf', 'Atkı', 38),
   FarmGood('sweater', 'Kazak', 75),
+  // Çok aşamalı ürünler (pasta tezgâhı ve dokuma)
+  FarmGood('butterCookie', 'Tereyağlı kurabiye', 18),
+  FarmGood('raspberryTart', 'Ahududulu tart', 75),
+  FarmGood('breakfastPlate', 'Köy kahvaltısı', 108),
+  FarmGood('cheesecake', 'Çilekli cheesecake', 120),
+  FarmGood('weddingCake', 'Kat kat aşk pastası', 160),
+  FarmGood('teddy', 'Örgü ayıcık', 100),
 ];
 
 final Map<String, FarmGood> kFarmGoodById = {
@@ -128,6 +140,7 @@ const Set<String> kMachines = {
   'jamPot',
   'dairy',
   'loom',
+  'pastryTable',
 };
 
 /// Hayvan yapıları (yem ister) ve kendiliğinden meyve verenler.
@@ -184,11 +197,31 @@ const List<FarmRecipe> kFarmRecipes = [
   // Dokuma tezgâhı
   FarmRecipe('loom', 'scarf', 1, 90, 8, inputs: {'wool': 2}),
   FarmRecipe('loom', 'sweater', 1, 180, 10, inputs: {'wool': 4}),
+  FarmRecipe('loom', 'teddy', 1, 150, 9, inputs: {'scarf': 1, 'wool': 3}),
+  // Pasta tezgâhı: başka atölyelerin ürünlerini birleştirir
+  FarmRecipe('pastryTable', 'butterCookie', 2, 30, 6,
+      inputs: {'flour': 2, 'butter': 1, 'egg': 1}),
+  FarmRecipe('pastryTable', 'raspberryTart', 1, 75, 7,
+      inputs: {'flour': 2, 'butter': 1, 'berryJam': 1}),
+  FarmRecipe('pastryTable', 'breakfastPlate', 1, 20, 8,
+      inputs: {'menemen': 1, 'bread': 1, 'cheese': 1, 'appleJam': 1}),
+  FarmRecipe('pastryTable', 'cheesecake', 1, 100, 8,
+      inputs: {'cheese': 1, 'butterCookie': 2, 'strawberry': 3, 'egg': 2}),
+  FarmRecipe('pastryTable', 'weddingCake', 1, 180, 10,
+      inputs: {'strawberryCake': 1, 'butter': 2, 'berryJam': 1, 'flour': 2}),
 ];
 
 final Map<String, FarmRecipe> kFarmRecipeById = {
   for (final r in kFarmRecipes) r.id: r,
 };
+
+/// Ürünün aşama derinliği: tarla, meyve ve hayvan ürünü 0; atölye ürünü en
+/// derin malzemesinin bir fazlası (un 1, çilekli pasta 2, aşk pastası 3).
+int goodDepth(String good) {
+  final r = kFarmRecipeById[good]!;
+  if (!r.isMachine) return 0;
+  return 1 + r.inputs.keys.map(goodDepth).reduce(math.max);
+}
 
 /// Üretim yapan türler (tarla dahil).
 const Set<String> kFarmBuildings = {
@@ -221,6 +254,7 @@ const Map<String, int> kFarmKindUnlock = {
   'berryBush': 5,
   'sheepPen': 7,
   'loom': 8,
+  'pastryTable': 6,
 };
 
 /// Türden en çok kaç tane sahip olunabilir (çanta + bahçe). Tarla sayısı
@@ -230,7 +264,7 @@ int farmKindLimit(String kind, int gardenLevel) => switch (kind) {
       'chickenCoop' || 'cowShed' || 'sheepPen' => 2,
       'stoneOven' || 'feedMill' || 'jamPot' => 2,
       'appleTree' || 'berryBush' => math.min(8, 2 + gardenLevel ~/ 4),
-      'dairy' || 'loom' || 'barn' => 1,
+      'dairy' || 'loom' || 'pastryTable' || 'barn' => 1,
       _ => 1 << 20,
     };
 
@@ -378,7 +412,64 @@ int orderDifficulty(int level, int plots, int buildingLevels) =>
     level + plots ~/ 2 + buildingLevels;
 int orderKinds(int d) => math.min(kOrderMaxKinds, 1 + d ~/ 5);
 int orderQty(int d) => math.min(kOrderMaxQty, 2 + d ~/ 3);
-double processedChance(int d) => math.min(0.8, d / 30);
+
+/// Çeşidin atölye ürünü olma olasılığı ([mode]: bahçe ayarı).
+double processedChance(int d, [FarmOrderMode mode = FarmOrderMode.balanced]) =>
+    switch (mode) {
+      FarmOrderMode.easy => math.min(0.4, d / 40),
+      FarmOrderMode.balanced => math.min(0.85, 0.25 + d / 30),
+      FarmOrderMode.master => math.min(1.0, 0.5 + d / 25),
+    };
+
+/// Atölye ürünleri arasında [depth] derinliğindekinin seçilme ağırlığı.
+double orderDepthWeight(int depth, FarmOrderMode mode) => switch (mode) {
+      FarmOrderMode.easy => 1 / (1 + depth),
+      FarmOrderMode.balanced => 1.0 + depth,
+      FarmOrderMode.master => (1.0 + depth) * (1 + depth),
+    };
+
+/// Özel siparişler: aynı sofraya ait ürünler, üstünde adı yazar ve
+/// [kOrderThemeMul] kat öder. En az iki ürünü üretilebiliyorsa gelir.
+class FarmOrderTheme {
+  const FarmOrderTheme(this.id, this.label, this.goods);
+  final String id, label;
+  final List<String> goods;
+}
+
+const List<FarmOrderTheme> kOrderThemes = [
+  FarmOrderTheme('breakfast', 'Köy kahvaltısı', [
+    'breakfastPlate',
+    'bread',
+    'cheese',
+    'butter',
+    'appleJam',
+    'berryJam',
+    'menemen'
+  ]),
+  FarmOrderTheme('wedding', 'Nikâh masası', [
+    'weddingCake',
+    'cheesecake',
+    'strawberryCake',
+    'raspberryTart',
+    'butterCookie'
+  ]),
+  FarmOrderTheme('canteen', 'Adliye kantini',
+      ['cheesePide', 'tomatoSoup', 'roastedCorn', 'bread', 'butterCookie']),
+  FarmOrderTheme('winter', 'Kış sandığı',
+      ['teddy', 'sweater', 'scarf', 'berryJam', 'appleJam', 'tomatoSoup']),
+  FarmOrderTheme('tea', 'Beş çayı', [
+    'raspberryTart',
+    'applePie',
+    'pumpkinPie',
+    'carrotCake',
+    'butterCookie'
+  ]),
+];
+final Map<String, FarmOrderTheme> kOrderThemeById = {
+  for (final t in kOrderThemes) t.id: t,
+};
+const double kOrderThemeChance = 0.3;
+const double kOrderThemeMul = 1.25;
 int orderVolume(int capacity, bool push) =>
     (capacity * (push ? 0.9 : 0.7)).floor();
 
@@ -439,6 +530,31 @@ int visitorGold(String good, int qty) =>
 int visitorMaxQty(String good) =>
     (24 ~/ (kFarmGoodById[good]!.value + 3)).clamp(1, 6);
 
+// ── Tüccar ──
+
+const int kMerchantLevel = 3;
+const int kMerchantOffers = 5;
+
+/// Tezgâhını açınca bu kadar kalır. Gidince [kMerchantAwayMinMs]..
+/// [kMerchantAwayMaxMs] arası rastgele bir süre sonra döner. Geldiğini kimse
+/// görmediyse beklemiş sayılır (süre ilk görülünce başlar).
+const int kMerchantStayMs = 3 * 60 * _min;
+const int kMerchantAwayMinMs = 5 * 60 * _min;
+const int kMerchantAwayMaxMs = 9 * 60 * _min;
+
+/// En çok bu derinlikte ürün satar: son ürünü hep siz yaparsınız.
+const int kMerchantMaxDepth = 2;
+
+/// Bir tezgâh gözünde en çok kaç adet.
+int merchantMaxQty(String good) =>
+    (90 ~/ (kFarmGoodById[good]!.value + 4)).clamp(1, 10);
+
+/// Göz fiyatı; [deal] günün fırsatı. Satış fiyatının (değerin yarısı) hep
+/// üstünde: alıp ambardan satmak kâr ettirmez, siparişe yetiştirmek ettirir.
+int merchantPrice(String good, int qty, {bool deal = false}) => math.max(
+    qty * sellPrice(good) + 1,
+    (kFarmGoodById[good]!.value * qty * (deal ? 8 : 11) / 10).round());
+
 // ── Balon (büyük teslimat) ──
 
 const int kBalloonLevel = 5;
@@ -462,6 +578,7 @@ int balloonBonusCharm(int gardenLevel) => 5 + gardenLevel ~/ 2;
 //   fruit   toplanan meyve      craft   atölyede üretilen adet
 //   order   sipariş             visitor uğurlanan ziyaretçi
 //   crate   dolan balon sandığı balloon tamamı dolu uçan balon
+//   merchant tüccardan alınan göz sayısı
 //   good:<ürün>  üretilen adet
 
 /// Ari'nin dosyaları: sırayla açılan başlangıç görevleri. Ya bir sayaç
@@ -496,6 +613,11 @@ const List<StoryStep> kStorySteps = [
   StoryStep('Bahçeye koyun ağılı koy', 80, own: 'sheepPen'),
   StoryStep('Dokuma tezgâhını kur', 90, own: 'loom'),
   StoryStep('Bir atkı doku', 100, stat: 'good:scarf'),
+  StoryStep('Tüccardan bir şey al', 40, stat: 'merchant'),
+  StoryStep('Pasta tezgâhını kur', 100, own: 'pastryTable'),
+  StoryStep('4 tereyağlı kurabiye yap', 60,
+      stat: 'good:butterCookie', target: 4),
+  StoryStep('Kat kat aşk pastası yap', 200, stat: 'good:weddingCake'),
 ];
 
 /// Günlük görev havuzu: [target] + [perLevel] × bahçe seviyesi.
@@ -549,6 +671,8 @@ const List<FarmBadge> kBadges = [
   FarmBadge('balloon', 'balloon', 'Bulutların üstünde', [1, 10, 50]),
   FarmBadge('bread', 'good:bread', 'Mis gibi ekmek', [10, 75, 300]),
   FarmBadge('cheese', 'good:cheese', 'Peynir ustası', [5, 50, 200]),
+  FarmBadge('merchant', 'merchant', 'Sıkı pazarlıkçı', [5, 40, 150]),
+  FarmBadge('cake', 'good:weddingCake', 'Pasta sanatçısı', [1, 10, 50]),
 ];
 
 // ── Çizim sözleşmesi (ekin aşamaları) ──

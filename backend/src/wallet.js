@@ -87,6 +87,7 @@ export const SHOP_ITEMS = [
   ['dairy', 380, null, null],
   ['sheepPen', 480, null, null],
   ['loom', 600, null, null],
+  ['pastryTable', 700, null, null],
   ['tulipBed', 45, null, [0]],
   ['parasol', 90, null, [1]],
   ['kiddiePool', 150, null, [1]],
@@ -179,7 +180,7 @@ export const UPGRADABLE = new Set(['picketFence', 'hedge', 'lamp', 'bench', 'wel
   'catHouse', 'apiary', 'birdhouse', 'mailbox', 'toolShed', 'heartBench', 'catTree',
   'swing', 'hammock', 'firePit', 'stoneLantern', 'birdBath',
   'cropPlot', 'chickenCoop', 'barn', 'stoneOven',
-  'cowShed', 'sheepPen', 'appleTree', 'berryBush', 'feedMill', 'windmill', 'dairy', 'jamPot', 'loom']);
+  'cowShed', 'sheepPen', 'appleTree', 'berryBush', 'feedMill', 'windmill', 'dairy', 'jamPot', 'loom', 'pastryTable']);
 export const MAX_LEVEL = 5;
 /** Aynı anda en çok iki inşaat (ikinizin birer ustası). */
 export const BUILDERS = 2;

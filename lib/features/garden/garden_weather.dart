@@ -5,6 +5,7 @@
 
 import 'dart:math';
 
+import '../farm/farm_settings.dart';
 import 'garden_time.dart';
 
 /// Bir anın havası.
@@ -39,7 +40,14 @@ class GardenWeather {
 
   /// [now] anının havası. [day]: gündüz mü (gökkuşağı yalnız gündüz).
   static GardenWeather at(DateTime now, GardenSeason season,
-      {required bool day}) {
+      {required bool day, FarmWeather mode = FarmWeather.auto}) {
+    // Bahçe ayarı havayı sabitleyebilir.
+    if (mode == FarmWeather.clear) return clear;
+    if (mode == FarmWeather.wet) {
+      return season == GardenSeason.winter
+          ? const GardenWeather(0, 0, storm: .75)
+          : const GardenWeather(.75, 0);
+    }
     final p = chance(season);
     if (p <= 0) return clear;
     // Takvim Türkiye saatiyle: partnerlerin telefonları farklı saat

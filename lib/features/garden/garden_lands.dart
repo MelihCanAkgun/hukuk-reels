@@ -157,6 +157,7 @@ const Set<String> kLandSunnyKinds = {
   'jamPot',
   'dairy',
   'loom',
+  'pastryTable',
 };
 
 /// Meyve Bahçesi / Çiçekli Yamaç: toplayıcı birikim çarpanı (yüzde).
