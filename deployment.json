@@ -1,8 +1,8 @@
 {
-  "source_commit": "0de8702afc1fd3f6f79d47389a53c3ac3270088a",
-  "built_at": "2026-12-21T07:01:10Z",
+  "source_commit": "481be87c8e5f82c6e994a2bf66214bb28004823f",
+  "built_at": "2026-12-21T07:14:53Z",
   "checks": "flutter analyze (no errors); flutter test; release build with base-href /hukuk-reels/",
-  "change": "Aşk Bahçesi: satın alınabilir araziler (harita doğuya 784'e genişledi, 6 arazi ve avantajları, dört mevsim çizimleri, tabela ve satın alma sayfası, Ari rehberleri), 0028 göçü, Astra incelemesi düzeltmeleri",
+  "change": "Aşk Bahçesi: arazi tanıtım rehberi, araziyi partner almış olsa da her oyuncuya gösterilir",
   "pubspec_lock_sha256": "b6af5c71d9f0c982b4aef7ec780d562b3e4eb39fc4f5ce3ae80938c482319f8f",
-  "app_build": "ad93d0b075a11b46"
+  "app_build": "6a12e7fff31b17cb"
 }
