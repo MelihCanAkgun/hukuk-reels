@@ -1,8 +1,8 @@
 {
-  "source_commit": "2e1d3e6d4001d7a68482b8385301b3b0ee81582c",
-  "built_at": "2026-12-20T21:05:34Z",
+  "source_commit": "0de8702afc1fd3f6f79d47389a53c3ac3270088a",
+  "built_at": "2026-12-21T07:01:10Z",
   "checks": "flutter analyze (no errors); flutter test; release build with base-href /hukuk-reels/",
-  "change": "Rehber maskotu: işaret eden el düzeltildi",
+  "change": "Aşk Bahçesi: satın alınabilir araziler (harita doğuya 784'e genişledi, 6 arazi ve avantajları, dört mevsim çizimleri, tabela ve satın alma sayfası, Ari rehberleri), 0028 göçü, Astra incelemesi düzeltmeleri",
   "pubspec_lock_sha256": "b6af5c71d9f0c982b4aef7ec780d562b3e4eb39fc4f5ce3ae80938c482319f8f",
-  "app_build": "dc32e5243a51e0fb"
+  "app_build": "ad93d0b075a11b46"
 }
