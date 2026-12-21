@@ -589,7 +589,9 @@
       gardenLandBuy: '/garden/land/buy', gardenPush: '/garden/push', gardenProgressGet: '/garden/progress', gardenProgressClaim: '/garden/progress/claim',
       // Çiftlik (backend/src/farm.js)
       farmGet: '/farm', farmStart: '/farm/start', farmWater: '/farm/water', farmHarvest: '/farm/harvest',
-      farmOrder: '/farm/order', farmSkip: '/farm/order/skip', farmSell: '/farm/sell'};
+      farmOrder: '/farm/order', farmSkip: '/farm/order/skip', farmSell: '/farm/sell',
+      farmPlant: '/farm/plant', farmRush: '/farm/rush', farmVisitor: '/farm/visitor', farmVisitorSkip: '/farm/visitor/skip',
+      farmBalloon: '/farm/balloon/fill', farmClaim: '/farm/claim'};
     if (walletPaths[action]) {
       if (!config.token || config.revoked || !config.url) return {connected: false};
       return {...await api(walletPaths[action], action === 'walletGet' || action === 'gardenProgressGet' || action === 'farmGet' ? undefined : data), connected: true};

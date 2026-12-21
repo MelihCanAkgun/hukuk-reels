@@ -21,7 +21,9 @@ import 'garden_facing.dart';
 import 'garden_look_art_decor.dart';
 import 'garden_look_art_farm.dart';
 import 'garden_look_art_houses.dart';
+import 'garden_look_art_ranch.dart';
 import 'garden_look_art_seats.dart';
+import 'garden_look_art_works.dart';
 import 'garden_time.dart';
 
 /// En yüksek seviye (lib/features/shop/upgrades.dart kMaxItemLevel ile aynı).
@@ -57,6 +59,17 @@ const Map<String, (int top, int side)> kTierHeadroom = {
   'chickenCoop': (10, 4),
   'barn': (12, 4),
   'stoneOven': (10, 4),
+  // garden_look_art_ranch.dart (tarla, hayvanlar, meyveler)
+  'cowShed': (10, 4),
+  'sheepPen': (10, 4),
+  'appleTree': (8, 4),
+  'berryBush': (6, 3),
+  // garden_look_art_works.dart (atölyeler)
+  'feedMill': (10, 4),
+  'windmill': (6, 6),
+  'dairy': (10, 4),
+  'jamPot': (10, 4),
+  'loom': (8, 3),
 };
 
 Set<String> get kTieredKinds => kTierHeadroom.keys.toSet();
@@ -106,7 +119,9 @@ PixelCanvas paintLook(
   }
   final ad = facingArtDir(kind, dir);
   final box = lookBox(kind, dir);
-  var c = paintSeatsLook(kind, variant, ad, lv, t) ??
+  var c = paintRanchLook(kind, variant, ad, lv, t) ??
+      paintWorksLook(kind, variant, ad, lv, t) ??
+      paintSeatsLook(kind, variant, ad, lv, t) ??
       paintHousesLook(kind, variant, ad, lv, t) ??
       paintDecorLook(kind, variant, ad, lv, t) ??
       paintFarmLook(kind, variant, ad, lv, t);

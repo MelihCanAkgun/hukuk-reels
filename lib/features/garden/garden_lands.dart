@@ -75,8 +75,9 @@ class GardenLand {
   final String blurb;
 
   /// B sütunundaysa önce alınması gereken komşu (aynı satır, A sütunu).
-  String? get needs =>
-      col == 1 ? kGardenLands.firstWhere((l) => l.col == 0 && l.row == row).id : null;
+  String? get needs => col == 1
+      ? kGardenLands.firstWhere((l) => l.col == 0 && l.row == row).id
+      : null;
 
   /// Arazinin dikdörtgeni (köy koordinatı). [villageH]: köyün yüksekliği
   /// (alt satır onun sonuna kadar uzar).
@@ -96,7 +97,7 @@ const List<GardenLand> kGardenLands = [
   GardenLand('meadow', 'Geniş Çayır', LandPerk.meadow, 0, 0,
       price: 400,
       minLevel: 2,
-      blurb: 'Buradaki kümes her seferinde +1 yumurta verir.'),
+      blurb: 'Buradaki kümes, ahır ve ağıl her seferinde +1 ürün verir.'),
   GardenLand('fertile', 'Verimli Ova', LandPerk.fertile, 0, 1,
       price: 700,
       minLevel: 3,
@@ -108,11 +109,12 @@ const List<GardenLand> kGardenLands = [
   GardenLand('sunny', 'Güneşli Tepe', LandPerk.sunny, 1, 0,
       price: 1400,
       minLevel: 5,
-      blurb: 'Kümes, fırın, değirmen ve ateş çukuru burada %15 hızlı çalışır.'),
+      blurb: 'Hayvanlar ve atölyeler burada %15 hızlı çalışır.'),
   GardenLand('orchard', 'Meyve Bahçesi', LandPerk.orchard, 1, 1,
       price: 1800,
       minLevel: 6,
-      blurb: 'Buradaki meyve ağaçları %25 daha çok altın biriktirir.'),
+      blurb:
+          'Elma ve ahududu +1 ürün, süs meyve ağaçları %25 çok altın verir.'),
   GardenLand('blossom', 'Çiçekli Yamaç', LandPerk.blossom, 1, 2,
       price: 2500,
       minLevel: 8,
@@ -146,9 +148,15 @@ const double kLandSunnyMul = 0.85;
 /// Güneşli Tepe'nin hızlandırdığı yapılar.
 const Set<String> kLandSunnyKinds = {
   'chickenCoop',
-  'stoneOven',
+  'cowShed',
+  'sheepPen',
+  'feedMill',
   'windmill',
-  'firePit'
+  'firePit',
+  'stoneOven',
+  'jamPot',
+  'dairy',
+  'loom',
 };
 
 /// Meyve Bahçesi / Çiçekli Yamaç: toplayıcı birikim çarpanı (yüzde).

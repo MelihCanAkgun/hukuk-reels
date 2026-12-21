@@ -28,6 +28,15 @@ const Set<String> kUpgradableKinds = {
   'chickenCoop',
   'barn',
   'stoneOven',
+  'cowShed',
+  'sheepPen',
+  'appleTree',
+  'berryBush',
+  'feedMill',
+  'windmill',
+  'dairy',
+  'jamPot',
+  'loom',
 };
 
 const int kMaxItemLevel = 5;

@@ -8,6 +8,8 @@ import 'garden_decor_growth.dart';
 import 'garden_decor_shop.dart';
 import 'garden_growth.dart';
 import 'garden_look_art_farm.dart' show kFarmLookKinds, paintFarmBase;
+import 'garden_look_art_ranch.dart' show kRanchKinds, paintRanchBase;
+import 'garden_look_art_works.dart' show kWorksKinds, paintWorksBase;
 import 'garden_obstacles.dart';
 import 'garden_shop_kinds.dart';
 import 'garden_time.dart';
@@ -25,6 +27,8 @@ PixelCanvas paintAnyKind(String kind, int variant, GardenTime t,
     return paintObstacle(kind, variant % kObstacleVariants, t);
   }
   if (kFarmLookKinds.contains(kind)) return paintFarmBase(kind, t);
+  if (kRanchKinds.contains(kind)) return paintRanchBase(kind, t);
+  if (kWorksKinds.contains(kind)) return paintWorksBase(kind, t);
   if (kShopOnlyKinds.containsKey(kind)) {
     return paintShopDecor(kind, variant % kShopOnlyKinds[kind]!.variants, t);
   }

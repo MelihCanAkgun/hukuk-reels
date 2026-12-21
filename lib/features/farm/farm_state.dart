@@ -13,8 +13,29 @@
 //   "orders": [{"slot": 0, "items": {"wheat": 4, "egg": 2}, "gold": 14,
 //               "charm": 1, "ready_at": ms}],   // ready_at > now: boş yuva,
 //                                               // yeni sipariş o an gelir
+//   // Atölye kuyrukları (kMachines): sırayla pişer, ready_at artan sırada.
+//   // Eski istemciler için ilk iş "jobs" içinde de yer alır; yeni istemci
+//   // atölye uid'lerini "jobs"tan yok sayar.
+//   "queues": [{"id": 7, "uid": "shop-9", "recipe": "bread",
+//               "started_at": ms, "ready_at": ms, "yield": 1, "by": 2}],
+//   // Ziyaretçiler: at > now ise yolda (boş yuva), until'de gider.
+//   "visitors": [{"slot": 0, "who": "hakim", "good": "egg", "qty": 3,
+//                 "gold": 12, "charm": 1, "at": ms, "until": ms}],
+//   // Balon: trip her seferde artar. here=false iken at yeni iniş anı.
+//   // Seviye < kBalloonLevel: null.
+//   "balloon": {"trip": 3, "here": true, "at": ms, "until": ms,
+//     "bonus_gold": 90, "bonus_charm": 7,
+//     "crates": [{"idx": 0, "good": "milk", "qty": 3, "gold": 41,
+//                 "charm": 2, "by": null}]},   // by dolu: sandık dolduruldu
+//   // Görev defteri
+//   "stats": {"harvest": 120, "good:egg": 14},
+//   "story": 4,                        // sıradaki dosya (kStorySteps indeksi)
+//   "daily": {"day": "2026-12-22", "quests": [{"idx": 0, "stat": "order",
+//     "target": 3, "done": 1, "gold": 25, "claimed": false}],
+//     "chest_gold": 48, "chest_claimed": false},
+//   "badges": {"harvest": 1},          // alınmış kademe sayısı (0..3)
 //   "farm_gold_today": 20,                // bugün çiftlikten gelen altın
-//   "gold_cap": 1000,                     // kFarmGoldDailyCap
+//   "gold_cap": 1500,                     // kFarmGoldDailyCap
 //   "xp": 12,                             // siparişlerden toplam aşk puanı
 //   "gold": 2010,                         // kumbara bakiyesi
 //   // işleme özgü: "gained": {"wheat": 4} (hasat), "paid": 14 (sipariş/
@@ -30,6 +51,19 @@
 //   POST /farm/order   {slot}
 //   POST /farm/order/skip {slot}
 //   POST /farm/sell    {good, qty}
+//   -- toplu (kaydırarak): biri olmazsa ötekiler yine işlenir; yanıtta
+//      "done": {uid: {"good": id, "qty": n}} ve ilk hata "skipped": "ileti"
+//      (hiçbiri olmadıysa {"error"}). En çok 40 uid.
+//   POST /farm/plant       {recipe, plots: [{uid, near: [...]}]}
+//   POST /farm/harvest     {uids: [...]}  // atölyede hazır işlerin hepsi
+//   POST /farm/water       {uids: [...]}
+//   POST /farm/rush        {uid, id?}     // id: kuyruk işi; bedel farmRushCost
+//   POST /farm/visitor      {slot, at}    // sat   -> paid, charm
+//   POST /farm/visitor/skip {slot, at}
+//   POST /farm/balloon/fill {trip, idx}   // sandık -> paid, charm; son
+//                                         // sandıkta "bonus": {gold, charm}
+//   POST /farm/claim   {kind: 'story'|'daily'|'chest'|'badge', idx?, id?,
+//                       day?}             // ödül -> paid (sınıra girmez)
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -131,6 +165,175 @@ class FarmOrder {
   bool openAt(int now) => now >= readyAt && items.isNotEmpty;
 }
 
+/// Atölye kuyruğundaki bir iş (sırası [startedAt] ile belli).
+@immutable
+class FarmBatch {
+  const FarmBatch({
+    required this.id,
+    required this.uid,
+    required this.recipe,
+    required this.startedAt,
+    required this.readyAt,
+    required this.yieldCount,
+    this.by,
+  });
+
+  factory FarmBatch.fromJson(Map<String, dynamic> j) => FarmBatch(
+        id: (j['id'] as num).toInt(),
+        uid: j['uid'] as String,
+        recipe: j['recipe'] as String,
+        startedAt: (j['started_at'] as num).toInt(),
+        readyAt: (j['ready_at'] as num).toInt(),
+        yieldCount: (j['yield'] as num?)?.toInt() ?? 1,
+        by: (j['by'] as num?)?.toInt(),
+      );
+
+  final int id, startedAt, readyAt, yieldCount;
+  final String uid, recipe;
+  final int? by;
+
+  bool readyAtTime(int now) => now >= readyAt;
+  bool runningAt(int now) => now >= startedAt && now < readyAt;
+  double progress(int now) {
+    final span = readyAt - startedAt;
+    if (span <= 0 || now >= readyAt) return 1;
+    return ((now - startedAt) / span).clamp(0.0, 1.0);
+  }
+}
+
+@immutable
+class FarmVisitor {
+  const FarmVisitor({
+    required this.slot,
+    required this.who,
+    required this.good,
+    required this.qty,
+    required this.gold,
+    required this.charm,
+    required this.at,
+    required this.until,
+  });
+
+  factory FarmVisitor.fromJson(Map<String, dynamic> j) => FarmVisitor(
+        slot: (j['slot'] as num).toInt(),
+        who: j['who'] as String? ?? '',
+        good: j['good'] as String? ?? '',
+        qty: (j['qty'] as num?)?.toInt() ?? 0,
+        gold: (j['gold'] as num?)?.toInt() ?? 0,
+        charm: (j['charm'] as num?)?.toInt() ?? 0,
+        at: (j['at'] as num?)?.toInt() ?? 0,
+        until: (j['until'] as num?)?.toInt() ?? 0,
+      );
+
+  final int slot, qty, gold, charm, at, until;
+  final String who, good;
+
+  /// Bahçede bekliyor mu (yoldaysa ya da yuva boşsa false).
+  bool hereAt(int now) => qty > 0 && now >= at && now < until;
+  FarmVisitorKind? get kind => kVisitorById[who];
+}
+
+@immutable
+class BalloonCrate {
+  const BalloonCrate(
+      this.idx, this.good, this.qty, this.gold, this.charm, this.by);
+  factory BalloonCrate.fromJson(Map<String, dynamic> j) => BalloonCrate(
+        (j['idx'] as num).toInt(),
+        j['good'] as String,
+        (j['qty'] as num).toInt(),
+        (j['gold'] as num?)?.toInt() ?? 0,
+        (j['charm'] as num?)?.toInt() ?? 0,
+        (j['by'] as num?)?.toInt(),
+      );
+  final int idx, qty, gold, charm;
+  final String good;
+
+  /// Dolduran oyuncu; null: boş sandık.
+  final int? by;
+  bool get filled => by != null;
+}
+
+@immutable
+class FarmBalloon {
+  const FarmBalloon({
+    required this.trip,
+    required this.here,
+    required this.at,
+    required this.until,
+    this.bonusGold = 0,
+    this.bonusCharm = 0,
+    this.crates = const [],
+  });
+  factory FarmBalloon.fromJson(Map<String, dynamic> j) => FarmBalloon(
+        trip: (j['trip'] as num).toInt(),
+        here: j['here'] == true,
+        at: (j['at'] as num?)?.toInt() ?? 0,
+        until: (j['until'] as num?)?.toInt() ?? 0,
+        bonusGold: (j['bonus_gold'] as num?)?.toInt() ?? 0,
+        bonusCharm: (j['bonus_charm'] as num?)?.toInt() ?? 0,
+        crates: [
+          for (final c in (j['crates'] as List?) ?? const [])
+            BalloonCrate.fromJson(Map<String, dynamic>.from(c as Map)),
+        ],
+      );
+  final int trip, at, until, bonusGold, bonusCharm;
+  final bool here;
+  final List<BalloonCrate> crates;
+
+  bool hereAt(int now) => here && now >= at && now < until;
+  int get filled => crates.where((c) => c.filled).length;
+}
+
+@immutable
+class DailyEntry {
+  const DailyEntry(
+      this.idx, this.stat, this.target, this.done, this.gold, this.claimed);
+  factory DailyEntry.fromJson(Map<String, dynamic> j) => DailyEntry(
+        (j['idx'] as num).toInt(),
+        j['stat'] as String,
+        (j['target'] as num).toInt(),
+        (j['done'] as num?)?.toInt() ?? 0,
+        (j['gold'] as num?)?.toInt() ?? 0,
+        j['claimed'] == true,
+      );
+  final int idx, target, done, gold;
+  final String stat;
+  final bool claimed;
+
+  bool get complete => done >= target;
+  String get label {
+    for (final q in kDailyPool) {
+      if (q.stat == stat) return q.label(target);
+    }
+    return stat;
+  }
+}
+
+@immutable
+class FarmDaily {
+  const FarmDaily(
+      {this.day = '',
+      this.quests = const [],
+      this.chestGold = 0,
+      this.chestClaimed = false});
+  factory FarmDaily.fromJson(Map<String, dynamic> j) => FarmDaily(
+        day: j['day'] as String? ?? '',
+        quests: [
+          for (final q in (j['quests'] as List?) ?? const [])
+            DailyEntry.fromJson(Map<String, dynamic>.from(q as Map)),
+        ],
+        chestGold: (j['chest_gold'] as num?)?.toInt() ?? 0,
+        chestClaimed: j['chest_claimed'] == true,
+      );
+  final String day;
+  final List<DailyEntry> quests;
+  final int chestGold;
+  final bool chestClaimed;
+
+  bool get chestReady =>
+      !chestClaimed && quests.isNotEmpty && quests.every((q) => q.claimed);
+}
+
 @immutable
 class FarmState {
   const FarmState({
@@ -138,6 +341,13 @@ class FarmState {
     this.capacity = kStoreBase,
     this.jobs = const {},
     this.orders = const [],
+    this.queues = const {},
+    this.visitors = const [],
+    this.balloon,
+    this.stats = const {},
+    this.story = 0,
+    this.daily = const FarmDaily(),
+    this.badges = const {},
     this.goldToday = 0,
     this.goldCap = kFarmGoldDailyCap,
     this.xp = 0,
@@ -152,9 +362,27 @@ class FarmState {
         capacity: (j['capacity'] as num?)?.toInt() ?? kStoreBase,
         jobs: {
           for (final o in (j['jobs'] as List?) ?? const [])
-            (o as Map)['uid'] as String:
-                FarmJob.fromJson(Map<String, dynamic>.from(o)),
+            // Atölye işleri kuyruktan okunur (jobs'taki kopyası eski istemciye).
+            if (!kMachines
+                .contains(kFarmRecipeById[(o as Map)['recipe']]?.building))
+              o['uid'] as String:
+                  FarmJob.fromJson(Map<String, dynamic>.from(o)),
         },
+        queues: _queues(j['queues'] as List?),
+        visitors: [
+          for (final v in (j['visitors'] as List?) ?? const [])
+            FarmVisitor.fromJson(Map<String, dynamic>.from(v as Map)),
+        ],
+        balloon: j['balloon'] is Map
+            ? FarmBalloon.fromJson(
+                Map<String, dynamic>.from(j['balloon'] as Map))
+            : null,
+        stats: _ints(j['stats']),
+        story: (j['story'] as num?)?.toInt() ?? 0,
+        daily: j['daily'] is Map
+            ? FarmDaily.fromJson(Map<String, dynamic>.from(j['daily'] as Map))
+            : const FarmDaily(),
+        badges: _ints(j['badges']),
         orders: [
           for (final o in (j['orders'] as List?) ?? const [])
             FarmOrder.fromJson(Map<String, dynamic>.from(o as Map)),
@@ -164,6 +392,68 @@ class FarmState {
         xp: (j['xp'] as num?)?.toInt() ?? 0,
         loaded: true,
       );
+
+  static Map<String, int> _ints(Object? m) => {
+        for (final e in ((m as Map?) ?? const {}).entries)
+          e.key as String: (e.value as num).toInt(),
+      };
+
+  static Map<String, List<FarmBatch>> _queues(List? rows) {
+    final out = <String, List<FarmBatch>>{};
+    for (final r in rows ?? const []) {
+      final b = FarmBatch.fromJson(Map<String, dynamic>.from(r as Map));
+      (out[b.uid] ??= []).add(b);
+    }
+    for (final q in out.values) {
+      q.sort((a, b) => a.readyAt.compareTo(b.readyAt));
+    }
+    return out;
+  }
+
+  /// Atölye uid'si -> kuyruğu (ready_at artan sırada; hazırlar önde).
+  final Map<String, List<FarmBatch>> queues;
+  final List<FarmVisitor> visitors;
+  final FarmBalloon? balloon;
+
+  /// Görev sayaçları (anahtarlar farm_rules.dart "Görev defteri").
+  final Map<String, int> stats;
+
+  /// Sıradaki dosya (kStorySteps indeksi; uzunluğa eşitse hepsi bitti).
+  final int story;
+  final FarmDaily daily;
+
+  /// Rozet kimliği -> alınmış kademe sayısı.
+  final Map<String, int> badges;
+
+  int stat(String key) => stats[key] ?? 0;
+  List<FarmBatch> queueOf(String uid) => queues[uid] ?? const [];
+
+  /// [uid] yapısında toplanabilecek iş var mı (tarla, hayvan, atölye).
+  bool readyAt(String uid, int now) =>
+      (jobs[uid]?.readyAtTime(now) ?? false) ||
+      queueOf(uid).any((b) => b.readyAtTime(now));
+
+  /// [uid] şu an çalışıyor mu.
+  bool workingAt(String uid, int now) =>
+      (jobs[uid] != null && !jobs[uid]!.readyAtTime(now)) ||
+      queueOf(uid).any((b) => !b.readyAtTime(now));
+
+  /// Sıradaki dosya tamamlandı mı ([placed]: bahçedeki türler).
+  bool storyDone(Set<String> placed) {
+    if (story >= kStorySteps.length) return false;
+    final s = kStorySteps[story];
+    return s.own != null ? placed.contains(s.own) : stat(s.stat!) >= s.target;
+  }
+
+  /// Alınmayı bekleyen ödül sayısı (dosya, günlük, sandık, rozet).
+  int claimable(Set<String> placed) =>
+      (storyDone(placed) ? 1 : 0) +
+      daily.quests.where((q) => q.complete && !q.claimed).length +
+      (daily.chestReady ? 1 : 0) +
+      kBadges.where((b) {
+        final t = badges[b.id] ?? 0;
+        return t < b.tiers.length && stat(b.stat) >= b.tiers[t];
+      }).length;
 
   /// Ambar: ürün -> adet (yalnız > 0).
   final Map<String, int> goods;
@@ -190,7 +480,9 @@ class FarmState {
       orders.where((o) => o.openAt(now) && hasAll(o.items)).length;
 
   /// Toplanmaya hazır işler.
-  int readyJobs(int now) => jobs.values.where((j) => j.readyAtTime(now)).length;
+  int readyJobs(int now) =>
+      jobs.values.where((j) => j.readyAtTime(now)).length +
+      queues.values.expand((q) => q).where((b) => b.readyAtTime(now)).length;
 }
 
 /// İşlem sonucu: [error] kullanıcıya gösterilecek kısa Türkçe ileti (başarıda
@@ -202,6 +494,27 @@ typedef FarmResult = ({
   int paid,
   int charm,
 });
+
+/// Toplu işlemin ayrıntısı: işlenen uid'ler ve atlananların ilk nedeni;
+/// balonda son sandığın ikramiyesi.
+class FarmBatchResult {
+  const FarmBatchResult(this.result, this.raw);
+  final FarmResult result;
+  final Map<String, dynamic> raw;
+
+  String? get error => result.error;
+  String? get skipped => raw['skipped'] as String?;
+  int get bonusGold => ((raw['bonus'] as Map?)?['gold'] as num?)?.toInt() ?? 0;
+
+  /// uid -> (ürün, adet).
+  Map<String, (String, int)> get done => {
+        for (final e in ((raw['done'] as Map?) ?? const {}).entries)
+          e.key as String: (
+            (e.value as Map)['good'] as String,
+            (e.value['qty'] as num).toInt()
+          ),
+      };
+}
 
 class FarmStore {
   FarmStore._({FarmTransport? transport, int Function()? now})
@@ -272,8 +585,15 @@ class FarmStore {
     return true;
   }
 
-  Future<FarmResult> _run(
+  Future<FarmBatchResult> _runBatch(
       String key, String action, Map<String, dynamic> data) async {
+    var raw = const <String, dynamic>{};
+    final r = await _run(key, action, data, onRaw: (m) => raw = m);
+    return FarmBatchResult(r, raw);
+  }
+
+  Future<FarmResult> _run(String key, String action, Map<String, dynamic> data,
+      {void Function(Map<String, dynamic>)? onRaw}) async {
     if (_busy.value != null) {
       return (
         error: 'Biraz bekle…',
@@ -303,16 +623,26 @@ class FarmStore {
         );
       }
       _epoch++;
+      onRaw?.call(r);
       _apply(r);
       // Altın hareketini kumbara geçmişine de yaz (bakiye _apply'da işlendi).
       final paid = (r['paid'] as num?)?.toInt() ?? 0;
       final spent = (r['spent'] as num?)?.toInt() ?? 0;
       if (paid > 0) {
         unawaited(WalletStore.instance.noteServerGain(
-            r, paid, action == 'farmSell' ? 'farm:sell' : 'farm:order'));
+            r,
+            paid,
+            switch (action) {
+              'farmSell' => 'farm:sell',
+              'farmVisitor' => 'farm:visitor',
+              'farmBalloon' => 'farm:balloon',
+              'farmClaim' => 'reward:quest',
+              _ => 'farm:order',
+            }));
       }
       if (spent > 0) {
-        unawaited(WalletStore.instance.noteServerGain(r, -spent, 'farm:seed'));
+        unawaited(WalletStore.instance.noteServerGain(
+            r, -spent, action == 'farmRush' ? 'farm:rush' : 'farm:seed'));
       }
       return (
         error: null,
@@ -351,6 +681,45 @@ class FarmStore {
 
   Future<FarmResult> skipOrder(int slot) =>
       _run('order:$slot', 'farmSkip', {'slot': slot, ..._orderGuard(slot)});
+
+  /// Kaydırarak ekim: aynı ekin, birden çok tarla (en çok 40).
+  Future<FarmBatchResult> plantMany(
+          String recipe, Map<String, List<String>> nearByUid) =>
+      _runBatch('batch', 'farmPlant', {
+        'recipe': recipe,
+        'plots': [
+          for (final e in nearByUid.entries) {'uid': e.key, 'near': e.value},
+        ],
+      });
+
+  /// Kaydırarak hasat (tarla, hayvan, meyve, atölye karışık olabilir).
+  Future<FarmBatchResult> harvestMany(List<String> uids) =>
+      _runBatch('batch', 'farmHarvest', {'uids': uids});
+
+  Future<FarmBatchResult> waterMany(List<String> uids) =>
+      _runBatch('batch', 'farmWater', {'uids': uids});
+
+  /// Süren işi altınla bitirir; [id] kuyruktaki iş.
+  Future<FarmResult> rush(String uid, {int? id}) =>
+      _run(uid, 'farmRush', {'uid': uid, if (id != null) 'id': id});
+
+  Future<FarmResult> serveVisitor(FarmVisitor v) =>
+      _run('visitor:${v.slot}', 'farmVisitor', {'slot': v.slot, 'at': v.at});
+
+  Future<FarmResult> skipVisitor(FarmVisitor v) => _run(
+      'visitor:${v.slot}', 'farmVisitorSkip', {'slot': v.slot, 'at': v.at});
+
+  Future<FarmBatchResult> fillCrate(int trip, int idx) =>
+      _runBatch('crate:$idx', 'farmBalloon', {'trip': trip, 'idx': idx});
+
+  Future<FarmResult> claimStory(int idx) =>
+      _run('claim', 'farmClaim', {'kind': 'story', 'idx': idx});
+  Future<FarmResult> claimDaily(String day, int idx) =>
+      _run('claim', 'farmClaim', {'kind': 'daily', 'day': day, 'idx': idx});
+  Future<FarmResult> claimChest(String day) =>
+      _run('claim', 'farmClaim', {'kind': 'chest', 'day': day});
+  Future<FarmResult> claimBadge(String id, int tier) =>
+      _run('claim', 'farmClaim', {'kind': 'badge', 'id': id, 'idx': tier});
 
   Future<FarmResult> sell(String good, int qty) => _run('sell', 'farmSell',
       {'good': good, 'qty': qty, 'request_id': _requestId()});
