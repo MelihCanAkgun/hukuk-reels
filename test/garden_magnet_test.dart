@@ -49,6 +49,19 @@ void main() {
     expect(edit.guides.where((g) => !g.vertical), hasLength(1));
   });
 
+  test('çitin yanına kabaca dokununca ucuna, aynı sıraya eklenir', () {
+    final (x, y) = freeSpot('picketFence', const []);
+    final a = at('a', 'picketFence', x, y);
+    final b = at('b', 'picketFence', x, y + 40);
+    final f = a.footprint;
+    final edit = drag(b, [a, b]);
+    edit.jumpTo(Offset(f.left - f.width / 2 + 5, f.top + f.height / 2 + 8), v,
+        [a, b], GardenMagnet.forZoom(2));
+    expect(edit.ghostY, y);
+    expect(b.moved(edit.ghostX, edit.ghostY).footprint.right, f.left);
+    expect(edit.ghostValid, isTrue);
+  });
+
   test('dolu yere bırakılan eşya en yakın boş yere oturur', () {
     final (x, y) = freeSpot('bench', const []);
     final a = at('a', 'bench', x, y), b = at('b', 'bench', x + 38, y);

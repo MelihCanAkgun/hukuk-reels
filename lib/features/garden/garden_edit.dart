@@ -350,7 +350,8 @@ class GardenEditController {
   /// Ham konumu ([rx], [ry]) komşulara hizalar; doluysa en yakın boş yere
   /// oturtur. Yakında yer yoksa ızgaradaki (geçersiz) nokta kalır.
   void _magnetize(double rx, double ry, GardenVillage village,
-      List<GardenItem> items, bool winter, GardenMagnet m) {
+      List<GardenItem> items, bool winter, GardenMagnet m,
+      {double? joinReach}) {
     final lead = _dragging!;
     final rest = _rest(items);
     final gx = (rx / m.grid).round() * m.grid;
@@ -368,6 +369,14 @@ class GardenEditController {
     }
 
     final fp = lead.moved(0, 0).footprint;
+    if (_joinKinds.contains(lead.kind)) {
+      final end = _joinSpot(lead, rx, ry, rest, joinReach ?? m.pull * 2, fits);
+      if (end != null) {
+        _ghostX = end.$1;
+        _ghostY = end.$2;
+        return;
+      }
+    }
     final xs = <(int, double)>[], ys = <(int, double)>[];
     void add(
         List<(int, double)> to, int at, double raw, int ghost, double weight) {
@@ -455,6 +464,36 @@ class GardenEditController {
     _ghostY = to.$2;
   }
 
+  /// Aynı türden bir parçanın ucu: kenarı da hizası da birlikte tutar, sıra
+  /// kaymadan uzar. [reach] içinde boş uç yoksa null.
+  (int, int)? _joinSpot(GardenItem lead, double rx, double ry,
+      List<GardenItem> rest, double reach, bool Function(int, int) fits) {
+    final fp = lead.moved(0, 0).footprint;
+    (int, int)? spot;
+    var best = reach * reach;
+    void check(int x, int y) {
+      final d = (x - rx) * (x - rx) + (y - ry) * (y - ry);
+      if (d < best && fits(x, y)) {
+        best = d;
+        spot = (x, y);
+      }
+    }
+
+    for (final o in rest) {
+      if (o.kind != lead.kind || o.dir != lead.dir) continue;
+      final f = o.footprint;
+      if (fp.width * 1.5 >= fp.height) {
+        check(f.right - fp.left, o.y);
+        check(f.left - fp.right, o.y);
+      }
+      if (fp.height * 1.5 >= fp.width) {
+        check(o.x, f.bottom - fp.top);
+        check(o.x, f.top - fp.bottom);
+      }
+    }
+    return spot;
+  }
+
   /// Hayaletin kenarı ya da ayağı bir komşununkiyle aynı hizadaysa çizgi.
   void _findGuides(List<GardenItem> items) {
     final fp = _dragging!.moved(_ghostX, _ghostY).footprint;
@@ -525,7 +564,8 @@ class GardenEditController {
     if (item == null) return;
     final fp = item.moved(0, 0).footprint;
     _magnetize(p.dx - fp.left - fp.width / 2, p.dy - fp.top - fp.height / 2,
-        village, items, winter, m);
+        village, items, winter, m,
+        joinReach: m.reach * 1.2);
     _ghostValid = _validAt(village, items, winter);
     _findGuides(items);
   }
