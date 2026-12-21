@@ -445,7 +445,7 @@ void main() {
     });
 
     testWidgets(
-      'uzun basıp geçerli noktaya sürükleyip bırakınca save ızgara koordinatıyla çağrılır',
+      'uzun basıp geçerli noktaya sürükleyip bırakınca save hizalanmış koordinatla çağrılır',
       (tester) async {
         final (layout, sync) = await pumpFullVillage(tester);
         expect(sync.startPollingCalls, 1);
@@ -472,10 +472,14 @@ void main() {
         expect(sync.saved, hasLength(1));
         final saved = sync.saved.single;
         expect(saved.uid, item.uid);
-        expect(saved.x, target.x);
-        expect(saved.y, target.y);
-        expect(saved.x % 2, 0);
-        expect(saved.y % 2, 0);
+        // Parmağın götürdüğü yere, varsa yakındaki komşunun hizasına oturur.
+        expect(saved.x, closeTo(target.x, 8));
+        expect(saved.y, closeTo(target.y, 8));
+        expect(
+            canPlaceGardenItem(
+                item, saved.x, saved.y, layout.village, layout.items,
+                winter: false),
+            isTrue);
 
         await tester.pumpWidget(const SizedBox());
         await tester.pump();

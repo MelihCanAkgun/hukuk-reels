@@ -143,11 +143,12 @@ const List<GuidePage> _kLevelUpPages = [
 
 const List<GuidePage> _kNotificationsPages = [
   GuidePage(
-    'Ekinin olgunlaşınca ya da inşaat bitince telefonuna haber veririm!',
+    'Ekin olgunlaşınca, inşaat bitince ya da tüccar gelince '
+    'telefonuna haber veririm!',
   ),
   GuidePage(
-    'Bildirimler şimdilik kapalı görünüyor. '
-    "İstersen hemen aç ya da sonra Ayarlar'dan etkinleştir.",
+    'Bildirimin kapalıysa tebligat ulaşmaz! '
+    "Şimdi ya da sonra uygulamanın Ayarlar'ından açabilirsin.",
     point: true,
   ),
 ];
@@ -216,8 +217,86 @@ const List<GuidePage> _kQuestsPages = [
   ),
 ];
 
+const List<GuidePage> _kSettingsPages = [
+  GuidePage(
+    'Mevsimi, havayı ve sipariş zorluğunu buradan seçersin. '
+    'Karar ortaktır, ikinizin bahçesi birlikte değişir.',
+  ),
+  GuidePage(
+    'Yağış yalnız manzaradır, ekini yine sen sularsın. '
+    'Meyveleri mevsimine bağlarsan ağaçlar bazen dinlenir.',
+    point: true,
+  ),
+];
+
+const List<GuidePage> _kMerchantPages = [
+  GuidePage(
+    'Tüccar tezgâhını açtı! '
+    'Çoğunlukla siparişlerinizde eksik kalan malzemeleri getirir.',
+    point: true,
+  ),
+  GuidePage(
+    'Her göz bir kez satılır, biri de günün fırsatıdır. '
+    'Birkaç saat sonra gider, delil bırakmaz!',
+  ),
+];
+
+const List<GuidePage> _kSpecialOrdersPages = [
+  GuidePage(
+    'Kurdeleli sipariş özel bir sofra içindir ve daha çok öder. '
+    'Panoda aynı anda yalnız bir tane olur.',
+    point: true,
+  ),
+  GuidePage('Süresi yok, zamanaşımına uğramaz. Hazır olunca teslim et!'),
+];
+
+const List<GuidePage> _kChainsPages = [
+  GuidePage(
+    'Bu dosya çok aşamalı! Bazı ürünler başka ürünlerden yapılır: '
+    'süt mandırada peynir, peynir fırında pide olur.',
+  ),
+  GuidePage(
+    'Siparişteki ürüne dokun, '
+    'eksik adımları sırayla göstereyim.',
+    point: true,
+  ),
+];
+
+const List<GuidePage> _kPastryPages = [
+  GuidePage(
+    'Pasta tezgâhı öteki atölyelerin ürünlerini birleştirir. '
+    'Önce un, tereyağı ve reçel gibi malzemeleri hazırla.',
+  ),
+  GuidePage(
+    'Emek ister ama karşılığını verir. '
+    'Kat kat aşk pastası benim en sevdiğim delil!',
+    point: true,
+  ),
+];
+
+const List<GuidePage> _kPlacementPages = [
+  GuidePage(
+    'Eşya artık elinde! Ekranın herhangi bir yerinden sürükle '
+    'ya da gitmesini istediğin yere bir kez dokun.',
+    point: true,
+  ),
+  GuidePage(
+    'Komşularının hizasına kendiliğinden yapışır, yer doluysa en yakın '
+    'boş yere oturur. Oklarla ince ayar yap, "Yerleştir" deyince karar kesinleşir!',
+  ),
+];
+
 /// Tüm rehberlerin listesi.
 const List<GuideSpec> kAllGuides = [
+  GuideSpec(id: 'settings', title: 'Bahçe ayarları', pages: _kSettingsPages),
+  GuideSpec(id: 'merchant', title: 'Tüccar', pages: _kMerchantPages),
+  GuideSpec(
+      id: 'special_orders',
+      title: 'Özel siparişler',
+      pages: _kSpecialOrdersPages),
+  GuideSpec(id: 'chains', title: 'Çok aşamalı ürünler', pages: _kChainsPages),
+  GuideSpec(id: 'pastry', title: 'Pasta tezgâhı', pages: _kPastryPages),
+  GuideSpec(id: 'placement', title: 'Yerleştirme', pages: _kPlacementPages),
   GuideSpec(id: 'swipe', title: 'Kaydırarak çalış', pages: _kSwipePages),
   GuideSpec(id: 'queue', title: 'İş sırası', pages: _kQueuePages),
   GuideSpec(id: 'animals', title: 'Yem ve hayvanlar', pages: _kAnimalsPages),
@@ -233,7 +312,7 @@ const List<GuideSpec> kAllGuides = [
   ]),
   GuideSpec(id: 'lands_bought', title: 'Bahçeniz büyüdü!', pages: [
     GuidePage(
-        'Yeni arazi ikinizin de! Bir eşyaya basılı tutup buraya taşı ya da çantadan yenisini koy.',
+        'Yeni arazi ikinizin de! Bir eşyayı seçip buraya taşı ya da çantadan yenisini koy.',
         point: true),
     GuidePage(
         'Avantajı görmek için eşyaya dokun. Mesela Verimli Ova’da ekinler daha hızlı büyür.'),

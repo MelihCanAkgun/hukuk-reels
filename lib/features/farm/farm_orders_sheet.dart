@@ -1,4 +1,5 @@
-// Sipariş panosu: iki sütunlu kartlar, hazır olanlar yeşil.
+// Sipariş panosu: iki sütunlu kartlar, hazır olanlar yeşil, özel siparişler
+// kurdeleli. Ürüne dokununca nasıl yapıldığı açılır.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import '../garden/garden_shop_kinds.dart';
 import '../guide/guide_overlay.dart';
 import '../shop/wallet_store.dart';
 import 'farm_icon.dart';
+import 'farm_recipe_chain.dart';
 import 'farm_rules.dart';
 import 'farm_sheet_kit.dart';
 import 'farm_state.dart';
@@ -50,9 +52,33 @@ class _BoardState extends State<_Board> {
   @override
   void initState() {
     super.initState();
+    store.state.addListener(_guides);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(showGuide(context, 'orders'));
+      _guide('orders');
+      _guides();
     });
+  }
+
+  @override
+  void dispose() {
+    store.state.removeListener(_guides);
+    super.dispose();
+  }
+
+  final _asked = <String>{};
+  void _guide(String id) {
+    if (mounted && _asked.add(id)) unawaited(showGuide(context, id));
+  }
+
+  /// Panoda ilk kez görülen özel ve çok aşamalı siparişleri anlat.
+  void _guides() {
+    final s = store.state.value, now = store.now();
+    final open = s.orders.where((o) => o.openAt(now));
+    if (open.any((o) => o.theme != null)) _guide('special_orders');
+    if (open.any((o) => o.items.entries
+        .any((e) => goodDepth(e.key) >= 2 && s.have(e.key) < e.value))) {
+      _guide('chains');
+    }
   }
 
   Future<void> _skip(FarmOrder o) async {
@@ -104,6 +130,23 @@ class _BoardState extends State<_Board> {
     ]);
   }
 
+  Widget _need(String good, int qty, FarmState s) => Semantics(
+      button: true,
+      hint: 'Nasıl yapılır',
+      child: InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: () => unawaited(showRecipeChain(context, good, qty)),
+          child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 5),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                FarmIcon(good, size: 26),
+                const SizedBox(width: 3),
+                Text('${s.have(good)}/$qty',
+                    style: TextStyle(
+                        color: s.have(good) < qty ? kFarmRed : kFarmLeaf,
+                        fontWeight: FontWeight.bold)),
+              ]))));
+
   Widget _empty(FarmOrder o, int now) => Container(
       constraints: const BoxConstraints(minHeight: 120),
       padding: const EdgeInsets.all(10),
@@ -148,7 +191,13 @@ class _BoardState extends State<_Board> {
     final hint = _hint(o, s, placed);
     return farmCard(
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          farmNeeds(o.items, s),
+          if (o.theme case final theme?) ...[
+            OrderRibbon(theme),
+            const SizedBox(height: 4),
+          ],
+          Wrap(spacing: 4, children: [
+            for (final e in o.items.entries) _need(e.key, e.value, s),
+          ]),
           if (hint != null)
             Text(hint, style: const TextStyle(fontSize: 12, color: kFarmSoft)),
           const Spacer(),
@@ -179,4 +228,49 @@ class _BoardState extends State<_Board> {
         margin: EdgeInsets.zero,
         padding: const EdgeInsets.fromLTRB(9, 9, 5, 7));
   }
+}
+
+/// Özel siparişin kırlangıç kuyruklu kurdelesi: "Özel sipariş" ve sofranın adı.
+class OrderRibbon extends StatelessWidget {
+  const OrderRibbon(this.theme, {super.key});
+  final FarmOrderTheme theme;
+
+  static const _colors = {
+    'breakfast': Color(0xffb4571c),
+    'wedding': Color(0xffb8285a),
+    'canteen': Color(0xff2f4a7c),
+    'winter': Color(0xff2d6a80),
+    'tea': Color(0xff7a4a8c),
+  };
+
+  @override
+  Widget build(BuildContext context) => ClipPath(
+      clipper: const _RibbonClip(),
+      child: Container(
+          color: _colors[theme.id] ?? kFarmLeaf,
+          padding: const EdgeInsets.fromLTRB(8, 3, 16, 4),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Özel sipariş',
+                style: TextStyle(fontSize: 11.5, color: Color(0xffffe9b8))),
+            Text(theme.label,
+                style: const TextStyle(
+                    fontSize: 15,
+                    height: 1.1,
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold)),
+          ])));
+}
+
+class _RibbonClip extends CustomClipper<Path> {
+  const _RibbonClip();
+  @override
+  Path getClip(Size size) => Path()
+    ..lineTo(size.width, 0)
+    ..lineTo(size.width - 9, size.height / 2)
+    ..lineTo(size.width, size.height)
+    ..lineTo(0, size.height)
+    ..close();
+  @override
+  bool shouldReclip(_RibbonClip old) => false;
 }

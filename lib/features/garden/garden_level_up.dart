@@ -6,6 +6,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../shop/gold_amount.dart';
 import '../../core/services/sfx_service.dart';
 import '../../core/widgets/pressable.dart';
 import '../farm/farm_icon.dart';
@@ -263,7 +264,7 @@ class _LevelUpCardState extends State<LevelUpCard>
           else if (claimed && reward > 0)
             Padding(
                 padding: const EdgeInsets.only(bottom: 6),
-                child: Text('$reward altın ödül alındı',
+                child: GoldText('$reward altın ödül alındı',
                     style: _type(13.5, color: _leaf))),
           Pressable(
             onTap: _claiming ? null : (canClaim ? _claim : _close),

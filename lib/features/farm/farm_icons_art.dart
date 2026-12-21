@@ -71,6 +71,12 @@ PixelCanvas paintGoodIcon(String good) => switch (good) {
       'cheesePide' => _cheesePide(),
       'scarf' => _scarf(),
       'sweater' => _sweater(),
+      'butterCookie' => _butterCookie(),
+      'raspberryTart' => _raspberryTart(),
+      'breakfastPlate' => _breakfastPlate(),
+      'cheesecake' => _cheesecake(),
+      'weddingCake' => _weddingCake(),
+      'teddy' => _teddy(),
       _ => _unknownCrate(),
     };
 
@@ -79,8 +85,9 @@ PixelCanvas paintGoodIcon(String good) => switch (good) {
 /// 'clock' (saat), 'lock' (kilit), 'heart' (aşk puanı), 'coin' (altın),
 /// 'quests' (görev defteri), 'balloon' (sıcak hava balonu), 'wateringCan'
 /// (sulama kabı), 'seedBag' (tohum torbası), 'chest' (sandık), 'badge1..3'
-/// (bronz, gümüş, altın rozet), 'cart' (teslimat arabası). Bilinmeyen kimlik
-/// soru işaretli kutudur.
+/// (bronz, gümüş, altın rozet), 'cart' (teslimat arabası), 'settings' (dişli),
+/// 'merchant' (tüccar tezgâhı), 'guide' (el kitabı). Bilinmeyen kimlik soru
+/// işaretli kutudur.
 PixelCanvas paintFarmUiIcon(String id) => switch (id) {
       'barn' => _barn(),
       'orders' => _orders(),
@@ -102,11 +109,14 @@ PixelCanvas paintFarmUiIcon(String id) => switch (id) {
       'cart' => _cart(),
       'hammer' => _hammer(),
       'bag' => _bag(),
+      'settings' => _settings(),
+      'merchant' => _merchant(),
+      'guide' => _guide(),
       _ => _unknownCrate(),
     };
 
 // ============================================================================
-// ÜRÜNLER (28 adet + bilinmeyen soru işaretli kasa)
+// ÜRÜNLER (34 adet + bilinmeyen soru işaretli kasa)
 // ============================================================================
 
 /// Buğday demeti: sağ-üste açılan üç altın başak, kırmızı kurdele bağı ve saplar.
@@ -869,6 +879,176 @@ PixelCanvas _sweater() => _icon(
       },
     );
 
+/// Tereyağlı kurabiye: üst üste iki yuvarlak kurabiye, üstte kalp baskısı.
+PixelCanvas _butterCookie() => _icon(
+      const [
+        '............',
+        '......HHYY..',
+        '.....HYYYYd.',
+        '..HHHHYYYYd.',
+        '.HYYYYHYYYd.',
+        '.HrYrYYdYYd.',
+        'HYrrrYYYddd.',
+        'HYYrYYYYd...',
+        '.YYYYYYdd...',
+        '.dYYYYYd....',
+        '..ddddd.....',
+        '............',
+      ],
+      const {
+        'H': Color(0xFFFFF0B4),
+        'Y': Color(0xFFF4C468),
+        'd': Color(0xFFB87A30),
+        'r': Color(0xFFD2553A),
+      },
+    );
+
+/// Ahududulu tart: tırtıklı hamur çanak, tepeleme pembe meyve, pudra şekeri.
+PixelCanvas _raspberryTart() => _icon(
+      const [
+        '............',
+        '............',
+        '....HPHP....',
+        '..HPPDPPHP..',
+        '.HPDHPPDPPD.',
+        '.PPHPDHPPHD.',
+        'KDPPPDPPDPDK',
+        'KHKHKHKHKHKd',
+        '.KdKdKdKdKd.',
+        '..KdKdKdKd..',
+        '...dddddd...',
+        '............',
+      ],
+      const {
+        'H': Color(0xFFFFB6DC),
+        'P': Color(0xFFE63C94),
+        'D': Color(0xFF9A1864),
+        'K': Color(0xFFF0B858),
+        'd': Color(0xFFA8682A),
+      },
+    );
+
+/// Köy kahvaltısı: beyaz tabakta sahanda yumurta, domates, zeytin, peynir.
+PixelCanvas _breakfastPlate() => _icon(
+      const [
+        '............',
+        '...WWWWWW...',
+        '..WCCCCCCW..',
+        '.WCeeeCRRCW.',
+        '.WeeYYeRrCW.',
+        '.WeYYYeCCCW.',
+        '.WCeeeCQQqW.',
+        '.WGCCOCQQqs.',
+        '.WGGCCOCCCs.',
+        '..WCCCCCCs..',
+        '...ssssss...',
+        '............',
+      ],
+      const {
+        'W': Color(0xFFFFFFFF),
+        'C': Color(0xFFBFD8EC),
+        's': Color(0xFF8AA4C0),
+        'e': Color(0xFFFFFDF4),
+        'Y': Color(0xFFFFB41E),
+        'R': Color(0xFFE8402E),
+        'r': Color(0xFFA82420),
+        'Q': Color(0xFFFFE27A),
+        'q': Color(0xFFD8A030),
+        'G': Color(0xFF4CA844),
+        'O': Color(0xFF4A3A54),
+      },
+    );
+
+/// Çilekli cheesecake: üçgen dilim, bisküvi taban, pembe sos ve çilek.
+PixelCanvas _cheesecake() => _icon(
+      const [
+        '............',
+        '........GL..',
+        '.......HRR..',
+        '......PRRDP.',
+        '....PPPRDPp.',
+        '..PPPPPPPPp.',
+        '.PWpWWpWWpC.',
+        '.WWWWWWWWWC.',
+        '.WWWWWWWWWC.',
+        '.BbBBbBBbBd.',
+        '.dddddddddd.',
+        '............',
+      ],
+      const {
+        'G': Color(0xFF3E9438),
+        'L': Color(0xFF8CE062),
+        'H': Color(0xFFFF9AAA),
+        'R': Color(0xFFE82648),
+        'D': Color(0xFFA41832),
+        'P': Color(0xFFFF7A9C),
+        'p': Color(0xFFD23C68),
+        'W': Color(0xFFFFF6D8),
+        'C': Color(0xFFDEC898),
+        'B': Color(0xFFC98A4A),
+        'b': Color(0xFF9A5E2C),
+        'd': Color(0xFF6E3E1A),
+      },
+    );
+
+/// Kat kat aşk pastası: üç katlı beyaz-pembe pasta, tepesinde iri kalp.
+PixelCanvas _weddingCake() => _icon(
+      const [
+        '....RR.RR...',
+        '....hRRRr...',
+        '.....RRr....',
+        '....WWrWC...',
+        '....PPPPp...',
+        '...WWWWWWC..',
+        '...PYPPYPp..',
+        '..WWWWWWWWC.',
+        '..PPYPPYPPp.',
+        '..WWWWWWWCC.',
+        '.gYYYYYYYYg.',
+        '............',
+      ],
+      const {
+        'R': Color(0xFFF0305C),
+        'h': Color(0xFFFFC0D0),
+        'r': Color(0xFFA41840),
+        'W': Color(0xFFFFFFFF),
+        'C': Color(0xFFDCCCE0),
+        'P': Color(0xFFFFB4D2),
+        'p': Color(0xFFDE6E9E),
+        'Y': Color(0xFFFFCE4A),
+        'g': Color(0xFFC08020),
+      },
+    );
+
+/// Örgü ayıcık: yuvarlak kulaklı bal rengi ayıcık, kırmızı atkılı.
+PixelCanvas _teddy() => _icon(
+      const [
+        '............',
+        '..HB....Bd..',
+        '..BpBBBBpd..',
+        '..HBBBBBBd..',
+        '..BKBBBKBd..',
+        '..BBWkWBBd..',
+        '...BWWWBd...',
+        '..RRRRRRRr..',
+        '.HBBBBRrBBd.',
+        '.BdBWWRrdBd.',
+        '..BBWWBBBd..',
+        '..BBd.dBBd..',
+      ],
+      const {
+        'H': Color(0xFFF6CE96),
+        'B': Color(0xFFD39A5C),
+        'd': Color(0xFF945E30),
+        'p': Color(0xFFFFB0B4),
+        'K': Color(0xFF2E2018),
+        'k': Color(0xFF5A3420),
+        'W': Color(0xFFFFEBCB),
+        'R': Color(0xFFE8505E),
+        'r': Color(0xFFA82A3E),
+      },
+    );
+
 /// Bilinmeyen ürün kimliği: üzerinde piksel soru işareti olan ahşap kasa.
 PixelCanvas _unknownCrate() => _icon(
       const [
@@ -895,7 +1075,7 @@ PixelCanvas _unknownCrate() => _icon(
     );
 
 // ============================================================================
-// ARAYÜZ SİMGELERİ (18 adet)
+// ARAYÜZ SİMGELERİ (23 adet)
 // ============================================================================
 
 /// Ambar: beyaz şeritli iki eğimli kırmızı çatı, çatı penceresi ve X kapı.
@@ -1348,6 +1528,87 @@ PixelCanvas _bag() => _icon(
         'd': Color(0xFF275C48),
         'Y': Color(0xFFFFD85A),
         'y': Color(0xFFC8881E),
+      },
+    );
+
+/// Ayarlar: sekiz dişli, ortası delik çelik çark.
+PixelCanvas _settings() => _icon(
+      const [
+        '............',
+        '.....HS.....',
+        '..HS.HS.SS..',
+        '..HSHSSSSd..',
+        '...HSSSSS...',
+        '.HHSS..SSSS.',
+        '.SSSS..SSdd.',
+        '...SSSSSd...',
+        '..SSSSSdSd..',
+        '..Sd.Sd.dd..',
+        '.....Sd.....',
+        '............',
+      ],
+      const {
+        'H': Color(0xFFF2F8FF),
+        'S': Color(0xFFA9B9CE),
+        'd': Color(0xFF66788F),
+      },
+    );
+
+/// Tüccar tezgâhı: turuncu-krem tenteli, tekerlekli küçük tezgâh.
+PixelCanvas _merchant() => _icon(
+      const [
+        '............',
+        '..OOWWOOWW..',
+        '.OOWWOOWWOO.',
+        '.oowwoowwoo.',
+        '..B......b..',
+        '..B.GrRY.b..',
+        '..BGGRRYYb..',
+        '.TTTTTTTTTT.',
+        '.TtTTtTTtTt.',
+        '..tKKttKKt..',
+        '...KK..KK...',
+        '............',
+      ],
+      const {
+        'O': Color(0xFFF58A34),
+        'o': Color(0xFFC05E18),
+        'W': Color(0xFFFFF8E8),
+        'w': Color(0xFFDCC8A6),
+        'B': Color(0xFFD8A46E),
+        'b': Color(0xFF8C5B38),
+        'G': Color(0xFF6FC45C),
+        'R': Color(0xFFE8404E),
+        'r': Color(0xFFFF9AA0),
+        'Y': Color(0xFFFFD85A),
+        'T': Color(0xFF58B0A4),
+        't': Color(0xFF2F7A72),
+        'K': Color(0xFF7A4A2E),
+      },
+    );
+
+/// El kitabı: mavi kapaklı kitap, altın soru işareti.
+PixelCanvas _guide() => _icon(
+      const [
+        '............',
+        '..LBBBBBBB..',
+        '.LBBYYYYBBb.',
+        '.LBYYBBYYBb.',
+        '.LBBBBBYYBb.',
+        '.LBBBBYYBBb.',
+        '.LBBBBYBBBb.',
+        '.LBBBBBBBBb.',
+        '.LBBBBYBBBb.',
+        '.LWWWWWWWWb.',
+        '..bbbbbbbb..',
+        '............',
+      ],
+      const {
+        'L': Color(0xFFA6CCFF),
+        'B': Color(0xFF4A78C8),
+        'b': Color(0xFF284A8C),
+        'Y': Color(0xFFFFE06A),
+        'W': Color(0xFFFFF8E8),
       },
     );
 

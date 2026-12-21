@@ -3,7 +3,7 @@
 import {test, afterEach} from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import {readFileSync, readdirSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import {setup, setNow, BASE, testToken} from './farm_env.js';
 import * as rules from '../src/farm_rules.js';
 import {makeOrder, makeVisitor, makeCrates, makeDaily, producible} from '../src/farm_requests.js';
@@ -380,23 +380,24 @@ test('günlük görevler: bugünkü artış, sabit hedef, sandık ve gün dönü
   assert.equal((await claim({kind: 'chest'})).data.error, 'Bu görevlerin günü geçti.');
 });
 
-test('istekler üretilebilen ya da ambardaki ürünü ister, art arda aynısı gelmez', () => {
+test('istekler yalnız üretilebilen ürünü ister, art arda aynısı gelmez', () => {
   let seed = 7;
   const rng = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
   const sets = [[], ['cropPlot', 'windmill'], ['feedMill', 'chickenCoop', 'stoneOven', 'appleTree'], [...rules.FARM_BUILDINGS]];
-  const stock = {sweater: 2};
   const fine = (id, qty, level, kinds) => assert.ok(id !== 'feed' && qty >= 1 &&
-    (producible(id, level, kinds) || qty <= (stock[id] || 0)), `${id} ${qty} ${level}`);
+    producible(id, level, kinds), `${id} ${qty} ${level}`);
   for (let i = 0; i < 800; i++) {
     const level = i % 30 + 1, placed = sets[i % 4], kinds = new Set(placed);
-    const first = makeOrder(rng, level, placed, {stock});
-    const next = makeOrder(rng, level, placed, {stock, avoid: Object.keys(first.items)});
+    const first = makeOrder(rng, level, placed);
+    const next = makeOrder(rng, level, placed, {avoid: Object.keys(first.items)});
     for (const o of [first, next]) for (const [id, n] of Object.entries(o.items)) fine(id, n, level, kinds);
-    assert.notDeepEqual(Object.keys(first.items), Object.keys(next.items));
-    const v = makeVisitor(rng, level, placed, {stock, now: 0});
+    // Çeşit sayısı kadar ürün varsa başka seçenek yoktur.
+    const choices = rules.FARM_RECIPES.filter(r => r.id !== 'feed' && producible(r.id, level, kinds)).length;
+    if (choices > rules.ORDER_MAX_KINDS) assert.notDeepEqual(Object.keys(first.items), Object.keys(next.items));
+    const v = makeVisitor(rng, level, placed, {now: 0});
     fine(v.good, v.qty, level, kinds);
-    assert.notEqual(makeVisitor(rng, level, placed, {stock, present: [v], now: 0}).good, v.good);
-    const crates = makeCrates(rng, level, placed, {stock});
+    assert.notEqual(makeVisitor(rng, level, placed, {present: [v], now: 0}).good, v.good);
+    const crates = makeCrates(rng, level, placed);
     crates.forEach((c, n) => {
       fine(c.good, c.qty, level, kinds);
       if (n) assert.notEqual(c.good, crates[n - 1].good);
@@ -468,13 +469,11 @@ test('misafir boş sözleşme gövdesi görür, yeni uçlara yazamaz', async () 
     assert.equal((await call('/farm/' + path, {}, guest)).status, 403);
 });
 
-const migrations = () => readdirSync(new URL('../migrations/', import.meta.url)).filter(f => f.endsWith('.sql')).sort();
 const sql = f => readFileSync(new URL('../migrations/' + f, import.meta.url), 'utf8');
 
 test('0029: dolu eski veritabanında yalnız atölye işleri kuyruğa taşınır', () => {
   const schema = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'), m = sql('0029_farm_big.sql');
   assert.ok(schema.includes(m));
-  assert.equal(migrations().at(-1), '0029_farm_big.sql');
   const db = new DatabaseSync(':memory:');
   db.exec(schema.replace(m, ''));
   assert.throws(() => db.prepare('SELECT * FROM farm_queue'));
@@ -483,7 +482,7 @@ test('0029: dolu eski veritabanında yalnız atölye işleri kuyruğa taşınır
     INSERT INTO inventory(kind,price,bought_by,at,placed_uid,level) VALUES('stoneOven',260,1,0,'shop-1',3);
     INSERT INTO garden_moves(uid,x,y,at,by_player) VALUES('shop-1',5,6,7,1);
     INSERT INTO farm_goods VALUES('wheat',9),('egg',4);
-    INSERT INTO farm_orders VALUES(0,'{"egg":2}',9,1,100);
+    INSERT INTO farm_orders(slot,items,gold,charm,ready_at) VALUES(0,'{"egg":2}',9,1,100);
     INSERT INTO garden_lands VALUES('meadow',3,'1');
     UPDATE farm_meta SET xp=140;
     INSERT INTO farm_jobs(uid,recipe,started_at,ready_at,watered,yield,by_player,notified) VALUES

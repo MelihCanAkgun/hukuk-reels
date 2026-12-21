@@ -165,6 +165,42 @@ void main() {
         x: 0, y: 0, level: 1, progress: 1);
   });
 
+  test('dinlenen ağaç ve çalı: her seviyede ve mevsimde ayrı, boyut aynı', () {
+    for (final kind in const ['appleTree', 'berryBush']) {
+      for (var lv = 1; lv <= kLookMaxLevel; lv++) {
+        for (final t in _times) {
+          final a = paintRanchLook(kind, 0, 0, lv, t)!;
+          final r = paintRanchLook(kind, kRestingVariant, 0, lv, t)!;
+          expect((r.width, r.height), (a.width, a.height));
+          var diff = 0;
+          for (var y = 0; y < a.height; y++) {
+            for (var x = 0; x < a.width; x++) {
+              if (a.pixel(x, y) != r.pixel(x, y)) diff++;
+            }
+          }
+          expect(diff, greaterThan(40), reason: '$kind $lv ${t.season}');
+        }
+      }
+    }
+  });
+
+  test('PREVIEW=1: dinlenen meyve', () async {
+    await writeSheet(
+        'build/previews/ciftlik/dinlenen_meyve.png',
+        [
+          for (final kind in const ['appleTree', 'berryBush'])
+            for (final t in _times)
+              [
+                for (var lv = 1; lv <= kLookMaxLevel; lv++) ...[
+                  paintRanchLook(kind, 0, 0, lv, t)!,
+                  paintRanchLook(kind, kRestingVariant, 0, lv, t)!,
+                ]
+              ],
+        ],
+        scale: 3,
+        bg: _lawn);
+  }, skip: previewEnabled ? false : 'PREVIEW=1 ile');
+
   test('PREVIEW=1: önizlemeler', () async {
     if (!previewEnabled) return;
     for (final kind in kRanchKinds) {

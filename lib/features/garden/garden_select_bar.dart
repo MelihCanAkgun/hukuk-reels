@@ -4,6 +4,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../shop/gold_amount.dart';
 import '../guide/kind_info.dart';
 
 import '../../core/widgets/pressable.dart';
@@ -103,80 +104,9 @@ class GardenSelectBar extends StatelessWidget {
           ),
         ],
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 1),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          title,
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontFamily: _font,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: _ink,
-                            height: 1.15,
-                          ),
-                        ),
-                      ),
-                      if (level != null) ...[
-                        const SizedBox(width: 5),
-                        if (onInfo == null)
-                          _LevelChip(level!)
-                        else
-                          Flexible(
-                              child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: _LevelChip(level!))),
-                      ],
-                    ],
-                  ),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 1),
-                    Text(
-                      subtitle!,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: _font,
-                        fontSize: 10,
-                        color: _ink.withValues(alpha: 0.6),
-                        height: 1.1,
-                      ),
-                    ),
-                  ],
-                  if (progress != null) ...[
-                    SizedBox(height: subtitle != null ? 3 : 4),
-                    Padding(
-                      padding: const EdgeInsets.only(right: 2),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(1.5),
-                        child: LinearProgressIndicator(
-                          value: progress!.clamp(0.0, 1.0),
-                          minHeight: 3,
-                          backgroundColor: _progressTrack,
-                          color: _progressFill,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
+      child: LayoutBuilder(builder: (context, box) {
+        final title = _title();
+        final buttons = [
           if (onInfo != null) KindInfoButton(onTap: onInfo!),
           if (onRotate != null)
             _ActionButton(GardenSelectAction(
@@ -188,12 +118,103 @@ class GardenSelectBar extends StatelessWidget {
               _ActionButton(actions[i]),
             ],
           ],
+        ];
+        // Düğmeler çoksa ad kendi satırına çıkar; kırpılmaz.
+        final used = (onInfo != null ? 40 : 0) +
+            (onRotate != null ? 46 : 0) +
+            actions.length * 49 +
+            38;
+        if (box.maxWidth - used < 92) {
+          return Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              Expanded(child: title),
+              const SizedBox(width: 4),
+              _CloseButton(onClose: onClose),
+            ]),
+            const SizedBox(height: 3),
+            FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(mainAxisSize: MainAxisSize.min, children: buttons)),
+          ]);
+        }
+        return Row(children: [
+          Expanded(child: title),
+          ...buttons,
           const SizedBox(width: 4),
           _CloseButton(onClose: onClose),
-        ],
-      ),
+        ]);
+      }),
     );
   }
+
+  Widget _title() => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 1),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Flexible(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: _font,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: _ink,
+                      height: 1.15,
+                    ),
+                  ),
+                ),
+                if (level != null) ...[
+                  const SizedBox(width: 5),
+                  if (onInfo == null)
+                    _LevelChip(level!)
+                  else
+                    Flexible(
+                        child: FittedBox(
+                            fit: BoxFit.scaleDown, child: _LevelChip(level!))),
+                ],
+              ],
+            ),
+            if (subtitle != null) ...[
+              const SizedBox(height: 1),
+              Text(
+                subtitle!,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: _font,
+                  fontSize: 10,
+                  color: _ink.withValues(alpha: 0.6),
+                  height: 1.1,
+                ),
+              ),
+            ],
+            if (progress != null) ...[
+              SizedBox(height: subtitle != null ? 3 : 4),
+              Padding(
+                padding: const EdgeInsets.only(right: 2),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(1.5),
+                  child: LinearProgressIndicator(
+                    value: progress!.clamp(0.0, 1.0),
+                    minHeight: 3,
+                    backgroundColor: _progressTrack,
+                    color: _progressFill,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
 }
 
 class _LevelChip extends StatelessWidget {
@@ -317,10 +338,9 @@ class _ActionButton extends StatelessWidget {
                   width: double.infinity,
                   child: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text(
+                      child: GoldText(
                         caption,
                         maxLines: 1,
-                        softWrap: false,
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontFamily: _font,

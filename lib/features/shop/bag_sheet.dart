@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/widgets/pixel_text.dart';
 import '../garden/garden_growth.dart';
 import '../garden/garden_shop_kinds.dart';
+import 'gold_amount.dart';
 import 'gold_coin.dart';
 import 'gold_pill.dart';
 import 'kind_sprite.dart';
@@ -217,7 +218,7 @@ class _BagRow extends StatelessWidget {
               context: context,
               builder: (d) => AlertDialog(
                 title: Text(back > 0 ? 'Satılsın mı?' : 'Kaldırılsın mı?'),
-                content: Text(back > 0
+                content: GoldText(back > 0
                     ? '${formatGold(back)} altın geri alırsın.'
                     : 'Altın vermez, geri gelmez.'),
                 actions: [
@@ -231,7 +232,7 @@ class _BagRow extends StatelessWidget {
               ),
             );
             if (ok == true) await WalletStore.instance.sell(item.id);
-          }),
+          }, coin: back > 0),
         ),
       ]),
     );

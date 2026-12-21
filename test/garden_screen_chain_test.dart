@@ -139,6 +139,10 @@ void main() {
 
   testWidgets('Boş tarlaya ilk dokunuş tohum tepsisini açar, ikinci kapatır',
       (tester) async {
+    // Geniş ekran: tarla yan düğmelerin altında kalmasın.
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1000, 600);
+    addTearDown(tester.view.reset);
     final layout = GardenLayout(0);
     final x = layout.title.center.dx.round() - 73;
     final sync =

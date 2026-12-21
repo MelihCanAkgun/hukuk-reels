@@ -65,6 +65,12 @@ class GardenAudio {
     'door_bell': .38,
     'cow_moo': .34,
     'sheep_baa': .3,
+    'merchant_bell': .34,
+    'coins_pay': .34,
+    'cake_ding': .34,
+    'season_chime': .36,
+    'place_snap': .16,
+    'settings_tap': .22,
   };
 
   static const ambients = [

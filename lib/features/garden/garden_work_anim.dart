@@ -21,6 +21,7 @@ bool hasWorkAnim(String kind) => switch (kind) {
       'feedMill' ||
       'dairy' ||
       'loom' ||
+      'pastryTable' ||
       'windmill' =>
         true,
       _ => false,
@@ -60,6 +61,8 @@ void paintWorkAnim(Canvas canvas, String kind,
       _churn(canvas, lv, p);
     case 'loom':
       _shuttle(canvas, lv, p);
+    case 'pastryTable':
+      _bake(canvas, lv, p);
   }
   canvas.restore();
 }
@@ -247,6 +250,90 @@ void _shuttle(Canvas c, int lv, double p) {
   final beat = k > .85 || k < .08 ? 1 : 0;
   _r(c, s.x0 - 1, s.y - 4 + beat, s.x1 - s.x0 + 3, 1, _woodHi);
   _r(c, s.x0 - 1, s.y - 3 + beat, s.x1 - s.x0 + 3, 1, _woodDk);
+}
+
+// ── Pasta tezgâhı: dönen çırpıcı, kat kat kurulan pasta, krema torbası ──
+
+final _creamMd = _c(0xFFFFFCF2);
+final _creamDk = _c(0xFFE2D4C4);
+final _spongeHi = _c(0xFFFFDC92);
+final _spongeDk = _c(0xFFCF8E42);
+final _pink = _c(0xFFFF8FB4);
+final _pinkDk = _c(0xFFD64478);
+final _cherry = _c(0xFFE0243E);
+final _steel = _c(0xFFD6E0EA);
+
+/// Pastanın katları alttan yukarı: (yarım genişlik, boy, açık, koyu).
+final _tiers = [
+  (4, 3, _spongeHi, _spongeDk),
+  (4, 1, _creamMd, _creamDk),
+  (3, 3, _pink, _pinkDk),
+  (3, 1, _creamMd, _creamDk),
+  (2, 2, _spongeHi, _spongeDk),
+];
+
+void _bake(Canvas c, int lv, double p) {
+  final s = kPastrySpots[lv - 1];
+  // Çırpıcı kabın içinde döner; krema sıçrar.
+  final f = _frame(p, 10, 4);
+  final dx = const [-2, 0, 2, 0][f];
+  if (lv < 3) {
+    _r(c, s.bx + dx - 1, s.by - 9, 3, 6, _ink);
+    _r(c, s.bx + dx, s.by - 9, 1, 5, _woodHi);
+    _r(c, s.bx + dx - 2, s.by - 4, 5, 4, _ink);
+    _r(c, s.bx + dx - 1, s.by - 4, 3, 4, _steel);
+    _r(c, s.bx + dx, s.by - 3, 1, 3, _ink);
+  } else {
+    final w = f.isEven ? 2 : 1;
+    _r(c, s.bx - w - 1, s.by - 5, 2 * w + 3, 5, _ink);
+    _r(c, s.bx - w, s.by - 5, 2 * w + 1, 5, _steel);
+    _r(c, s.bx - w + (f ~/ 2), s.by - 4, 1, 4, _ink);
+  }
+  _r(c, s.bx - 4, s.by, 9, 1, _creamMd);
+  _r(c, s.bx + (f - 2) * 2, s.by - 1, 2, 1, _creamMd);
+  final hop = (p * 1.7) % 1;
+  if (hop < .6) {
+    final side = (p * 1.7).floor().isEven ? 1 : -1;
+    _r(c, s.bx + side * (4 + (hop * 5).floor()),
+        s.by - 1 - (sin(hop / .6 * pi) * 4).round(), 1, 1, _white);
+  }
+
+  // Pasta: ilk kat hep durur, üstüne kat kat eklenir, sonra kiraz ve parıltı.
+  final cyc = 1 + (p * .9) % 7, done = cyc.floor();
+  var y = s.cy, top = 4;
+  for (var i = 0; i < _tiers.length && i < done; i++) {
+    final (half, h, hi, dk) = _tiers[i];
+    // Yeni konan kat bir piksel yukarıdan oturur.
+    final drop = i > 0 && i == done - 1 && cyc - done < .18 ? 1 : 0;
+    y -= h;
+    top = half;
+    _r(c, s.cx - half - 1, y - drop, 2 * half + 3, h, _ink);
+    _r(c, s.cx - half, y - drop, 2 * half + 1, h, hi);
+    _r(c, s.cx + half - 1, y - drop, 2, h, dk);
+    if (i.isOdd) {
+      for (var x = -half; x <= half; x += 3) {
+        _r(c, s.cx + x, y + 1, 1, 1, hi);
+      }
+    }
+  }
+  _r(c, s.cx - top, y - 1, 2 * top + 1, 1, _ink);
+  if (done > _tiers.length) {
+    _r(c, s.cx - 1, y - 3, 3, 3, _ink);
+    _r(c, s.cx - 1, y - 2, 2, 2, _cherry);
+    _r(c, s.cx - 1, y - 2, 1, 1, _white);
+    final k = _frame(p, 6, 3);
+    _r(c, s.cx + const [-6, 6, -4][k], y - const [1, 3, 5][k], 1, 1, _brass);
+    _r(c, s.cx + const [5, -5, 4][k], y + const [3, 1, 5][k], 1, 1, _white);
+  } else {
+    // Krema torbası katın üstünde gidip gelir.
+    final sx = s.cx + (sin(p * 5) * (top - 1)).round();
+    _r(c, sx - 2, y - 8, 5, 4, _ink);
+    _r(c, sx - 1, y - 7, 3, 3, _creamMd);
+    _r(c, sx - 1, y - 7, 3, 1, _pink);
+    _r(c, sx - 1, y - 4, 3, 1, _ink);
+    _r(c, sx, y - 4, 1, 2, _steel);
+    _r(c, sx, y - 2, 1, 1, _creamMd);
+  }
 }
 
 // ── Yel değirmeni kanatları: önceden pişmiş kareler ──

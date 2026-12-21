@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../shop/gold_amount.dart';
 import '../farm/farm_rules.dart';
 import '../shop/collectors.dart';
 import '../shop/upgrades.dart';
@@ -156,7 +157,7 @@ class GardenUpgradePreview extends StatelessWidget {
                       const Text('Yeni görünüm', style: TextStyle(color: _up)),
                     for (final s in changes) _statRow(s),
                     const Divider(height: 10, color: Color(0xFFD6BA8A)),
-                    Text(
+                    GoldText(
                         "${duration.isEmpty ? 'Anında' : duration} · ${count > 1 ? 'Toplam ' : ''}$cost altın",
                         textAlign: TextAlign.center),
                     if (blocker != null)

@@ -341,7 +341,12 @@ CREATE TABLE IF NOT EXISTS garden_obstacles (
 );
 CREATE INDEX IF NOT EXISTS garden_obstacles_open ON garden_obstacles(cleared_at);
 
--- Güncel farm_jobs şeması önce kurulur. Aşağıdaki 0026 bloğu aynen korunur.
+-- Güncel farm_jobs ve farm_orders (0030: theme) şemaları önce kurulur.
+-- Aşağıdaki 0026 bloğu aynen korunur.
+CREATE TABLE IF NOT EXISTS farm_orders (
+ slot INTEGER PRIMARY KEY, items TEXT NOT NULL, gold INTEGER NOT NULL,
+ charm INTEGER NOT NULL, ready_at INTEGER NOT NULL, theme TEXT
+);
 CREATE TABLE IF NOT EXISTS farm_jobs (
  uid TEXT PRIMARY KEY, recipe TEXT NOT NULL, started_at INTEGER NOT NULL,
  ready_at INTEGER NOT NULL, watered INTEGER NOT NULL DEFAULT 0,
@@ -440,3 +445,23 @@ INSERT INTO farm_queue(uid,recipe,started_at,ready_at,yield,by_player,notified)
  ORDER BY ready_at, uid;
 DELETE FROM farm_jobs
  WHERE recipe IN ('flour','roastedCorn','tomatoSoup','bread','carrotCake','strawberryCake','pumpkinPie');
+
+-- Bahçe ayarları, özel siparişler ve tüccar. Yalnız ekler.
+-- Satır yoksa varsayılanlar geçerlidir (farm_rules.js FARM_SETTINGS).
+CREATE TABLE IF NOT EXISTS farm_settings (
+ id INTEGER PRIMARY KEY CHECK (id = 1),
+ season TEXT NOT NULL, weather TEXT NOT NULL, fruit TEXT NOT NULL, orders TEXT NOT NULL,
+ merchant INTEGER NOT NULL, by_player INTEGER NOT NULL, at INTEGER NOT NULL
+);
+-- Son görülen uğrayış. until geçince tüccar yoldadır, next_at'te döner.
+-- notified: next_at'teki geliş bildirildi mi.
+CREATE TABLE IF NOT EXISTS farm_merchant (
+ id INTEGER PRIMARY KEY CHECK (id = 1), trip INTEGER NOT NULL,
+ at INTEGER NOT NULL, until INTEGER NOT NULL, next_at INTEGER NOT NULL,
+ notified INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS farm_offers (
+ trip INTEGER NOT NULL, idx INTEGER NOT NULL, good TEXT NOT NULL, qty INTEGER NOT NULL,
+ price INTEGER NOT NULL, deal INTEGER NOT NULL, needed INTEGER NOT NULL, by_player INTEGER,
+ PRIMARY KEY (trip, idx)
+);

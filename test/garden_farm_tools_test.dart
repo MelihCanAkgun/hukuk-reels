@@ -13,6 +13,7 @@ import 'package:hukuk_reels/features/garden/garden_facing.dart';
 import 'package:hukuk_reels/features/garden/garden_farm_life.dart';
 import 'package:hukuk_reels/features/garden/garden_farm_tools.dart';
 import 'package:hukuk_reels/features/garden/garden_items.dart';
+import 'package:hukuk_reels/features/garden/garden_placement_pad.dart';
 import 'package:hukuk_reels/features/garden/garden_screen.dart';
 import 'package:hukuk_reels/features/garden/garden_select_bar.dart';
 import 'package:hukuk_reels/features/garden/garden_world.dart';
@@ -820,20 +821,74 @@ void main() {
         final r = tester.getRect(find.bySemanticsLabel(label).first);
         expect(r.bottom, lessThanOrEqualTo(size.height - 30), reason: label);
         expect(r.left >= 0 && r.right <= size.width, isTrue, reason: label);
-        expect(r.width, inInclusiveRange(34, 44));
+        expect(r.width, inInclusiveRange(34, 48));
       }
-      expect(find.byType(GardenHudButton), findsNWidgets(6));
+      expect(find.byType(GardenHudButton), findsNWidgets(7));
       await _shot(tester, 'hud0_${size.width.round()}');
       await tester.tapAt(rig.plot(0));
       await rig.settle(3);
       expect(find.byType(FarmTray), findsOneWidget);
       final opacity = tester.widget<AnimatedOpacity>(find
           .ancestor(
-              of: find.byType(GardenHudButton).first,
+              of: find.byWidgetPredicate(
+                  (w) => w is GardenHudButton && w.label == 'Siparişler'),
               matching: find.byType(AnimatedOpacity))
           .first);
-      expect(opacity.opacity, 0);
+      // Yatayda yan sütunlar seçim çubuğuyla çakışmaz, yerinde kalır.
+      expect(opacity.opacity, size.width > size.height ? 1 : 0);
       await _shot(tester, 'hud_${size.width.round()}');
+      expect(tester.takeException(), isNull);
+      await _close(tester);
+    });
+  }
+
+  for (final (name, size, pad) in [
+    ('telefon', const Size(844, 390), const EdgeInsets.fromLTRB(47, 0, 47, 21)),
+    ('ipad', const Size(1180, 820), const EdgeInsets.only(top: 24, bottom: 20)),
+    ('ipad_dik', const Size(820, 1180), const EdgeInsets.only(top: 24)),
+  ]) {
+    testWidgets('Yatay ve tablet düzeni: $name', (tester) async {
+      final shared = FarmStore.instance.state.value;
+      addTearDown(() => FarmStore.instance.debugSet(shared));
+      FarmStore.instance.debugSet(const FarmState(loaded: true));
+      final rig = await _pump(tester, _Server(), size: size, padding: pad);
+      Rect hud(String label) => tester.getRect(find
+          .byWidgetPredicate((w) => w is GardenHudButton && w.label == label));
+      final barn = hud('Ambar'), bag = hud('Çanta');
+      if (size.width > size.height) {
+        // Sol ve sağ baş parmak: yan yana değil, iki kenarda sütun.
+        expect(barn.left, lessThan(pad.left + 20));
+        expect(bag.right, greaterThan(size.width - pad.right - 20));
+        expect(hud('Siparişler').left, barn.left);
+        expect(hud('Pazar').left, bag.left);
+        expect(barn.top, greaterThan(pad.top + 50));
+      }
+      expect(barn.bottom, lessThanOrEqualTo(size.height - pad.bottom));
+      await _shot(tester, 'duzen_$name');
+      await tester.tapAt(rig.plot(0));
+      await rig.settle(3);
+      final bar = tester.getRect(find.byType(GardenSelectBar));
+      if (size.width > size.height) {
+        expect(bar.overlaps(hud('Görevler')), isFalse);
+        expect(bar.overlaps(bag), isFalse);
+      }
+      await _shot(tester, 'duzen_${name}_secim');
+
+      // "Taşı": oklar kaydırır, dokunuş taşır, onay kaydeder.
+      await tester.tap(find.text('Taşı'));
+      await rig.settle(2);
+      final pads = tester.getRect(find.byType(GardenPlacementPad));
+      expect(
+          pads.overlaps(tester.getRect(find.byType(GardenSelectBar))), isFalse);
+      expect(pads.right, lessThanOrEqualTo(size.width));
+      await tester.tap(find.bySemanticsLabel('Aşağı kaydır'));
+      await rig.settle(1);
+      await _shot(tester, 'duzen_${name}_tasi');
+      final before = rig.sync.saved.length;
+      await tester.tap(find.text('Yerleştir'));
+      await rig.settle(2);
+      expect(rig.sync.saved.length, before + 1);
+      expect(find.byType(GardenPlacementPad), findsNothing);
       expect(tester.takeException(), isNull);
       await _close(tester);
     });

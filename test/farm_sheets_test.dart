@@ -19,6 +19,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'preview_sheet.dart';
 
+import 'gold_finder.dart';
+
 final store = FarmStore.instance;
 int get now => store.now();
 const _min = 60000;
@@ -190,7 +192,7 @@ void main() {
     job(false, now + 50000);
     await t.pumpAndSettle();
     expect(find.text('Sula'), findsOneWidget);
-    expect(find.text('Bitir 1 altın'), findsOneWidget);
+    expect(findGold('Bitir 1 altın'), findsOneWidget);
     job(true, now + 40000);
     await t.pumpAndSettle();
     expect(find.text('Sulandı ✓'), findsOneWidget);
@@ -215,21 +217,21 @@ void main() {
     expect(find.text('sırada'), findsOneWidget);
     expect(find.text('boş'), findsOneWidget);
     expect(find.text('Topla ×1'), findsOneWidget);
-    await t.tap(find.text('Bitir 1 altın'));
+    await t.tap(findGold('Bitir 1 altın'));
     await t.pump();
-    expect(find.text('Emin misin? 1 altın'), findsOneWidget);
+    expect(findGold('Emin misin? 1 altın'), findsOneWidget);
     // Onaylanmazsa soru kendiliğinden geri alınır.
     await t.pump(const Duration(seconds: 5));
-    expect(find.text('Bitir 1 altın'), findsOneWidget);
+    expect(findGold('Bitir 1 altın'), findsOneWidget);
     // İş değişirse eski onay yeni işe geçmez.
-    await t.tap(find.text('Bitir 1 altın'));
+    await t.tap(findGold('Bitir 1 altın'));
     await t.pump();
     store.debugSet(FarmState(loaded: true, queues: {
       'a': [batch(9, 'bread', now - 1000, now + 5 * _min)]
     }));
     await t.pump();
-    expect(find.text('Emin misin? 1 altın'), findsNothing);
-    expect(find.text('Bitir 1 altın'), findsOneWidget);
+    expect(findGold('Emin misin? 1 altın'), findsNothing);
+    expect(findGold('Bitir 1 altın'), findsOneWidget);
   });
 
   testWidgets('Atölye: eksik malzeme, kilit ve dolu kuyruk nedeni söylenir',
@@ -297,14 +299,14 @@ void main() {
     expect(find.text('Siparişlerde 3 tane isteniyor'), findsOneWidget);
     await t.tap(find.byTooltip('Artır'));
     await t.pump();
-    expect(find.text('Sat: 2 altın'), findsOneWidget);
+    expect(findGold('Sat: 2 altın'), findsOneWidget);
     await t.tap(find.text('Hepsi'));
     await t.pump();
-    expect(find.text('Sat: 4 altın'), findsOneWidget);
+    expect(findGold('Sat: 4 altın'), findsOneWidget);
     // Eşi aynı anda sattıysa adet kendini düzeltir.
     store.debugSet(const FarmState(loaded: true, goods: {'wheat': 1}));
     await t.pump();
-    expect(find.text('Sat: 1 altın'), findsOneWidget);
+    expect(findGold('Sat: 1 altın'), findsOneWidget);
     await t.tap(find.text('Ambar kur: $kStoreBase → ${kBarnCapacity[0]}'));
     await t.pumpAndSettle();
     expect(upgrades, 1);
@@ -347,12 +349,13 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Nermin Teyze'), findsOneWidget);
     expect(find.text('Ambarda 1'), findsOneWidget);
-    expect(find.text('Yumurta: kümeste'), findsOneWidget);
+    expect(find.text('Nasıl yapılır?'), findsOneWidget);
     expect(pressed(t, 'Ver'), isNull);
     store.debugSet(FarmState(
         loaded: true, goods: const {'egg': 2}, visitors: [visitor()]));
     await t.pump();
     expect(pressed(t, 'Ver'), isNotNull);
+    expect(find.text('Nasıl yapılır?'), findsNothing);
     // Eşi uğurladı, yuvaya yenisi geldi: eski karttan verilemez.
     store.debugSet(FarmState(
         loaded: true, goods: const {'egg': 2}, visitors: [visitor(at: 2000)]));

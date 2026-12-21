@@ -6,6 +6,8 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import '../shop/gold_amount.dart';
+import '../shop/gold_coin.dart';
 import '../guide/kind_info.dart';
 
 import '../../core/widgets/pressable.dart';
@@ -318,15 +320,9 @@ class _Header extends StatelessWidget {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
                     child: Row(children: [
-                      Container(
-                          width: 11,
-                          height: 11,
-                          decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: _coin,
-                              border: Border.all(color: _coinRim))),
+                      const GoldCoin(px: 1.3),
                       const SizedBox(width: 4),
-                      Text('$gold altın', style: _style(12, _paper))
+                      Text('$gold', style: _style(12, _paper))
                     ])))),
         Pressable(
             semanticLabel: 'Kapat',
@@ -501,7 +497,7 @@ class _SuggestionRow extends StatelessWidget {
                               padding: const EdgeInsets.only(top: 4),
                               child: FittedBox(
                                   fit: BoxFit.scaleDown,
-                                  child: Text(
+                                  child: GoldText(
                                       count > 1
                                           ? '${item.cost} altın/adet · Toplam ${g!.totalCost} altın'
                                           : '${item.cost} altın',

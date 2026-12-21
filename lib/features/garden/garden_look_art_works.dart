@@ -1,5 +1,5 @@
 // Görünüş çizimleri: yem değirmeni, yel değirmeni, mandıra, reçel ocağı,
-// dokuma tezgâhı (1-5. seviye). Sözleşme: garden_look.dart.
+// dokuma tezgâhı, pasta tezgâhı (1-5. seviye). Sözleşme: garden_look.dart.
 //
 // Yel değirmeninin KANATLARI sprite'ta yoktur: garden_work_anim.dart her
 // karede döndürerek çizer (boşta da). Durağan küçük resimde kanatlı görünüm
@@ -26,13 +26,20 @@ PixelCanvas? paintWorksLook(
     'dairy' => _dairy(lv, t),
     'jamPot' => _jamPot(lv, t),
     'loom' => _loom(lv, t),
+    'pastryTable' => _pastry(lv, t),
     'windmill' => _windmill(lv, t),
     _ => null,
   };
 }
 
 /// [paintWorksLook]'un çizdiği, eski çizimi olmayan yeni türler.
-const Set<String> kWorksKinds = {'feedMill', 'dairy', 'jamPot', 'loom'};
+const Set<String> kWorksKinds = {
+  'feedMill',
+  'dairy',
+  'jamPot',
+  'loom',
+  'pastryTable',
+};
 
 /// Paysız temel çizim (market, çanta): türün tam w × h boyutu, 1. seviye ön.
 PixelCanvas paintWorksBase(String kind, GardenTime t) {
@@ -78,6 +85,16 @@ const kLoomSpots = [
   (x0: 7, x1: 28, y: 20),
   (x0: 5, x1: 21, y: 20),
   (x0: 7, x1: 28, y: 20),
+];
+
+/// Pasta tezgâhı: çırpma kabı (ağız ortası bx, by) ve pastanın kurulduğu
+/// ayaklı tabak (orta cx, tabağın üst satırı cy).
+const kPastrySpots = [
+  (bx: 13, by: 21, cx: 30, cy: 24),
+  (bx: 13, by: 20, cx: 30, cy: 23),
+  (bx: 13, by: 21, cx: 30, cy: 24),
+  (bx: 14, by: 22, cx: 30, cy: 25),
+  (bx: 14, by: 23, cx: 30, cy: 26),
 ];
 
 /// Yel değirmeni: kanat göbeği (x, y) ve kanat boyu.
@@ -190,6 +207,24 @@ const _M _jam = (
   Color(0xFFA31A38),
   Color(0xFF6E1028)
 );
+const _M _mint = (
+  Color(0xFFD2F5E4),
+  Color(0xFF93D3BA),
+  Color(0xFF5CA48C),
+  Color(0xFF3A7464)
+);
+const _M _sponge = (
+  Color(0xFFFFE6A8),
+  Color(0xFFF2C06C),
+  Color(0xFFC88A3E),
+  Color(0xFF96602A)
+);
+const _M _choco = (
+  Color(0xFFB07A58),
+  Color(0xFF80503A),
+  Color(0xFF5A3426),
+  Color(0xFF3E2218)
+);
 const _M _straw = (
   Color(0xFFFFEC94),
   Color(0xFFE4B84E),
@@ -211,6 +246,7 @@ const _glassHi = Color(0xFFE6F8FF);
 const _glowHi = Color(0xFFFFE9A8);
 const _glow = Color(0xFFFFC867);
 const _hollow = Color(0xFF38241A);
+const _fireDim = Color(0xFFD9541E);
 
 _M _stone(GardenTime t) => t.winter
     ? const (
@@ -1041,6 +1077,275 @@ PixelCanvas _loom(int lv, GardenTime t) {
     _heart(px, 18, 1, t);
     for (var x = 5; x < 34; x += 6) {
       _bulb(px, t, x, 10);
+    }
+  }
+  return px.c;
+}
+
+// ═══════════════════════ PASTA TEZGÂHI (44×44) ═══════════════════════
+
+/// Küçük pasta: [m] kek, üstünde krema ve kiraz.
+void _cake(GPx px, int x, int bot, int w, _M m, {int h = 4, Color? top}) {
+  px.r(x, bot - h + 1, w, h, m.$2);
+  px.r(x, bot - h + 1, 1, h, m.$1);
+  px.r(x + w - 1, bot - h + 1, 1, h, m.$3);
+  px.r(x, bot - h + 1, w, 1, _white);
+  for (var i = 0; i < w; i += 2) {
+    px.p(x + i, bot - h + 2, _cream.$1);
+  }
+  px.p(x + w ~/ 2, bot - h, top ?? _barn.$1);
+}
+
+/// Ayaklı pasta tabağı: üst satırı [y].
+void _stand(GPx px, int cx, int y, _M m, int bot) {
+  px.r(cx - 5, y, 11, 1, m.$1);
+  px.r(cx - 4, y + 1, 9, 1, m.$3);
+  px.r(cx, y + 2, 1, max(0, bot - y - 2), m.$2);
+  px.r(cx - 2, bot, 5, 1, m.$3);
+  // İlk kat boşta da hazır bekler (canlandırma üstüne kurar).
+  _shadow(px, cx - 5, y - 4, 11, 4);
+  px.r(cx - 4, y - 3, 9, 3, _sponge.$1);
+  px.r(cx + 3, y - 3, 2, 3, _sponge.$3);
+  px.r(cx - 4, y - 4, 9, 1, _white);
+  px.p(cx - 3, y - 3, _white);
+  px.p(cx, y - 3, _white);
+  px.p(cx + 3, y - 3, _white);
+}
+
+PixelCanvas _pastry(int lv, GardenTime t) {
+  final px = GPx.size(44, 44, t.soft);
+  final s = kPastrySpots[lv - 1];
+  final st = _stone(t);
+
+  /// Kremalı çırpma kabı.
+  void bowl(_M m) {
+    _shadow(px, s.bx - 6, s.by - 1, 13, 3);
+    _shadow(px, s.bx - 5, s.by + 2, 11, 2);
+    for (final (i, h) in const [5, 5, 4, 3].indexed) {
+      px.r(s.bx - h, s.by + 1 + i, 2 * h + 1, 1, m.$2);
+      px.r(s.bx - h, s.by + 1 + i, 2, 1, m.$1);
+      px.r(s.bx + h - 1, s.by + 1 + i, 2, 1, m.$3);
+    }
+    px.r(s.bx - 5, s.by, 11, 1, m.$1);
+    px.r(s.bx - 4, s.by, 9, 1, _cream.$1);
+    px.r(s.bx - 2, s.by - 1, 4, 1, _white);
+  }
+
+  /// Ayaklı mikser: gövdesi kabın solunda, başı üstünde.
+  void mixer(_M m, int base) {
+    _shadow(px, s.bx - 9, s.by - 12, 15, 7);
+    _shadow(px, s.bx - 9, s.by - 6, 5, base - s.by + 6);
+    px.r(s.bx - 8, s.by - 8, 3, base - s.by + 8, m.$2);
+    px.r(s.bx - 8, s.by - 8, 1, base - s.by + 8, m.$1);
+    px.r(s.bx - 8, base - 1, 13, 1, m.$3);
+    px.r(s.bx - 8, s.by - 10, 13, 4, m.$2);
+    px.r(s.bx - 7, s.by - 11, 10, 1, m.$1);
+    px.r(s.bx - 8, s.by - 7, 13, 1, m.$3);
+    px.r(s.bx + 3, s.by - 9, 2, 2, _tin.$1);
+    px.r(s.bx, s.by - 6, 1, 6, _tin.$2);
+  }
+
+  switch (lv) {
+    case 1:
+      // Örtülü tahta masa, askıda çırpıcı ve kepçe, açılmış hamur.
+      _post(px, 7, 13, 30, _oak);
+      _post(px, 36, 13, 30, _oak);
+      px.r(6, 13, 33, 2, _oak.$2);
+      px.r(6, 13, 33, 1, _oak.$1);
+      px.r(17, 15, 1, 2, _tin.$3);
+      px.r(16, 17, 3, 3, _tin.$1);
+      px.p(17, 18, _tin.$3);
+      px.r(22, 15, 1, 4, _pale.$2);
+      px.r(21, 19, 3, 2, _pale.$3);
+      px.r(9, 38, 27, 2, _oak.$3);
+      px.r(9, 38, 27, 1, _oak.$2);
+      _sack(px, 11, 38, 8, 7);
+      _jar(px, 23, 37, _jam, _cream);
+      _jar(px, 29, 37, _straw, _rose);
+      px.r(6, 26, 33, 3, _pale.$2);
+      px.r(6, 26, 33, 1, _cream.$1);
+      px.r(6, 27, 33, 2, _cream.$2);
+      for (var x = 6; x < 38; x += 4) {
+        px.r(x, 29, 3, 1, _rose.$2);
+        px.p(x + 1, 30, _rose.$3);
+        px.p(x + 3, 28, _rose.$1);
+      }
+      bowl(_pale);
+      px.r(19, 25, 7, 1, _sponge.$1);
+      px.r(20, 24, 5, 1, _oak.$2);
+      _stand(px, s.cx, s.cy, _cream, 25);
+      _snowCap(px, t, 6, 12, 14);
+      _tuft(px, t, 21, 42);
+    case 2:
+      // Nane yeşili dolaplı tezgâh, arkalıkta kavanoz ve kurabiye rafı.
+      _planks(px, 6, 7, 32, 19, _pale, step: 5);
+      px.r(5, 6, 34, 2, _oak.$2);
+      px.r(5, 6, 34, 1, _oak.$1);
+      px.r(8, 13, 28, 1, _oak.$3);
+      _jar(px, 10, 12, _jam, _cream);
+      _jar(px, 15, 12, _straw, _barn);
+      for (final x in const [21, 25, 29]) {
+        px.r(x, 11, 3, 2, _sponge.$2);
+        px.p(x, 11, _sponge.$1);
+        px.p(x + 1, 12, _choco.$2);
+      }
+      _slab(px, 5, 27, 34, 16, _mint);
+      for (final x in const [7, 18, 29]) {
+        px.r(x, 30, 9, 11, _mint.$3);
+        px.r(x + 1, 31, 8, 10, _mint.$2);
+        px.r(x + 1, 31, 8, 1, _mint.$1);
+        px.p(x + 4, 33, _gold.$2);
+      }
+      px.r(4, 25, 36, 2, _cream.$2);
+      px.r(4, 25, 36, 1, _cream.$1);
+      px.r(4, 27, 36, 1, _mint.$4);
+      bowl(_blue);
+      px.r(19, 24, 7, 1, _sponge.$1);
+      px.r(20, 23, 5, 1, _oak.$2);
+      _stand(px, s.cx, s.cy, _tin, 24);
+      _snowCap(px, t, 5, 5, 34);
+      _tuft(px, t, 1, 42, alt: true);
+    case 3:
+      // Pembe tenteli tezgâh, altta camlı pasta vitrini, mikser.
+      _post(px, 4, 10, 17, _oak);
+      _post(px, 38, 10, 17, _oak);
+      px.r(6, 11, 32, 15, _cream.$3);
+      px.r(6, 11, 32, 2, _oak.$4);
+      px.r(6, 15, 32, 1, _cream.$2);
+      px.r(6, 20, 32, 1, _cream.$2);
+      _slab(px, 3, 28, 38, 15, _cream);
+      px.r(3, 40, 38, 3, _rose.$3);
+      px.r(3, 40, 38, 1, _rose.$2);
+      px.r(6, 29, 32, 10, _glass);
+      px.r(6, 34, 32, 1, _white);
+      px.r(6, 29, 32, 1, _choco.$2);
+      _cake(px, 8, 33, 6, _rose, h: 3);
+      _cake(px, 19, 33, 6, _choco, h: 3);
+      _cake(px, 30, 33, 6, _sponge, h: 3);
+      for (final x in const [8, 13, 18, 23, 28, 33]) {
+        px.r(x, 36, 3, 3, x % 2 == 0 ? _sponge.$2 : _choco.$2);
+        px.r(x, 36, 3, 1, x % 2 == 0 ? _rose.$1 : _cream.$1);
+      }
+      px.r(21, 29, 1, 10, _cream.$3);
+      px.line(8, 38, 12, 30, _glassHi);
+      px.r(2, 26, 40, 2, _pale.$2);
+      px.r(2, 26, 40, 1, _pale.$1);
+      mixer(_rose, 26);
+      bowl(_tin);
+      _stand(px, s.cx, s.cy, _cream, 25);
+      px.r(20, 25, 5, 1, _sponge.$1);
+      _awning(px, 1, 4, 42, 6, _rose, _cream, t);
+      px.r(2, 3, 40, 1, _oak.$2);
+      _snowCap(px, t, 2, 3, 40);
+    case 4:
+      // Küçük pastane: nane çatı, kek tabelası, tuğla fırın ve bakır mikser.
+      _slab(px, 4, 13, 36, 30, _cream);
+      _bricks(px, 4, 36, 36, 7, st);
+      px.r(7, 15, 30, 13, _choco.$3);
+      px.r(8, 16, 28, 11, _sponge.$3);
+      px.r(8, 16, 28, 1, _choco.$4);
+      px.r(8, 20, 28, 1, _choco.$2);
+      for (final x in const [23, 27, 31]) {
+        px.r(x, 18, 3, 2, x == 27 ? _rose.$2 : _cream.$1);
+      }
+      // Sağ altta fırın kapağı, solda sipariş gözü.
+      px.r(24, 32, 13, 10, _brick.$3);
+      px.r(25, 31, 11, 1, _brick.$2);
+      px.r(26, 34, 9, 7, _hollow);
+      px.r(27, 39, 7, 1, _fireDim);
+      px.r(7, 32, 13, 9, _choco.$2);
+      px.r(8, 33, 11, 7, _glass);
+      px.r(8, 33, 3, 2, _glassHi);
+      _cake(px, 9, 39, 4, _rose, h: 3);
+      _cake(px, 14, 39, 4, _choco, h: 3);
+      px.r(2, 28, 40, 3, _copper.$2);
+      px.r(2, 28, 40, 1, _copper.$1);
+      px.r(2, 30, 40, 1, _copper.$4);
+      mixer(_copper, 28);
+      bowl(_tin);
+      _stand(px, s.cx, s.cy, _tin, 27);
+      _roof(px, 22, 3, 13, 12, 21, _mint, t);
+      px.r(1, 13, 42, 1, _gold.$2);
+      // Tabela: kapkek.
+      _slab(px, 16, 3, 12, 10, _choco);
+      px.r(19, 9, 6, 3, _sponge.$2);
+      px.p(20, 10, _sponge.$3);
+      px.p(23, 10, _sponge.$3);
+      px.r(18, 7, 8, 2, _rose.$2);
+      px.r(19, 6, 6, 1, _rose.$1);
+      px.r(21, 5, 2, 1, _barn.$1);
+      _snowCap(px, t, 16, 2, 12);
+      // Baca.
+      _bricks(px, 34, 1, 5, 7, _brick, rowH: 2, step: 3);
+      _snowCap(px, t, 34, 0, 5);
+    default:
+      // Beyaz mermer ve altın pastane; çatıda üç katlı dev aşk pastası.
+      _slab(px, 3, 18, 38, 25, _marble);
+      px.r(3, 41, 38, 2, _gold.$2);
+      px.r(7, 19, 30, 10, _rose.$4);
+      px.r(8, 20, 28, 9, _rose.$3);
+      for (var x = 9; x < 36; x += 4) {
+        px.r(x, 20, 2, 9, _rose.$2);
+      }
+      for (final x in const [3, 36]) {
+        _slab(px, x, 18, 5, 24, _marble);
+        px.r(x, 22, 5, 1, _gold.$2);
+        px.r(x, 38, 5, 1, _gold.$2);
+      }
+      // Kemerli vitrinler.
+      for (final x in const [10, 24]) {
+        px.r(x, 33, 10, 8, _gold.$2);
+        px.r(x + 1, 32, 8, 1, _gold.$1);
+        px.r(x + 1, 33, 8, 7, _glass);
+        px.r(x + 1, 33, 2, 2, _glassHi);
+      }
+      _cake(px, 12, 39, 6, _rose, h: 4);
+      _cake(px, 26, 39, 6, _sponge, h: 4);
+      px.r(1, 29, 42, 2, _marble.$1);
+      px.r(1, 31, 42, 1, _gold.$2);
+      px.r(1, 28, 42, 1, _gold.$1);
+      mixer(_gold, 28);
+      bowl(_marble);
+      _stand(px, s.cx, s.cy, _gold, 27);
+      // Saçak ve üstünde pasta.
+      _awning(px, 1, 14, 42, 4, _rose, _marble, t);
+      px.r(1, 13, 42, 1, _gold.$2);
+      px.r(1, 13, 20, 1, _gold.$1);
+      for (final (x, y, w, h) in const [(11, 9, 22, 4), (15, 5, 14, 4)]) {
+        px.r(x, y, w, h, _rose.$1);
+        px.r(x, y, 2, h, _white);
+        px.r(x + w - 3, y, 3, h, _rose.$2);
+        px.r(x, y, w, 1, _white);
+        for (var i = 1; i < w; i += 3) {
+          px.p(x + i, y + 1, _white);
+          px.p(x + i, y + h - 1, _gold.$2);
+        }
+      }
+      _snowCap(px, t, 2, 12, 9);
+      _snowCap(px, t, 33, 12, 9);
+  }
+  px.outline(_k);
+  if (lv == 4) {
+    final f = t.dark ? px.lit : px.r;
+    f(28, 39, 3, 1, const Color(0xFFFF9A3C));
+    if (t.dark) {
+      px.lit(9, 21, 1, 1, _glowHi);
+      px.lit(9, 34, 3, 1, _glowHi);
+    }
+  }
+  if (lv == 3 && t.dark) {
+    for (var x = 7; x < 38; x += 5) {
+      px.lit(x, 30, 2, 1, _glowHi);
+    }
+  }
+  if (lv == 5) {
+    _heart(px, 22, 1, t);
+    for (var x = 4; x < 42; x += 5) {
+      _bulb(px, t, x, 18);
+    }
+    if (t.dark) {
+      px.lit(11, 33, 8, 1, _glowHi);
+      px.lit(25, 33, 8, 1, _glowHi);
     }
   }
   return px.c;

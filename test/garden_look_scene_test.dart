@@ -126,7 +126,7 @@ void main() {
           () => Future<void>.delayed(const Duration(milliseconds: 300)));
       await tester.pump(const Duration(milliseconds: 400));
     }
-    expect(find.byType(GardenHudButton), findsNWidgets(6));
+    expect(find.byType(GardenHudButton), findsNWidgets(7));
     final scene = find.byKey(const ValueKey('garden-world'));
     final box = tester.renderObject<RenderBox>(scene);
     Future<void> tap(double x, double y) async {

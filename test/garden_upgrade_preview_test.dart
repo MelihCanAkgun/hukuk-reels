@@ -5,6 +5,8 @@ import 'package:hukuk_reels/features/guide/kind_info.dart';
 import 'package:hukuk_reels/features/garden/garden_upgrade_preview.dart';
 import 'package:hukuk_reels/features/garden/garden_upgrades_panel.dart';
 
+import 'gold_finder.dart';
+
 Widget _host(Widget child) => MaterialApp(
       home: Scaffold(body: Center(child: child)),
     );
@@ -59,7 +61,7 @@ void main() {
     expect(find.textContaining('Saatte altın', findRichText: true),
         findsOneWidget);
     expect(find.textContaining('36', findRichText: true), findsOneWidget);
-    expect(find.text('1 sa 30 dk · 90 altın'), findsOneWidget);
+    expect(findGold('1 sa 30 dk · 90 altın'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -79,7 +81,7 @@ void main() {
     )));
     expect(find.text('Çit ×4'), findsOneWidget);
     expect(find.text('Yeni görünüm'), findsOneWidget);
-    expect(find.text('Anında · Toplam 24 altın'), findsOneWidget);
+    expect(findGold('Anında · Toplam 24 altın'), findsOneWidget);
   });
 
   testWidgets('panel süren inşaatları ve önerileri ayrı bölümlerde gösterir',

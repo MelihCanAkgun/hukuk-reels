@@ -3,13 +3,16 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
+import '../farm/farm_state.dart';
 import '../garden/garden_decor_any.dart';
 import '../garden/garden_time.dart';
 import '../garden/garden_look.dart';
 
-/// Market ve çanta için gündüz ışığında, mevsime uygun saat.
+/// Market ve çanta için gündüz ışığında, bahçenin görünen mevsimine uygun
+/// saat (mevsim ayarlardan seçilmiş olabilir).
 GardenTime shopTime([DateTime? now]) {
-  final t = GardenTime.at(now ?? DateTime.now());
+  final t =
+      FarmStore.instance.state.value.settings.timeAt(now ?? DateTime.now());
   return GardenTime(t.season, GardenPhase.day, t.christmas, .5);
 }
 

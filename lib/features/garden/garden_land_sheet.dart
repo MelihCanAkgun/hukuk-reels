@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../shop/gold_amount.dart';
 import '../farm/farm_building_sheet.dart';
 import '../guide/kind_info.dart';
 import '../shop/wallet_store.dart';
@@ -58,7 +59,7 @@ Future<void> showLandSheet(
                       farmCard(Text(land.blurb), selected: true),
                       Padding(
                           padding: const EdgeInsets.symmetric(vertical: 10),
-                          child: Text([
+                          child: GoldText([
                             '${land.price} altın',
                             'Bahçe Sv ${land.minLevel}',
                             if (neighbor != null) 'Önce ${neighbor.label}'
@@ -68,7 +69,7 @@ Future<void> showLandSheet(
                             style: const TextStyle(color: Color(0xff963a19))),
                       FilledButton(
                           onPressed: busy || blocker != null ? null : buy,
-                          child: Text(busy
+                          child: GoldText(busy
                               ? 'Alınıyor…'
                               : armed && blocker == null
                                   ? '${land.price} altına onayla'

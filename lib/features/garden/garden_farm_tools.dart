@@ -558,9 +558,13 @@ class GardenHudButton extends StatelessWidget {
     this.badge,
     this.alert = false,
     this.color = const Color(0xFFB07A4C),
+    this.extent = size,
   });
 
   static const double size = 38;
+
+  /// Düğmenin kenarı; tablette ve yatayda büyür.
+  final double extent;
   final Widget icon;
   final String label;
   final VoidCallback onTap;
@@ -576,8 +580,8 @@ class GardenHudButton extends StatelessWidget {
         onTap: onTap,
         child: Stack(clipBehavior: Clip.none, children: [
           Container(
-            width: size,
-            height: size,
+            width: extent,
+            height: extent,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: color,

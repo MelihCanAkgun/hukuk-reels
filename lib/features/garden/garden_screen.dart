@@ -18,7 +18,10 @@ import '../farm/farm_store_sheet.dart';
 import '../farm/farm_orders_sheet.dart';
 import '../farm/farm_icon.dart';
 import '../farm/farm_crops_art.dart';
+import '../farm/farm_merchant_sheet.dart';
 import '../farm/farm_rules.dart';
+import '../farm/farm_settings.dart';
+import '../farm/farm_settings_sheet.dart';
 import '../farm/farm_state.dart';
 import '../farm/farm_visitor_sheet.dart';
 import '../farm/quest_book.dart';
@@ -27,6 +30,7 @@ import '../guide/kind_info.dart';
 import 'garden_farm.dart';
 import '../shop/bag_sheet.dart';
 import '../shop/earn.dart';
+import '../shop/gold_amount.dart';
 import '../shop/gold_pill.dart';
 import '../shop/shop_catalog.dart';
 import 'garden_decor_badges.dart';
@@ -51,6 +55,8 @@ import 'garden_facing.dart';
 import 'garden_look.dart';
 import 'garden_decor_obstacles.dart' show paintScaffold, paintCollectBubble;
 import 'garden_edit.dart';
+import 'garden_hud_layout.dart';
+import 'garden_placement_pad.dart';
 import 'garden_select_bar.dart';
 import 'garden_extras.dart' show kHiveSpot;
 import 'garden_farm_life.dart';
@@ -68,7 +74,7 @@ import 'garden_critters_water.dart';
 import 'garden_critters_young.dart';
 import 'garden_level_up.dart';
 import 'garden_life.dart';
-import 'garden_look_art_ranch.dart' show paintFruitOverlay;
+import 'garden_look_art_ranch.dart' show kRestingVariant, paintFruitOverlay;
 import 'garden_weather.dart';
 import 'garden_shop_kinds.dart';
 import 'garden_sync.dart';
@@ -130,7 +136,29 @@ class _GardenScreenState extends State<GardenScreen>
   late final GardenSyncApi _sync = widget.sync ?? GardenSync.instance;
   late final List<GardenGift> _gifts = widget.gifts ?? visibleGardenGifts();
   late final Random _rng = widget.random ?? Random();
-  late GardenTime _time = GardenTime.at(widget.clock());
+  late GardenTime _time = _timeNow();
+
+  /// Bahçe saati: gerçek saat, mevsim bahçe ayarından.
+  GardenTime _timeNow() =>
+      (_farm.state.value.loaded ? _farm.state.value.settings : _lastSettings)
+          .timeAt(widget.clock());
+
+  /// Son bilinen ayar: açılışta durum gelene dek yanlış mevsim görünmesin.
+  static var _lastSettings = const FarmSettings();
+
+  /// Saat ya da ayar değişti: sahne yeni mevsimle yeniden pişer.
+  void _applyTime() {
+    final now = _timeNow();
+    if (now == _time) return;
+    final turned = now.season != _time.season;
+    _time = now;
+    _weatherCheck = 0;
+    _load();
+    if (turned && _art != null && _elapsed > 3) {
+      _sfx('season_chime', _audio.view.center.dx, _audio.view.center.dy);
+    }
+  }
+
   late final _fx = _GardenFx(_rng);
   late final _audio = GardenAudio(_rng);
   late final _critters = GardenCritters(
@@ -312,10 +340,10 @@ class _GardenScreenState extends State<GardenScreen>
     });
   }
 
-  Widget _toast(MediaQueryData mq) => Positioned(
+  Widget _toast(GardenHudLayout hud) => Positioned(
         left: 0,
         right: 0,
-        top: mq.padding.top + 78,
+        top: hud.toastTop,
         child: IgnorePointer(
           child: Center(
             child: AnimatedSwitcher(
@@ -331,7 +359,7 @@ class _GardenScreenState extends State<GardenScreen>
                         color: const Color(0xE63A1F12),
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: Text(
+                      child: GoldText(
                         _toastText!,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
@@ -352,6 +380,71 @@ class _GardenScreenState extends State<GardenScreen>
   late InventoryItem _placementStock;
 
   bool get _canConfirm => _edit.ghostValid && !_coversPlaque(_placement!.item);
+
+  GardenMagnet get _magnet => GardenMagnet.forZoom(_u);
+
+  /// Hayaleti parmağa götürür; yeni bir hizaya yapışınca hafifçe tıkırdar.
+  void _dragTo(Offset screen) {
+    final x = _edit.ghostX, y = _edit.ghostY, valid = _edit.ghostValid;
+    _edit.updateDrag(_screenToVillage(screen), _layout.village, _layout.items,
+        winter: _time.winter, magnet: _magnet);
+    _afterGhost(x, y, valid);
+  }
+
+  void _afterGhost(int x, int y, bool valid) {
+    if (_edit.ghostX == x && _edit.ghostY == y) return;
+    if (_edit.guides.isNotEmpty) {
+      _sfx('place_snap', _edit.ghostX.toDouble(),
+          _layout.worldY(_edit.ghostY).toDouble());
+    }
+    if (_placement != null) setState(() {});
+    _repaint.value++;
+  }
+
+  /// Ok düğmesi: eşya bir adım kayar, ekrandan çıkarsa kamera izler.
+  void _nudge(int dx, int dy) {
+    if (_placement == null || _placement!.busy || !_edit.isDragging) return;
+    final x = _edit.ghostX, y = _edit.ghostY, valid = _edit.ghostValid;
+    if (!_edit.nudge(dx, dy, _layout.village, _layout.items,
+        winter: _time.winter)) {
+      _sfx('fence_tap', x.toDouble(), _layout.worldY(y).toDouble(), gain: .4);
+      return;
+    }
+    _afterGhost(x, y, valid);
+    final at = Offset(_edit.ghostX.toDouble(),
+                _layout.worldY(_edit.ghostY).toDouble()) *
+            _u +
+        _pan;
+    final keep = Offset(at.dx.clamp(70.0, max(70.0, _view.width - 70)),
+        at.dy.clamp(110.0, max(110.0, _view.height - 110)));
+    if (keep != at) {
+      _pan = _clamp(_pan + keep - at, _u);
+      _camChanged();
+    }
+  }
+
+  /// "Taşı": eşya (seçili sıradaysa bütün sıra) elde kalır; parmak ekranın
+  /// herhangi bir yerinden sürükler, oklar ince ayar yapar, onayla biter.
+  void _startMove(GardenItem it) {
+    if (_placement != null || _edit.isDragging || _upBusy) return;
+    _chain = null;
+    _armed = null;
+    _upOpen = _levelOpen = false;
+    if (!_beginDrag(it, Offset(it.x.toDouble(), _layout.worldY(it.y) + 0.0))) {
+      return;
+    }
+    _suppressTap = false;
+    _pressPointer = null;
+    _placement = GardenPlacement.move(_edit, level: _shownLevel(it));
+    setState(() {});
+    unawaited(showGuide(context, 'placement'));
+  }
+
+  void _cancelPlacement() => setState(() {
+        _pressPointer = null;
+        _edit.cancelDrag();
+        _placement = null;
+      });
 
   void _lift(GardenItem it, Offset finger) {
     _edit.startDrag(it, finger, _layout.village, _layout.items,
@@ -422,6 +515,7 @@ class _GardenScreenState extends State<GardenScreen>
     }, level: inv.shownLevel(_nowMs));
     _ensureExtras();
     setState(() {});
+    unawaited(showGuide(context, 'placement'));
   }
 
   /// Önizlenen eşyanın çantadaki kaydı: önce aynı kayıt, yoksa aynı tür ve
@@ -437,7 +531,7 @@ class _GardenScreenState extends State<GardenScreen>
   /// Önizlenen eşya çantadan başka yolla çıktıysa önizlemeyi kapat.
   void _dropStalePlacement() {
     final p = _placement;
-    if (p == null || p.busy || _placementInv() != null) return;
+    if (p == null || p.moving || p.busy || _placementInv() != null) return;
     _edit.cancelDrag();
     _placement = null;
     _pressPointer = null;
@@ -450,6 +544,11 @@ class _GardenScreenState extends State<GardenScreen>
         placement.busy ||
         !_canConfirm ||
         _pressPointer != null) {
+      return;
+    }
+    if (placement.moving) {
+      setState(() => _placement = null);
+      _finishDrag();
       return;
     }
     final it = placement.item;
@@ -481,16 +580,15 @@ class _GardenScreenState extends State<GardenScreen>
     final it = p.item;
     return GardenSelectBar(
       title: it.spec.label,
-      subtitle: p.busy ? 'Yerleştiriliyor' : 'Sürükle',
+      subtitle: p.busy
+          ? 'Yerleştiriliyor'
+          : _canConfirm
+              ? 'Sürükle ya da yere dokun'
+              : 'Buraya sığmıyor',
       onClose: () {
-        if (p.busy) return;
-        setState(() {
-          _pressPointer = null;
-          _edit.cancelDrag();
-          _placement = null;
-        });
+        if (!p.busy) _cancelPlacement();
       },
-      onRotate: p.busy || facingCycle(it.kind).length < 2
+      onRotate: p.busy || p.moving || facingCycle(it.kind).length < 2
           ? null
           : () {
               setState(() {
@@ -855,12 +953,39 @@ class _GardenScreenState extends State<GardenScreen>
       final n = st.stat('order');
       if (_orderCount case final old? when n > old) _cartDue = true;
       _orderCount = n;
+      _rememberSettings(st.settings);
     }
-    _ensureFarmArt();
+    _applyTime();
+    _ensureExtras();
     _refreshMarks();
     unawaited(_growFruit());
     _repaint.value++;
     setState(() {});
+  }
+
+  static const _seasonKey = 'garden_season_v1';
+  void _rememberSettings(FarmSettings next) {
+    if (next == _lastSettings) return;
+    if (next.weather != _lastSettings.weather) _weatherCheck = 0;
+    final season = next.season != _lastSettings.season;
+    _lastSettings = next;
+    if (season) {
+      SharedPreferences.getInstance()
+          .then((p) => p.setString(_seasonKey, next.season?.name ?? 'auto'))
+          .ignore();
+    }
+  }
+
+  /// Uygulama yeni açıldı: durum gelene dek son seçilen mevsim.
+  Future<void> _recallSeason() async {
+    try {
+      final id = (await SharedPreferences.getInstance()).getString(_seasonKey);
+      if (!mounted || id == null || _farm.state.value.loaded) return;
+      _lastSettings = FarmSettings.fromJson({'season': id});
+      _applyTime();
+    } catch (_) {
+      // Kayıt okunamazsa takvim mevsimi görünür.
+    }
   }
 
   void _ensureFarmArt() {
@@ -909,7 +1034,9 @@ class _GardenScreenState extends State<GardenScreen>
         scarecrowLevel: _scarecrowLevelNear(it),
         upgrading: _upgradingUid(it.uid));
     // Sayfanın kendi rehberiyle üst üste gelmesin diye kapanınca.
-    if (mounted &&
+    if (mounted && it.kind == 'pastryTable') {
+      unawaited(showGuide(context, 'pastry'));
+    } else if (mounted &&
         kMachines.contains(it.kind) &&
         _farm.state.value.queueOf(it.uid).isNotEmpty) {
       unawaited(showGuide(context, 'queue'));
@@ -965,9 +1092,12 @@ class _GardenScreenState extends State<GardenScreen>
   bool _fruitBusy = false;
   Future<void> _growFruit() async {
     if (_fruitBusy || !_farm.state.value.loaded) return;
+    final settings = _farm.state.value.settings;
     _fruitBusy = true;
     try {
       for (final kind in kFruitBuildings) {
+        // Mevsiminde değil: ağaç dinlenir.
+        if (!settings.grows(recipesOf(kind).first.id, _time.season)) continue;
         for (final it in _layout.itemsOfKind(kind)) {
           final tried = _fruitTried[it.uid];
           if (!it.uid.startsWith('shop-') ||
@@ -1127,7 +1257,9 @@ class _GardenScreenState extends State<GardenScreen>
             FarmTool.sickle =>
               it.kind == kCropPlot || kFruitBuildings.contains(it.kind)
                   ? 'bush_rustle'
-                  : 'heart_pop',
+                  : it.kind == 'pastryTable'
+                      ? 'cake_ding'
+                      : 'heart_pop',
           },
           x: c.dx,
           y: c.dy,
@@ -1160,10 +1292,14 @@ class _GardenScreenState extends State<GardenScreen>
     _repaint.value++;
   }
 
-  /// Sol alttaki Ambar düğmesinin ortası (ekran).
-  Offset get _barnCenter => Offset(10 + GardenHudButton.size / 2,
-      _view.height - _bottomInset - 10 - GardenHudButton.size / 2);
-  double _bottomInset = 0;
+  /// Ambar düğmesinin ortası (ekran).
+  Offset get _barnCenter {
+    final box = _barnKey.currentContext?.findRenderObject();
+    if (box is RenderBox && box.hasSize) {
+      return box.localToGlobal(box.size.center(Offset.zero));
+    }
+    return Offset(29, _view.height - 29);
+  }
 
   void _endStroke() {
     final k = _stroke;
@@ -1389,7 +1525,7 @@ class _GardenScreenState extends State<GardenScreen>
   }
 
   /// Tarlanın yanındaki tepsi; kamera kayınca tarlayla birlikte gider.
-  Widget? _trayLayer(MediaQueryData mq) {
+  Widget? _trayLayer(GardenHudLayout hud) {
     final data = _trayData();
     if (data == null) return null;
     final (it, items, status) = data;
@@ -1401,8 +1537,7 @@ class _GardenScreenState extends State<GardenScreen>
               Rect.fromLTRB(it.x - 15, _layout.worldY(it.y) - 24, it.x + 15,
                       _layout.worldY(it.y) + 2)
                   .scaled(_u, _pan),
-              EdgeInsets.only(
-                  top: mq.padding.top + 50, bottom: mq.padding.bottom + 66)),
+              EdgeInsets.only(top: hud.top + 42, bottom: hud.bottom + 56)),
           child: child,
         ),
         // Sürüklerken görünmez ama ağaçta kalır: parmak hâlâ ona bağlı.
@@ -1542,95 +1677,124 @@ class _GardenScreenState extends State<GardenScreen>
 
   // ── Alt düğmeler ──
 
-  bool get _hudAway =>
-      _sel != null ||
+  bool _hudAway(GardenHudLayout hud) =>
+      // Yan sütunlar ortadaki seçim çubuğuyla çakışmaz, yerinde kalır.
+      (_sel != null && !hud.rails) ||
       _placement != null ||
       _edit.isDragging ||
       (_stroke != null && _stroke!.tool != FarmTool.sickle);
 
-  Widget _hud(MediaQueryData mq, List<UpgradeGroup> groups) {
+  /// Ambar düğmesi: toplanan ürünler oraya uçar.
+  final _barnKey = GlobalKey();
+
+  /// Dikeyde altta tek sıra; yatayda baş parmakların altında iki yan sütun
+  /// (garden_hud_layout.dart).
+  Widget _hud(GardenHudLayout hud, List<UpgradeGroup> groups) {
     final st = _farm.state.value;
     final ready = groups.fold<int>(0, (sum, g) => sum + g.startableCount);
     final orders = st.fillableOrders(_farm.now());
     final quests = st.loaded ? st.claimable(_layout.kinds) : 0;
     final full = st.loaded && st.free <= 0;
     String? count(int n) => n > 0 ? '${min(n, 99)}' : null;
-    final away = _hudAway;
+    final away = _hudAway(hud);
     final duration =
         _reduced ? Duration.zero : const Duration(milliseconds: 180);
-    const gap = SizedBox(width: 7);
-    return Positioned(
-      left: 10,
-      right: 10,
-      bottom: mq.padding.bottom + 10,
-      child: IgnorePointer(
-        ignoring: away,
-        child: ExcludeSemantics(
-          excluding: away,
-          child: AnimatedSlide(
-            offset: Offset(0, away ? 1.6 : 0),
-            duration: duration,
-            child: AnimatedOpacity(
-              opacity: away ? 0 : 1,
+    final size = hud.button, icon = hud.icon;
+    final barn = ValueListenableBuilder<int>(
+      key: _barnKey,
+      valueListenable: _barnBump,
+      builder: (_, n, child) => TweenAnimationBuilder<double>(
+        key: ValueKey(n),
+        tween: Tween(begin: n == 0 ? 1 : 1.16, end: 1),
+        duration: const Duration(milliseconds: 160),
+        builder: (_, k, child) => Transform.scale(scale: k, child: child),
+        child: child,
+      ),
+      child: GardenHudButton(
+          extent: size,
+          icon: FarmUiIcon('barn', size: icon),
+          label: full ? 'Ambar, dolu' : 'Ambar',
+          badge: full ? '!' : null,
+          alert: true,
+          onTap: _openStore),
+    );
+    final left = [
+      barn,
+      GardenHudButton(
+          extent: size,
+          icon: FarmUiIcon('orders', size: icon),
+          label: 'Siparişler',
+          badge: count(orders),
+          onTap: () => showFarmOrdersSheet(context)),
+      GardenHudButton(
+          extent: size,
+          icon: FarmUiIcon('quests', size: icon),
+          label: 'Görevler',
+          badge: count(quests),
+          onTap: () => showQuestBook(context)),
+    ];
+    final hammer = GardenHudButton(
+        extent: size,
+        icon: FarmUiIcon('hammer', size: icon),
+        label: 'Yükseltmeler',
+        badge: _upOpen ? null : count(ready),
+        color: _upOpen ? const Color(0xFFFFCB45) : const Color(0xFFB07A4C),
+        onTap: () => setState(() {
+              _levelOpen = false;
+              _upOpen = !_upOpen;
+            }));
+    final right = [
+      GardenHudButton(
+          extent: size,
+          icon: FarmUiIcon('cart', size: icon),
+          label: 'Pazar',
+          color: const Color(0xFFD9483B),
+          onTap: _openShop),
+      GardenHudButton(
+          extent: size,
+          icon: FarmUiIcon('bag', size: icon),
+          label: 'Çanta',
+          onTap: () => showBag(context, onPlace: _placeFromBag)),
+    ];
+    Widget group(List<Widget> children, Offset out) => IgnorePointer(
+          ignoring: away,
+          child: ExcludeSemantics(
+            excluding: away,
+            child: AnimatedSlide(
+              offset: away ? out : Offset.zero,
               duration: duration,
-              child: Row(children: [
-                ValueListenableBuilder<int>(
-                  valueListenable: _barnBump,
-                  builder: (_, n, child) => TweenAnimationBuilder<double>(
-                    key: ValueKey(n),
-                    tween: Tween(begin: n == 0 ? 1 : 1.16, end: 1),
-                    duration: const Duration(milliseconds: 160),
-                    builder: (_, k, child) =>
-                        Transform.scale(scale: k, child: child),
-                    child: child,
-                  ),
-                  child: GardenHudButton(
-                      icon: const FarmUiIcon('barn', size: 24),
-                      label: full ? 'Ambar, dolu' : 'Ambar',
-                      badge: full ? '!' : null,
-                      alert: true,
-                      onTap: _openStore),
-                ),
-                gap,
-                GardenHudButton(
-                    icon: const FarmUiIcon('orders', size: 24),
-                    label: 'Siparişler',
-                    badge: count(orders),
-                    onTap: () => showFarmOrdersSheet(context)),
-                gap,
-                GardenHudButton(
-                    icon: const FarmUiIcon('quests', size: 24),
-                    label: 'Görevler',
-                    badge: count(quests),
-                    onTap: () => showQuestBook(context)),
-                gap,
-                GardenHudButton(
-                    icon: const FarmUiIcon('hammer', size: 24),
-                    label: 'Yükseltmeler',
-                    badge: _upOpen ? null : count(ready),
-                    color: _upOpen
-                        ? const Color(0xFFFFCB45)
-                        : const Color(0xFFB07A4C),
-                    onTap: () => setState(() {
-                          _levelOpen = false;
-                          _upOpen = !_upOpen;
-                        })),
-                const Spacer(),
-                GardenHudButton(
-                    icon: const FarmUiIcon('cart', size: 24),
-                    label: 'Pazar',
-                    color: const Color(0xFFD9483B),
-                    onTap: _openShop),
-                gap,
-                GardenHudButton(
-                    icon: const FarmUiIcon('bag', size: 24),
-                    label: 'Çanta',
-                    onTap: () => showBag(context, onPlace: _placeFromBag)),
-              ]),
+              child: AnimatedOpacity(
+                opacity: away ? 0 : 1,
+                duration: duration,
+                child: Flex(
+                    direction: hud.rails ? Axis.vertical : Axis.horizontal,
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: hud.gap,
+                    children: children),
+              ),
             ),
           ),
-        ),
-      ),
+        );
+    return Positioned(
+      left: hud.left,
+      right: hud.right,
+      top: hud.rails ? hud.top + hud.corner + 8 : null,
+      bottom: hud.bottom,
+      child: hud.rails
+          ? Row(children: [
+              Align(
+                  alignment: hud.railAlign,
+                  child: group(left, const Offset(-1.6, 0))),
+              const Spacer(),
+              Align(
+                  alignment: hud.railAlign,
+                  child: group([hammer, ...right], const Offset(1.6, 0))),
+            ])
+          : Row(children: [
+              group([...left, hammer], const Offset(0, 1.6)),
+              const Spacer(),
+              group(right, const Offset(0, 1.6)),
+            ]),
     );
   }
 
@@ -1680,6 +1844,19 @@ class _GardenScreenState extends State<GardenScreen>
     );
   }
 
+  /// Mevsimi olmayan, işi de sürmeyen meyve ağacı dinlenir (yapraksız).
+  GardenItem _lookOf(GardenItem it) {
+    if (!kFruitBuildings.contains(it.kind)) return it;
+    final st = _farm.state.value;
+    if (!st.loaded ||
+        _farm.jobFor(it.uid) != null ||
+        st.settings.grows(recipesOf(it.kind).first.id, _time.season)) {
+      return it;
+    }
+    return GardenItem(it.uid, it.kind, it.x, it.y,
+        variant: kRestingVariant, dir: it.dir);
+  }
+
   /// Görünümleri ve inşaat iskelelerini arka planda pişirir.
   void _ensureExtras() {
     final art = _art;
@@ -1687,9 +1864,9 @@ class _GardenScreenState extends State<GardenScreen>
     _ensureFarmArt();
     art.ensureLooks([
       for (final it in _layout.items) ...[
-        (it, _shownLevel(it)),
+        (_lookOf(it), _shownLevel(it)),
         if (_invByUid[it.uid] case final i? when i.upgrading(_nowMs))
-          (it, i.level),
+          (_lookOf(it), i.level),
       ],
       if (_placement case final p?)
         for (final dir in facingCycle(p.item.kind))
@@ -2092,6 +2269,9 @@ class _GardenScreenState extends State<GardenScreen>
   // Uzun basma ve sürükleme işaretçi takibi (ekran/görünüm koordinatı).
   final _pointers = <int>{};
   int? _pressPointer;
+
+  /// Yerleştirirken parmak henüz sürüklemedi (kalkarsa dokunuş sayılır).
+  bool _placeTap = false;
   Offset _pressDownScreen = Offset.zero;
   Offset _dragScreen = Offset.zero;
   bool _suppressTap = false;
@@ -2209,7 +2389,9 @@ class _GardenScreenState extends State<GardenScreen>
         }
       }));
     });
-    _edit.owned = _layout.owned;
+    _edit
+      ..owned = _layout.owned
+      ..avoid = _coversPlaque;
     _lands.addListener(_onSyncChanged);
     _fx.relayout(_layout);
     _life.relayout(_layout);
@@ -2232,6 +2414,7 @@ class _GardenScreenState extends State<GardenScreen>
     _sync.startPolling();
     unawaited(_sync.refresh());
     _load();
+    if (!_farm.state.value.loaded) unawaited(_recallSeason());
     _refreshPlants();
     if (_sync case final GardenSync g) {
       // Açılışta kumbara zaten tazelenir; bu sürümden sonraki her değişiklik
@@ -2269,11 +2452,7 @@ class _GardenScreenState extends State<GardenScreen>
         unawaited(_farm.refresh());
       }
       _refreshPlants();
-      final now = GardenTime.at(widget.clock());
-      if (now != _time) {
-        _time = now;
-        _load();
-      }
+      _applyTime();
     });
   }
 
@@ -2450,7 +2629,14 @@ class _GardenScreenState extends State<GardenScreen>
     _layout = next;
     _edit.owned = next.owned;
     if (_placement case final p? when !p.busy) {
-      _lift(p.item, _screenToVillage(_dragScreen));
+      if (p.moving && next.itemByUid(p.item.uid) == null) {
+        // Öteki oyuncu taşınan eşyayı kaldırdı.
+        _edit.cancelDrag();
+        _placement = null;
+        _pressPointer = null;
+      } else {
+        _edit.revalidate(next.village, next.items, winter: _time.winter);
+      }
     }
     _ensureSprites();
     _cat.updateLayout(_layout);
@@ -2511,7 +2697,8 @@ class _GardenScreenState extends State<GardenScreen>
     if (_weatherCheck > 0) return;
     _weatherCheck = 2;
     final prev = _weather;
-    final w = GardenWeather.at(widget.clock(), _time.season, day: !_time.dark);
+    final w = GardenWeather.at(widget.clock(), _time.season,
+        day: !_time.dark, mode: _farm.state.value.settings.weather);
     _weather = w;
     _audio.rain = w.rain;
     _audio.storm = w.storm;
@@ -2606,11 +2793,17 @@ class _GardenScreenState extends State<GardenScreen>
   /// alttaki eşyalar seçim çubuğunun altında kalmasın, dokunulabilsin.
   static const _bottomPad = 64.0;
 
+  /// Yatay düzende kenardaki eşya yan düğmelerin altından bu kadar çıkar.
+  double _sidePad = 0;
+
   Offset _clamp(Offset p, double u) {
-    double c(double v, double size, double view, [double pad = 0]) =>
-        size <= view ? (view - size) / 2 : v.clamp(view - size - pad, 0.0);
+    double c(double v, double size, double view,
+            [double pad = 0, double lead = 0]) =>
+        size + lead <= view
+            ? (view - size) / 2
+            : v.clamp(view - size - pad, lead);
     return Offset(
-      c(p.dx, _layout.w * u, _view.width),
+      c(p.dx, _layout.w * u, _view.width, _sidePad, _sidePad),
       c(p.dy, _layout.h * u, _view.height, _bottomPad),
     );
   }
@@ -2763,14 +2956,7 @@ class _GardenScreenState extends State<GardenScreen>
         if (next != _pan) {
           _pan = next;
           changed = true;
-          final valid = _placement != null && _canConfirm;
-          _edit.updateDrag(
-            _screenToVillage(_dragScreen),
-            _layout.village,
-            _layout.items,
-            winter: _time.winter,
-          );
-          if (_placement != null && valid != _canConfirm) setState(() {});
+          _dragTo(_dragScreen);
         }
       }
       if (changed) _camChanged();
@@ -2825,8 +3011,9 @@ class _GardenScreenState extends State<GardenScreen>
     if (_placement case final p?) {
       if (p.busy) return;
       _pressPointer = e.pointer;
-      _dragScreen = e.localPosition;
-      _lift(p.item, _screenToVillage(_dragScreen));
+      _pressDownScreen = _dragScreen = e.localPosition;
+      _placeTap = true;
+      _edit.regrab(_screenToVillage(_dragScreen));
       return;
     }
     if (_edit.isDragging || _art == null || _u <= 0) return;
@@ -2852,15 +3039,13 @@ class _GardenScreenState extends State<GardenScreen>
     _dragScreen = e.localPosition;
     if (_stroke != null) return _strokeTo(e.localPosition);
     if (_edit.isDragging) {
-      final valid = _placement != null && _canConfirm;
-      _edit.updateDrag(
-        _screenToVillage(e.localPosition),
-        _layout.village,
-        _layout.items,
-        winter: _time.winter,
-      );
-      if (_placement != null && valid != _canConfirm) setState(() {});
-      _repaint.value++;
+      if (_placement != null && _placeTap) {
+        if ((e.localPosition - _pressDownScreen).distance < kEditMoveSlop) {
+          return;
+        }
+        _placeTap = false;
+      }
+      _dragTo(e.localPosition);
       return;
     }
     if ((e.localPosition - _pressDownScreen).distance >= kEditMoveSlop) {
@@ -2879,10 +3064,7 @@ class _GardenScreenState extends State<GardenScreen>
         final world = _screenToWorld(_pressDownScreen);
         final item = _findMovableAt(world);
         if (item != null && _beginDrag(item, world)) {
-          _edit.updateDrag(
-              _screenToVillage(e.localPosition), _layout.village, _layout.items,
-              winter: _time.winter);
-          _repaint.value++;
+          _dragTo(e.localPosition);
           return;
         }
       }
@@ -2893,7 +3075,16 @@ class _GardenScreenState extends State<GardenScreen>
   void _pointerUp(PointerUpEvent e) {
     _pointers.remove(e.pointer);
     if (_placement != null) {
-      if (e.pointer == _pressPointer) _pressPointer = null;
+      if (e.pointer != _pressPointer) return;
+      _pressPointer = null;
+      if (_placeTap && _edit.isDragging) {
+        // Dokunuş: eşya dokunulan yere gelir.
+        final x = _edit.ghostX, y = _edit.ghostY, valid = _edit.ghostValid;
+        _edit.jumpTo(_screenToVillage(e.localPosition), _layout.village,
+            _layout.items, _magnet,
+            winter: _time.winter);
+        _afterGhost(x, y, valid);
+      }
       return;
     }
     if (e.pointer != _pressPointer) {
@@ -3313,6 +3504,11 @@ class _GardenScreenState extends State<GardenScreen>
         _select(null);
         unawaited(showBalloonSheet(context));
         return;
+      case MerchantHit():
+        _chain = null;
+        _select(null);
+        unawaited(showMerchantSheet(context));
+        return;
       case AnimalHit(:final uid):
         _chain = null;
         if (l.itemByUid(uid) case final it?) _tapFarm(it);
@@ -3583,6 +3779,9 @@ class _GardenScreenState extends State<GardenScreen>
           GardenSelectAction(
               Icons.linear_scale_rounded, 'Sıra', () => _selectRow(it),
               badge: '${row.length} parça'),
+        if (it.spec.movable && !upgrading)
+          GardenSelectAction(
+              Icons.open_with_rounded, 'Taşı', () => _startMove(it)),
         if (shop || _adoptable(it))
           GardenSelectAction(Icons.backpack_rounded, 'Çantaya', () {
             unawaited(_stashSelected());
@@ -4212,7 +4411,8 @@ class _GardenScreenState extends State<GardenScreen>
     return Scaffold(
       backgroundColor: gardenGroundColor(_time),
       body: LayoutBuilder(builder: (context, box) {
-        _bottomInset = mq.padding.bottom;
+        final hud = GardenHudLayout.of(box.biggest, mq.padding);
+        _sidePad = hud.sidePad;
         _setView(box.biggest, mq.devicePixelRatio);
         return Stack(children: [
           Positioned.fill(
@@ -4250,28 +4450,39 @@ class _GardenScreenState extends State<GardenScreen>
             ),
           ),
           Positioned(
-            left: 10,
-            top: mq.padding.top + 8,
+            left: hud.left,
+            top: hud.top,
             child: Pressable(
               semanticLabel: 'Kapat',
               onTap: () => Navigator.of(context).maybePop(),
               child: Container(
-                width: 38,
-                height: 38,
+                width: hud.corner,
+                height: hud.corner,
                 decoration: BoxDecoration(
                   color: const Color(0xFFB07A4C),
                   border: Border.all(color: const Color(0xFF7A4A2E), width: 2),
                   borderRadius: BorderRadius.circular(6),
                 ),
-                child: const Icon(Icons.close_rounded, color: _ink, size: 22),
+                child: Icon(Icons.close_rounded,
+                    color: _ink, size: hud.corner * .58),
               ),
             ),
           ),
           if (_placement == null)
             Positioned(
-              right: 10,
-              top: mq.padding.top + 8,
-              left: 58,
+              left: hud.left + hud.corner + hud.gap,
+              top: hud.top,
+              child: GardenHudButton(
+                  extent: hud.corner,
+                  icon: FarmUiIcon('settings', size: hud.cornerIcon),
+                  label: 'Bahçe ayarları',
+                  onTap: () => showFarmSettings(context)),
+            ),
+          if (_placement == null)
+            Positioned(
+              right: hud.right,
+              top: hud.top,
+              left: hud.left + 2 * (hud.corner + hud.gap) + 3,
               child: Align(
                   alignment: Alignment.centerRight,
                   child: FittedBox(
@@ -4298,18 +4509,18 @@ class _GardenScreenState extends State<GardenScreen>
             ),
           if (_placement == null && !_levelOpen && !_upOpen)
             Positioned(
-              left: 10,
-              right: 10,
-              top: mq.padding.top + 50,
+              left: hud.tickerLeft,
+              right: hud.tickerRight,
+              top: hud.tickerTop,
               child: const Align(
                   alignment: Alignment.topCenter, child: QuestTicker()),
             ),
-          if (_placement == null) _hud(mq, groups),
+          if (_placement == null) _hud(hud, groups),
           if (_levelOpen)
             Positioned(
-              right: 10,
-              top: mq.padding.top + 52,
-              bottom: mq.padding.bottom + 58,
+              right: hud.panelRight,
+              top: hud.top + hud.corner + 6,
+              bottom: hud.panelBottom,
               child: Align(
                 alignment: Alignment.topRight,
                 child: ListenableBuilder(
@@ -4324,9 +4535,9 @@ class _GardenScreenState extends State<GardenScreen>
             ),
           if (_upOpen)
             Positioned(
-              right: 10,
-              top: mq.padding.top + 52,
-              bottom: mq.padding.bottom + 58,
+              right: hud.panelRight,
+              top: hud.top + hud.corner + 6,
+              bottom: hud.panelBottom,
               child: Align(
                 alignment: Alignment.topRight,
                 child: GardenUpgradesPanel(
@@ -4347,7 +4558,7 @@ class _GardenScreenState extends State<GardenScreen>
                 ),
               ),
             ),
-          if (_trayLayer(mq) case final tray?) tray,
+          if (_trayLayer(hud) case final tray?) tray,
           Positioned.fill(
             child: IgnorePointer(
               child: RepaintBoundary(
@@ -4357,23 +4568,29 @@ class _GardenScreenState extends State<GardenScreen>
               ),
             ),
           ),
-          _toast(mq),
-          if (_upPreview() case final pv?)
+          _toast(hud),
+          if (_placement case final p?)
             Positioned(
-              left: 10,
-              right: 10,
-              bottom: mq.padding.bottom + 66,
-              child: IgnorePointer(child: Center(child: pv)),
+              right: hud.right,
+              bottom: hud.rails ? hud.bottom : hud.bottom + 62,
+              child: GardenPlacementPad(
+                  cell: hud.pad, onNudge: p.busy ? (_, __) {} : _nudge),
             ),
           if (_selBar() case final bar?)
             Positioned(
-              left: 10,
-              right: 10,
-              bottom: mq.padding.bottom + 10,
+              left: hud.left,
+              right: hud.right,
+              bottom: hud.bottom,
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 420),
-                  child: bar,
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    if (_upPreview() case final pv?)
+                      Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: IgnorePointer(child: pv)),
+                    bar,
+                  ]),
                 ),
               ),
             )
@@ -4381,7 +4598,7 @@ class _GardenScreenState extends State<GardenScreen>
             Positioned(
               left: 0,
               right: 0,
-              bottom: mq.padding.bottom + 58,
+              bottom: hud.rails ? hud.bottom : hud.bottom + 48,
               child: IgnorePointer(
                 child: Center(
                   child: Container(
@@ -4563,9 +4780,35 @@ class _GardenPainter extends CustomPainter {
     canvas.restore();
   }
 
+  /// Yatayda kamera kenardan biraz taşar: orada zeminin aynası görünür.
+  void _drawSides(Canvas canvas, GardenLayout l) {
+    final w = l.w.toDouble(), pad = min(w, s._sidePad / s._minU + 2);
+    for (final (src, axis) in [(0.0, 0.0), (w - pad, 2 * w)]) {
+      final r = Rect.fromLTWH(src, 0, pad, l.h.toDouble());
+      canvas.save();
+      canvas.translate(axis, 0);
+      canvas.scale(-1, 1);
+      canvas.drawImageRect(art.background, r, r, _img);
+      canvas.restore();
+    }
+  }
+
+  static final _guidePaint = Paint()..color = const Color(0xE6FFF1A8);
+
   void _drawGhostFootprint(Canvas canvas, GardenLayout l) {
     for (final fp in s._edit.ghostFootprints) {
       _ghostRect(canvas, l, fp);
+    }
+    // Komşuyla aynı hizada: kesikli çizgi.
+    for (final g in s._edit.guides) {
+      for (var a = g.from; a < g.to; a += 5) {
+        final len = min(3.0, g.to - a);
+        canvas.drawRect(
+            g.vertical
+                ? Rect.fromLTWH(g.at - .5, l.ground + a, 1, len)
+                : Rect.fromLTWH(a, l.ground + g.at - .5, len, 1),
+            _guidePaint);
+      }
     }
   }
 
@@ -4657,7 +4900,7 @@ class _GardenPainter extends CustomPainter {
   }) {
     final look = s._growing[it.uid];
     final img = look == null
-        ? art.lookSprite(it, s._shownLevel(it))
+        ? art.lookSprite(s._lookOf(it), s._shownLevel(it))
         : art.itemSprite(it, stage: look.$1, wilted: look.$2);
     // Ekler paysız köşeyi kullanır; yalnız resim pay kadar yukarı ve sola kayar.
     final box = lookBox(it.kind, it.dir);
@@ -4888,6 +5131,7 @@ class _GardenPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final l = s._layout, fx = s._fx, edit = s._edit, props = art.props;
     _image(canvas, art.background, 0, 0);
+    if (s._sidePad > 0) _drawSides(canvas, l);
     for (final land in kGardenLands) {
       if (l.owned.contains(land.id)) continue;
       final ready = landBuyBlocker(land,

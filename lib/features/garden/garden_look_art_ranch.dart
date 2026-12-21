@@ -6,6 +6,7 @@
 // - Ağılların içi BOŞTUR (hayvanları garden_farm_life.dart çizer). Hayvanın
 //   ayağı [penArea] içinde kaldıkça ön çitin üstüne binmez.
 // - Meyveler sprite'ta yoktur; [paintFruitOverlay] üstüne çizer.
+// - Mevsimi olmayan meyve ağacı/çalısı [kRestingVariant] ile çizilir.
 
 import 'dart:math';
 import 'dart:ui';
@@ -24,6 +25,11 @@ const Set<String> kRanchKinds = {
   'berryBush'
 };
 
+/// Elma ağacı ve ahududu çalısının dinlenen hâli (meyvesi bu mevsim
+/// yetişmiyor): kışın çıplak dal, öteki mevsimlerde seyrek, soluk yaprak;
+/// çiçek yok, dibinde birkaç dökük yaprak.
+const int kRestingVariant = 1;
+
 /// Bu dosyanın türü değilse null. Tuval tam `lookBox(kind, ad)` boyutunda.
 PixelCanvas? paintRanchLook(
     String kind, int variant, int ad, int level, GardenTime t) {
@@ -32,15 +38,16 @@ PixelCanvas? paintRanchLook(
   final k = kShopOnlyKinds[kind]!;
   final (top, side) = kTierHeadroom[kind]!;
   final b = _B(k.w + 2 * side, k.h + top, k.ax + side, k.ay + top, t);
+  final rest = variant == kRestingVariant;
   switch (kind) {
     case 'cowShed':
       _paintCowShed(b, lv);
     case 'sheepPen':
       _paintSheepPen(b, lv);
     case 'appleTree':
-      _paintAppleTree(b, lv);
+      _paintAppleTree(b, lv, rest);
     default:
-      _paintBerryBush(b, lv);
+      _paintBerryBush(b, lv, rest);
   }
   return b.px.c;
 }
@@ -892,8 +899,19 @@ void _woolRoof(_B b, int cx, int bot) {
     };
 
 /// Yaprak kümeleri: her küme gölgeden ışığa dört kat, kenarı tırtıklı.
-void _foliage(_B b, List<(num, num, double, double)> blobs) {
-  final (hi, lt, md, dk, dp) = _leaves(b.t);
+void _foliage(_B b, List<(num, num, double, double)> blobs,
+    {bool rest = false}) {
+  if (rest) {
+    // Yaprak kümeleri küçülür; aralarından dallar görünür.
+    blobs = [
+      for (final (x, y, rx, ry) in blobs) (x, y, rx * .78, ry * .74),
+    ];
+  }
+  var (hi, lt, md, dk, dp) = _leaves(b.t);
+  if (rest) {
+    Color dull(Color c) => Color.lerp(c, const Color(0xFF9A8C5C), .42)!;
+    (hi, lt, md, dk, dp) = (lt, dull(lt), dull(md), dull(dk), dull(dp));
+  }
   for (final (x, y, rx, ry) in blobs) {
     b.el(x, y, rx, ry, dp);
   }
@@ -924,6 +942,47 @@ void _foliage(_B b, List<(num, num, double, double)> blobs) {
   }
 }
 
+/// Gövdeden küme ortalarına uzanan çıplak dallar; kışın üstleri karlı.
+/// Dallar (0, [from]) noktasından çıkar.
+void _branches(_B b, int from, List<(num, num, double, double)> blobs,
+    {int thick = 2}) {
+  const hi = Color(0xFFB07C50), md = Color(0xFF85573A), dk = Color(0xFF5C3826);
+  void limb(num x0, num y0, num x1, num y1, int w) {
+    final n = max((x1 - x0).abs(), (y1 - y0).abs()).ceil();
+    for (var i = 0; i <= n; i++) {
+      final k = n == 0 ? 0.0 : i / n;
+      final x = (x0 + (x1 - x0) * k).round();
+      // Dal ucuna doğru yukarı kıvrılır.
+      final y = (y0 + (y1 - y0) * k * k * .4 + (y1 - y0) * k * .6).round();
+      b.r(x, y, w, 1, md);
+      b.p(x, y, hi);
+      if (w > 1) b.p(x + w - 1, y, dk);
+      if (b.t.winter && i > n * .35 && i.isOdd) b.p(x, y - 1, _snow);
+    }
+  }
+
+  for (final (x, y, rx, ry) in blobs) {
+    limb(0, from, x, y, thick);
+    limb(x, y, x - rx * .55, y - ry * .7, 1);
+    limb(x, y, x + rx * .6, y - ry * .55, 1);
+    limb(x, y, x + (x < 0 ? -1 : 1) * rx * .1, y - ry * .95, 1);
+  }
+}
+
+/// Dipteki birkaç dökük yaprak.
+void _fallen(_B b, int half) {
+  if (b.t.winter) return;
+  for (final (k, c) in const [
+    (-1.0, Color(0xFFC08A3C)),
+    (-.45, Color(0xFFA8683A)),
+    (.5, Color(0xFFD0A04C)),
+    (.95, Color(0xFFA8683A)),
+  ]) {
+    final x = (half * k).round();
+    b.r(x, k.abs() > .9 ? -1 : 0, 2, 1, c);
+  }
+}
+
 void _trunk(_B b, int w, int h, int y) {
   const hi = Color(0xFFB07C50), md = Color(0xFF85573A), dk = Color(0xFF5C3826);
   final x = -(w ~/ 2);
@@ -936,7 +995,7 @@ void _trunk(_B b, int w, int h, int y) {
   b.r(x + w ~/ 2, y - h + 3, 1, 3, dk);
 }
 
-void _paintAppleTree(_B b, int lv) {
+void _paintAppleTree(_B b, int lv, bool rest) {
   if (lv >= 4) {
     // Gövde çevresinde taş (4) ya da altın çizgili mermer (5) yatak.
     b.layer((l) {
@@ -952,12 +1011,12 @@ void _paintAppleTree(_B b, int lv) {
         l.r(-13, -2, 27, 1, _gold);
         _heart(l, 0, -3, lit: true);
       }
-      if (!l.t.winter) {
+      if (!l.t.winter && !rest) {
         for (final x in const [-9, -6, 6, 9]) {
           l.r(x, -5, 2, 2, x.isEven ? _rose : _gold);
           l.p(x, -5, _white.$1);
         }
-      } else {
+      } else if (l.t.winter) {
         l.r(-10, -5, 6, 1, _snow);
         l.r(5, -5, 6, 1, _snow);
       }
@@ -966,27 +1025,27 @@ void _paintAppleTree(_B b, int lv) {
   b.layer((l) {
     final lift = lv >= 4 ? 3 : 0;
     _trunk(l, lv < 3 ? 3 + lv : 7, 16 - lift, -lift);
-    _foliage(
-        l,
-        switch (lv) {
-          1 => const [(0, -20, 11, 7.5), (0, -26, 8, 7)],
-          2 => const [(-6, -20, 9, 7), (6, -20, 9, 7), (0, -28, 10, 8)],
-          3 => const [
-              (-9, -20, 9.5, 7.5), (9, -21, 9.5, 7.5), //
-              (0, -21, 9, 7), (-5, -30, 9, 7.5), (5, -31, 9, 8),
-            ],
-          4 => const [
-              (-11, -23, 9, 8), (11, -23, 9, 8), (0, -22, 11, 8), //
-              (-8, -33, 9.5, 8.5), (8, -34, 9.5, 8.5), (0, -39, 9, 7),
-            ],
-          // Kalp biçimli taç.
-          _ => const [
-              (0, -18, 7, 5.5), (-6, -23, 8, 7), (6, -23, 8, 7), //
-              (0, -29, 11, 8), (-11, -31, 8.5, 8.5), (11, -31, 8.5, 8.5),
-              (-9, -38, 9, 8.5), (9, -38, 9, 8.5),
-            ],
-        });
-    if (l.t.season == GardenSeason.spring) {
+    final List<(num, num, double, double)> crown = switch (lv) {
+      1 => const [(0, -20, 11, 7.5), (0, -26, 8, 7)],
+      2 => const [(-6, -20, 9, 7), (6, -20, 9, 7), (0, -28, 10, 8)],
+      3 => const [
+          (-9, -20, 9.5, 7.5), (9, -21, 9.5, 7.5), //
+          (0, -21, 9, 7), (-5, -30, 9, 7.5), (5, -31, 9, 8),
+        ],
+      4 => const [
+          (-11, -23, 9, 8), (11, -23, 9, 8), (0, -22, 11, 8), //
+          (-8, -33, 9.5, 8.5), (8, -34, 9.5, 8.5), (0, -39, 9, 7),
+        ],
+      // Kalp biçimli taç.
+      _ => const [
+          (0, -18, 7, 5.5), (-6, -23, 8, 7), (6, -23, 8, 7), //
+          (0, -29, 11, 8), (-11, -31, 8.5, 8.5), (11, -31, 8.5, 8.5),
+          (-9, -38, 9, 8.5), (9, -38, 9, 8.5),
+        ],
+    };
+    if (rest) _branches(l, -13 - lift, crown);
+    if (!rest || !l.t.winter) _foliage(l, crown, rest: rest);
+    if (l.t.season == GardenSeason.spring && !rest) {
       // Bahar çiçekleri.
       for (var i = 0; i < 6 + lv * 3; i++) {
         final x = (i * i * 7 + i * 5 + 3) % 27 - 13;
@@ -999,7 +1058,9 @@ void _paintAppleTree(_B b, int lv) {
       }
     }
   });
-  if (lv == 2) {
+  if (rest) {
+    if (lv < 4) _fallen(b, 10);
+  } else if (lv == 2) {
     // Dibinde hasat sepeti.
     b.layer((l) => _crate(l, 7, 0));
   } else if (lv == 3) {
@@ -1036,7 +1097,7 @@ void _crate(_B b, int x, int y) {
 
 // ── Ahududu çalısı (ayak izi 20 × 7) ──
 
-void _paintBerryBush(_B b, int lv) {
+void _paintBerryBush(_B b, int lv, bool rest) {
   // Arkadaki destek.
   if (lv >= 2) {
     b.layer((l) {
@@ -1062,22 +1123,24 @@ void _paintBerryBush(_B b, int lv) {
       }
     });
   }
-  b.layer((l) => _foliage(
-      l,
-      switch (lv) {
-        1 => const [(-4, -5, 5.5, 4.5), (4, -5, 5.5, 4.5), (0, -8, 6, 5)],
-        2 => const [(-6, -6, 5.5, 5.5), (6, -6, 5.5, 5.5), (0, -9, 7, 6)],
-        3 => const [(-7, -7, 5.5, 5), (7, -7, 5.5, 5), (0, -9, 7, 6)],
-        4 => const [
-            (-7, -8, 5.5, 5), (7, -8, 5.5, 5), //
-            (-4, -12, 6, 5), (4, -12, 6, 5), (0, -15, 5, 4),
-          ],
-        // Kalp biçimli budanmış çalı.
-        _ => const [
-            (0, -7, 5, 4), (-4, -10, 6, 5), (4, -10, 6, 5), //
-            (-5, -14, 5.5, 5), (5, -14, 5.5, 5),
-          ],
-      }));
+  final List<(num, num, double, double)> crown = switch (lv) {
+    1 => const [(-4, -5, 5.5, 4.5), (4, -5, 5.5, 4.5), (0, -8, 6, 5)],
+    2 => const [(-6, -6, 5.5, 5.5), (6, -6, 5.5, 5.5), (0, -9, 7, 6)],
+    3 => const [(-7, -7, 5.5, 5), (7, -7, 5.5, 5), (0, -9, 7, 6)],
+    4 => const [
+        (-7, -8, 5.5, 5), (7, -8, 5.5, 5), //
+        (-4, -12, 6, 5), (4, -12, 6, 5), (0, -15, 5, 4),
+      ],
+    // Kalp biçimli budanmış çalı.
+    _ => const [
+        (0, -7, 5, 4), (-4, -10, 6, 5), (4, -10, 6, 5), //
+        (-5, -14, 5.5, 5), (5, -14, 5.5, 5),
+      ],
+  };
+  b.layer((l) {
+    if (rest) _branches(l, -1, crown, thick: 1);
+    if (!rest || !l.t.winter) _foliage(l, crown, rest: rest);
+  });
   if (lv >= 4) {
     // Yükseltilmiş yatak: taş ya da beyaz-altın sandık.
     b.layer((l) {
@@ -1096,6 +1159,7 @@ void _paintBerryBush(_B b, int lv) {
       if (l.t.winter) l.r(-10, -5, 20, 1, _snow);
     });
   }
+  if (rest && lv < 3) _fallen(b, 8);
   if (lv == 3) {
     b.layer((l) {
       l.r(-11, -2, 23, 3, _wood.$2);

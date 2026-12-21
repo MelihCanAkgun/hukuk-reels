@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../shop/gold_amount.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../../core/services/social_bridge.dart';
@@ -9,6 +10,13 @@ import '../game/arcade/arcade_kit.dart';
 import 'guide_lawyer_sprites.dart';
 import 'guide_store.dart';
 import 'guides.dart';
+
+const _bodyStyle = TextStyle(
+    fontFamily: _font,
+    fontFamilyFallback: _fontFallback,
+    fontSize: 15,
+    color: _ink,
+    height: 1.3);
 
 const _cream = Color(0xFFFFF4DE);
 const _ink = Color(0xFF402816);
@@ -153,12 +161,12 @@ class _GuideOverlayHostState extends State<_GuideOverlayHost>
 
   int get _visibleChars {
     final full = _current.text.length;
-    if (!GuideOverlay.debugAnimate || _textComplete) return full;
+    if (!_animate || _textComplete) return full;
     return math.min(full, (_pageElapsed * _charsPerSec).floor());
   }
 
   List<String> get _spriteRows {
-    if (!GuideOverlay.debugAnimate) {
+    if (!_animate) {
       return _current.point ? kGuideLawyerPoint : kGuideLawyerIdle;
     }
     if (!_current.point &&
@@ -187,10 +195,22 @@ class _GuideOverlayHostState extends State<_GuideOverlayHost>
     _enter = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 240),
-      value: GuideOverlay.debugAnimate ? 0.0 : 1.0,
     );
-    _textComplete = !GuideOverlay.debugAnimate;
-    if (GuideOverlay.debugAnimate) {
+  }
+
+  /// Hareket kısılıysa yazı bir kerede gelir, Ari sabit durur.
+  bool _animate = GuideOverlay.debugAnimate;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _animate =
+        GuideOverlay.debugAnimate && !MediaQuery.disableAnimationsOf(context);
+    if (!_animate) {
+      _ticker?.stop();
+      _enter.value = 1;
+      _textComplete = true;
+    } else if (_ticker == null) {
       _enter.forward();
       _ticker = createTicker(_onTick)..start();
     }
@@ -245,7 +265,7 @@ class _GuideOverlayHostState extends State<_GuideOverlayHost>
     setState(() {
       _page++;
       _pageElapsed = 0;
-      _textComplete = !GuideOverlay.debugAnimate;
+      _textComplete = !_animate;
     });
   }
 
@@ -412,27 +432,20 @@ class _GuideOverlayHostState extends State<_GuideOverlayHost>
                                       ],
                                     ),
                                     const SizedBox(height: 6),
-                                    Text.rich(
-                                      TextSpan(
-                                        style: const TextStyle(
-                                          fontFamily: _font,
-                                          fontFamilyFallback: _fontFallback,
-                                          fontSize: 15,
-                                          color: _ink,
-                                          height: 1.3,
-                                        ),
-                                        children: [
-                                          TextSpan(text: shownText),
-                                          if (restText.isNotEmpty)
+                                    // Yazı bitince tutarlar altın simgesine döner.
+                                    if (restText.isEmpty)
+                                      GoldText(fullText, style: _bodyStyle)
+                                    else
+                                      Text.rich(TextSpan(
+                                          style: _bodyStyle,
+                                          children: [
+                                            TextSpan(text: shownText),
                                             TextSpan(
                                               text: restText,
                                               style: const TextStyle(
-                                                color: Colors.transparent,
-                                              ),
+                                                  color: Colors.transparent),
                                             ),
-                                        ],
-                                      ),
-                                    ),
+                                          ])),
                                     if (widget.spec.isNotificationGuide &&
                                         widget.canSubscribe &&
                                         _isLast) ...[
@@ -482,7 +495,7 @@ class _GuideOverlayHostState extends State<_GuideOverlayHost>
                                       ),
                                       if (_subFeedback != null) ...[
                                         const SizedBox(height: 4),
-                                        Text(
+                                        GoldText(
                                           _subFeedback!,
                                           style: const TextStyle(
                                             fontFamily: _font,

@@ -1,5 +1,5 @@
 // SÖZLEŞME: çiftliğin canlıları: ağıldaki inek ve koyunlar, bahçeye yürüyen
-// ziyaretçiler, sıcak hava balonu, teslimat arabası.
+// ziyaretçiler, sıcak hava balonu, teslimat arabası, tezgâhını kuran tüccar.
 //
 // Yol bulma: köy 8 birimlik karelere bölünür, eşyaların ayak izleri kapalı
 // sayılır; ziyaretçi ve kamyonet yolları yeğleyerek kapalı karelerin
@@ -42,6 +42,11 @@ class BalloonHit extends FarmLifeHit {
   const BalloonHit();
 }
 
+/// Tüccara, tezgâhına ya da yoldaki arabasına dokunuldu.
+class MerchantHit extends FarmLifeHit {
+  const MerchantHit();
+}
+
 /// Hayvana dokunuldu: ait olduğu yapının uid'si (ses ve kalp içeride).
 class AnimalHit extends FarmLifeHit {
   const AnimalHit(this.uid);
@@ -56,7 +61,7 @@ typedef FarmLifeSound = void Function(
 const int _cell = 8;
 
 class _Grid {
-  _Grid(GardenLayout l, this.balloon)
+  _Grid(GardenLayout l, this.balloon, this.stall)
       : cols = l.w ~/ _cell,
         rows = l.village.h ~/ _cell,
         ground = l.ground {
@@ -89,6 +94,8 @@ class _Grid {
     });
     block(balloon.dx - 24, balloon.dy - ground - 12, balloon.dx + 24,
         balloon.dy - ground + 4);
+    block(stall.dx - 24, stall.dy - ground - 14, stall.dx + 24,
+        stall.dy - ground + 3);
     // Kilitli araziler çalılık.
     if (l.w > kLandBaseW) {
       for (final land in kGardenLands) {
@@ -100,7 +107,7 @@ class _Grid {
   }
 
   final int cols, rows, ground;
-  final Offset balloon;
+  final Offset balloon, stall;
 
   /// 0: kapalı; değilse adım bedeli (yol 10, çimen 17).
   late final Uint8List cost;
@@ -341,6 +348,9 @@ class _Heart {
   double t = 0;
 }
 
+/// Tüccar: yolda, kuruyor, satışta, topluyor, gidiyor.
+enum _Trade { away, coming, opening, open, closing, leaving }
+
 enum _Air { away, landing, landed, rising }
 
 class GardenFarmLife {
@@ -404,6 +414,12 @@ class GardenFarmLife {
       'churn': () => paintChurn(t),
       'lantern': () => paintLantern(t),
       'bubble': paintBubble,
+      'v:$kMerchantWho': () => paintVisitorSheet(kMerchantWho, t),
+      'u:$kMerchantWho': () => paintUmbrella(kMerchantWho, t),
+      'cart': () => paintCartSheet(t),
+      'stall': () => paintStallBase(t),
+      for (var f = 0; f < kStallTopFrames; f++)
+        'awn$f': () => paintStallTop(f, t),
       'heart': paintTinyHeart,
       for (var f = 0; f < kSleepZFrames; f++) 'zz$f': () => paintSleepZ(f),
     };
@@ -453,7 +469,6 @@ class GardenFarmLife {
   void _relayout(GardenLayout l) {
     _layout = l;
     if (_air == _Air.away) _balloonAt = _findBalloonSpot(l);
-    final g = _grid = _Grid(l, _balloonAt);
     final v = l.village;
     final midX = v.cottageX + 18.0;
     // Köy meydanı (yoksa haritanın ortası).
@@ -463,6 +478,8 @@ class GardenFarmLife {
     }
     final cx = plaza.left + plaza.width / 2;
     final top = l.ground + plaza.top.toDouble();
+    _placeStall(l, plaza);
+    final g = _grid = _Grid(l, _balloonAt, _stallAt);
     // Giriş: güney kenarda, meydana bağlı kare.
     final mid = Offset(cx, top + plaza.height * .8);
     final from = g.cellOf(mid);
@@ -503,6 +520,7 @@ class GardenFarmLife {
           ..go(g.route(p, _spots[a.slot % _spots.length]));
       }
     }
+    _rerouteMerchant();
     _syncAnimals(l);
   }
 
@@ -527,7 +545,7 @@ class GardenFarmLife {
     return Offset(p.dx, l.ground + p.dy);
   }
 
-  static bool _blocked(GardenLayout l, Rect r) {
+  static bool _blocked(GardenLayout l, Rect r, {bool paths = true}) {
     final v = l.village;
     final pr = v.pondRect, cr = v.cottageRect;
     bool hits(Rectangle<int> f) =>
@@ -539,6 +557,7 @@ class GardenFarmLife {
     for (final it in l.items) {
       if (hits(it.footprint)) return true;
     }
+    if (!paths) return false;
     for (final p in v.paths) {
       for (var i = 0; i + 1 < p.points.length; i++) {
         final a = p.points[i], b = p.points[i + 1], h = p.width ~/ 2 + 1;
@@ -583,6 +602,7 @@ class GardenFarmLife {
     if (farm.loaded) {
       _syncVisitors(farm, now, snap || !_farmSeen);
       _syncBalloon(farm.balloon, now, snap || !_farmSeen);
+      _syncMerchant(farm.merchant, now, snap || !_farmSeen);
       _servedSeen = farm.stat('visitor');
       _farmSeen = true;
     }
@@ -591,6 +611,7 @@ class GardenFarmLife {
     }
     _moveBalloon(dt, snap);
     _moveTruck(dt, snap);
+    _moveMerchant(dt);
     if ((_herdIn -= dt) <= 0) {
       _herdIn = 2;
       _syncAnimals(layout);
@@ -995,6 +1016,354 @@ class GardenFarmLife {
         _alphaPaint(a.clamp(0.0, 1.0)));
   }
 
+  // ── Tüccar ──
+
+  final _seller = _Mover();
+  final Rect _stallBox = const Rect.fromLTRB(-26, -14, 26, 3);
+  _Trade _trade = _Trade.away;
+  Offset _stallAt = Offset.zero;
+  double _tradeT = 0, _greet = 0, _joy = 0;
+  double _cartX = 0, _cartY = 0;
+  int _tradeTrip = -1, _soldSeen = 0;
+
+  /// Tabela balonunda gösterilen ürün (işe yarayan > fırsat > ilk kalan).
+  String? _signGood;
+
+  static const _openSecs = 1.6, _closeSecs = 1.4, _pullSpeed = 21.0;
+
+  /// Arabanın tüccarın ardında kaldığı uzaklık.
+  static const _tow = 25.0;
+
+  /// Tezgâhın kurulduğu nokta (dünya; tekerleklerin bastığı satır).
+  Offset get stallSpot => _stallAt;
+
+  bool get _stallUp =>
+      _trade == _Trade.opening ||
+      _trade == _Trade.open ||
+      _trade == _Trade.closing;
+
+  /// Meydana yakın, yolu kapamayan açık yer. Kurulu tezgâh, yerine bir şey
+  /// konmadıkça oynamaz.
+  void _placeStall(GardenLayout l, Rectangle<int> plaza) {
+    final g = l.ground.toDouble();
+    if (_trade != _Trade.away &&
+        !_blocked(l, _stallBox.shift(_stallAt - Offset(0, g)), paths: false)) {
+      return;
+    }
+    final v = l.village;
+    final cx = plaza.left + plaza.width / 2;
+    final want = Offset(cx + 66, plaza.top + plaza.height * .8);
+    final b = _balloonAt - Offset(0, g);
+    // Balon ve ziyaretçilerin beklediği köşeler boş kalsın.
+    final keep = [
+      Rect.fromLTRB(b.dx - 38, b.dy - 16, b.dx + 38, b.dy + 40),
+      Rect.fromLTRB(cx - 42, plaza.top + plaza.height * .5, cx + 42,
+          plaza.top + plaza.height + 22),
+    ];
+    // Önü açık olsun: öndeki ağaç ya da lamba tezgâhı örtmesin.
+    bool covered(Offset p) {
+      final look = Rect.fromLTRB(p.dx - 22, p.dy - 42, p.dx + 22, p.dy)
+          .shift(Offset(0, g));
+      for (final it in l.items) {
+        if (it.y > p.dy && l.itemRect(it).overlaps(look)) return true;
+      }
+      return false;
+    }
+
+    Offset? scan(bool paths, bool clear) {
+      Offset? best;
+      var bd = double.infinity;
+      for (var y = 72.0; y <= v.h - 14; y += 6) {
+        for (var x = 32.0; x <= min(v.w, kLandBaseW) - 32; x += 6) {
+          final p = Offset(x, y);
+          // Uzaklıkta dikey fark biraz daha pahalı: meydanın hizası yeğ.
+          final dx = x - want.dx, dy = (y - want.dy) * 1.3;
+          final d = dx * dx + dy * dy;
+          if (d >= bd) continue;
+          final r = _stallBox.shift(p);
+          if (keep.any(r.overlaps) || _blocked(l, r, paths: paths)) continue;
+          if (clear && covered(p)) continue;
+          bd = d;
+          best = p;
+        }
+      }
+      return best;
+    }
+
+    final p =
+        scan(true, true) ?? scan(true, false) ?? scan(false, false) ?? want;
+    _stallAt = p + Offset(0, g);
+  }
+
+  /// Tüccarın durduğu yer: tezgâhın hemen arkası.
+  Offset get _behind => _stallAt - const Offset(0, 6);
+
+  /// Yerleşim değişti: yoldaki yolunu tazeler, kurulu tezgâh yeni yerinde.
+  void _rerouteMerchant() {
+    final p = Offset(_seller.x, _seller.y);
+    switch (_trade) {
+      case _Trade.coming:
+        _seller.go(_toStall(p));
+      case _Trade.leaving:
+        _seller.go(_grid.route(p, _entry));
+      case _Trade.away:
+        break;
+      case _Trade.opening || _Trade.open || _Trade.closing:
+        _seller.place(_behind);
+        _cartX = _stallAt.dx;
+        _cartY = _stallAt.dy;
+    }
+  }
+
+  List<Offset> _toStall(Offset from) =>
+      [..._grid.route(from, _behind), _behind];
+
+  static int _soldOf(FarmMerchant m) {
+    var n = 0;
+    for (final o in m.offers) {
+      if (o.sold) n++;
+    }
+    return n;
+  }
+
+  void _syncMerchant(FarmMerchant? m, int now, bool snap) {
+    final here = m != null && m.hereAt(now);
+    if (snap) {
+      _joy = _greet = 0;
+      _trade = _Trade.away;
+      _tradeTrip = here ? m.trip : -1;
+      if (here) {
+        _arrive();
+        _seller.advance((now - m.at) / 1000 * _pullSpeed);
+        if (_seller.arrived) {
+          _trade = _Trade.open;
+          _tradeT = 9;
+          _cartX = _stallAt.dx;
+          _cartY = _stallAt.dy;
+        } else {
+          _tug();
+        }
+        _soldSeen = _soldOf(m);
+      }
+    } else if (here && _trade == _Trade.away) {
+      _tradeTrip = m.trip;
+      _soldSeen = _soldOf(m);
+      _arrive();
+    } else if (!here || m.trip != _tradeTrip) {
+      if (_trade == _Trade.opening || _trade == _Trade.open) {
+        _trade = _Trade.closing;
+        _tradeT = 0;
+      } else if (_trade == _Trade.coming) {
+        _depart();
+      }
+    }
+    if (!here || m.trip != _tradeTrip) return;
+    final sold = _soldOf(m);
+    if (sold > _soldSeen && _stallUp) {
+      _joy = 1.8;
+      _puff(_stallAt.dx, _stallAt.dy - 40, 3);
+    }
+    _soldSeen = sold;
+    // İşe yarayan > günün fırsatı > ilk kalan; hepsi satıldıysa balon yok.
+    MerchantOffer? pick;
+    var rank = -1;
+    for (final o in m.offers) {
+      final r = o.sold ? -1 : (o.needed ? 2 : (o.deal ? 1 : 0));
+      if (r > rank) {
+        rank = r;
+        pick = o;
+      }
+    }
+    if (pick?.good != _signGood) {
+      _signGood = pick?.good;
+      if (pick != null) _needGood(pick.good);
+    }
+  }
+
+  void _arrive() {
+    _trade = _Trade.coming;
+    _tradeT = 0;
+    _seller.go(_toStall(_entry));
+    _cartX = _entry.dx;
+    _cartY = _entry.dy + 6;
+  }
+
+  void _depart() {
+    _trade = _Trade.leaving;
+    _tradeT = 0;
+    _seller.go(_grid.route(Offset(_seller.x, _seller.y), _entry));
+  }
+
+  /// Araba, kolu gergin kalacak kadar peşinden sürüklenir.
+  void _tug() {
+    final dx = _cartX - _seller.x, dy = _cartY - _seller.y;
+    final d = sqrt(dx * dx + dy * dy);
+    // Uçtan görünüşte araba kısa: arayı kapat.
+    final tow = dy.abs() > dx.abs() ? _tow - 7 : _tow;
+    if (d <= tow || d == 0) return;
+    _cartX = _seller.x + dx / d * tow;
+    _cartY = _seller.y + dy / d * tow;
+  }
+
+  void _moveMerchant(double dt) {
+    if (_trade == _Trade.away) return;
+    _tradeT += dt;
+    _greet = max(0, _greet - dt);
+    _joy = max(0, _joy - dt);
+    switch (_trade) {
+      case _Trade.coming:
+        _seller.advance(_pullSpeed * dt);
+        _tug();
+        if (_seller.arrived) {
+          _trade = _Trade.opening;
+          _tradeT = 0;
+          onSound('merchant_bell', _stallAt.dx, _stallAt.dy, .8);
+        }
+      case _Trade.opening:
+        final k = min(1.0, dt * 6);
+        _cartX += (_stallAt.dx - _cartX) * k;
+        _cartY += (_stallAt.dy - _cartY) * k;
+        if (_tradeT >= _openSecs) {
+          _trade = _Trade.open;
+          _tradeT = 0;
+          _greet = 1.6;
+          _cartX = _stallAt.dx;
+          _cartY = _stallAt.dy;
+        }
+      case _Trade.closing:
+        if (_tradeT >= _closeSecs) _depart();
+      case _Trade.leaving:
+        _seller.advance(_pullSpeed * dt);
+        _tug();
+        if (_seller.arrived) _trade = _Trade.away;
+      case _Trade.open || _Trade.away:
+        break;
+    }
+  }
+
+  void _drawSellerAt(Canvas c, int frame, double x, double y, Paint p) {
+    final sheet = _img['v:$kMerchantWho'];
+    if (sheet == null) return;
+    c.drawImageRect(
+        sheet,
+        Rect.fromLTWH(
+            frame * kVisitorW + 0.0, 0, kVisitorW + 0.0, kVisitorH + 0.0),
+        Rect.fromLTWH(x - kVisitorAnchor.$1, y - kVisitorAnchor.$2,
+            kVisitorW + 0.0, kVisitorH + 0.0),
+        p);
+  }
+
+  /// Yolda yürürken.
+  void _drawSeller(Canvas c) {
+    final m = _seller;
+    final p = _alphaPaint(_alpha(m, _trade == _Trade.leaving));
+    final x = m.x.roundToDouble(), y = m.y.roundToDouble();
+    if (_night) c.drawOval(Rect.fromLTWH(x - 15, y - 9, 30, 15), _lampGlow);
+    c.drawRect(Rect.fromLTWH(x - 4, y, 8, 1), _shadow);
+    final umb = _raining ? _img['u:$kMerchantWho'] : null;
+    if (umb != null && m.dir == 1) _at(c, umb, x - 10, y - 30, p);
+    _drawSellerAt(
+        c, m.dir * 3 + const [1, 0, 2, 0][(m.gone / 5).floor() % 4], x, y, p);
+    if (umb != null && m.dir != 1) _at(c, umb, x - 10, y - 30, p);
+    if (_night) {
+      final l = _img['lantern'];
+      if (l != null) _at(c, l, m.dir == 3 ? x - 9 : x - 8, y - 9, p);
+    }
+  }
+
+  /// Ardından gelen kapalı araba.
+  void _drawCart(Canvas c) {
+    final dx = _seller.x - _cartX, dy = _seller.y - _cartY;
+    final f = dy.abs() > dx.abs() ? 0 : (dx > 0 ? 1 : 2);
+    _drawCartAt(
+        c,
+        f,
+        _cartX.roundToDouble(),
+        _cartY.roundToDouble(),
+        (_seller.gone / 6).floor().isEven ? 1 : 0,
+        _alphaPaint(_alpha(_seller, _trade == _Trade.leaving)));
+  }
+
+  void _drawCartAt(Canvas c, int f, double x, double y, int jolt, Paint p) {
+    final img = _img['cart'];
+    if (img == null) return;
+    final w = f == 0 ? 18.0 : 36.0;
+    c.drawRect(Rect.fromLTWH(x - w / 2, y - 1, w, 2), _shadow);
+    c.drawImageRect(
+        img,
+        Rect.fromLTWH(f * kCartW + 0.0, 0, kCartW + 0.0, kCartH + 0.0),
+        Rect.fromLTWH(x - kCartAnchor.$1, y - kCartAnchor.$2 - jolt,
+            kCartW + 0.0, kCartH + 0.0),
+        p);
+  }
+
+  /// Kurulan, açık ve toplanan tezgâh.
+  void _drawStall(Canvas c) {
+    // 0 kapalı araba, 1 tente yukarıda.
+    final up = switch (_trade) {
+      _Trade.opening => (_tradeT / _openSecs).clamp(0.0, 1.0),
+      _Trade.closing => (1 - _tradeT / _closeSecs).clamp(0.0, 1.0),
+      _ => 1.0,
+    };
+    final x = _cartX.roundToDouble(), y = _cartY.roundToDouble();
+    if (up < .3) {
+      _drawSellerAt(c, 0, x, y - 9, _paint);
+      _drawCartAt(c, 1, x, y, 0, _paint);
+      return;
+    }
+    final base = _img['stall'];
+    // Sakin esinti: ara sıra dalga geçer.
+    final gust = _t % 5.2;
+    final top =
+        _img['awn${gust < 1.8 ? (gust * 5).floor() % kStallTopFrames : 0}'];
+    if (base == null || top == null) return;
+    if (_night) c.drawOval(Rect.fromLTWH(x - 34, y - 14, 68, 24), _lampGlow);
+    c.drawRect(Rect.fromLTWH(x - 20, y - 1, 40, 2), _shadow);
+    final left = x - kStallAnchor.$1, tp = y - kStallAnchor.$2;
+    final k = (up - .3) / .7;
+    final sink = ((1 - k * (2 - k)) * 15).roundToDouble();
+    _at(c, top, left, tp + sink, _paint);
+    var frame = 0, hop = 0.0;
+    if (_joy > 0) {
+      hop = (sin(_joy * 9).abs() * 2).roundToDouble();
+      frame = 12 + (_joy * 6).floor() % 2;
+    } else if (_trade == _Trade.open) {
+      final w = _t % 13;
+      frame = _greet > 0 || w > 11.6
+          ? 16 + (_t * 5).floor() % 2
+          : w > 5 && w < 6
+              ? 6
+              : w > 8 && w < 9
+                  ? 9
+                  : _t % 3.4 < .14
+                      ? 15
+                      : 0;
+      // Soluk alıp verme.
+      if (frame == 0 && _t % 2.6 < 1.1) hop = -1;
+    }
+    _drawSellerAt(c, frame, x, y - kStallStand - hop, _paint);
+    _at(c, base, left, tp, _paint);
+  }
+
+  Rect get _signRect => Rect.fromLTWH(
+      _stallAt.dx.roundToDouble() - kBubbleW / 2,
+      _stallAt.dy.roundToDouble() -
+          kStallAnchor.$2 -
+          kBubbleH +
+          (sin(_t * 1.8) * 1.2).roundToDouble(),
+      kBubbleW + 0.0,
+      kBubbleH + 0.0);
+
+  void _drawSign(Canvas c) {
+    final img = _img['bubble'], good = _img['g:$_signGood'];
+    if (img == null || good == null) return;
+    final r = _signRect, p = _alphaPaint(min(1, _tradeT / .3));
+    _at(c, img, r.left, r.top, p);
+    _at(c, good, r.left + 3, r.top + 2, p);
+  }
+
+  bool get _signUp => _trade == _Trade.open && _signGood != null && _joy <= 0;
+
   // ── Hayvanlar ──
 
   final _animals = <_Animal>[];
@@ -1202,6 +1571,10 @@ class GardenFarmLife {
   late final void Function(Canvas) _balloonDraw = _drawBalloon;
   late final void Function(Canvas) _truckDraw = _drawTruck;
   late final void Function(Canvas) _heartsDraw = _drawHearts;
+  late final void Function(Canvas) _sellerDraw = _drawSeller;
+  late final void Function(Canvas) _cartDraw = _drawCart;
+  late final void Function(Canvas) _stallDraw = _drawStall;
+  late final void Function(Canvas) _signDraw = _drawSign;
 
   /// Derinlik sırasına katılacak çizimler: (dünya y'si, çizim).
   Iterable<(double, void Function(Canvas))> drawables(GardenTime t) {
@@ -1219,6 +1592,13 @@ class GardenFarmLife {
     if (_air == _Air.landed) _list.add((_balloonAt.dy, _balloonDraw));
     if (_truckState != 0 && _truckState != 2) {
       _list.add((_truck.y + 3, _truckDraw));
+    }
+    if (_stallUp) {
+      _list.add((_cartY, _stallDraw));
+      if (_signUp) _list.add((1e6, _signDraw));
+    } else if (_trade != _Trade.away) {
+      _list.add((_cartY, _cartDraw));
+      _list.add((_seller.y, _sellerDraw));
     }
     if (_hearts.isNotEmpty) _list.add((1e6 + 1, _heartsDraw));
     return _list;
@@ -1241,6 +1621,9 @@ class GardenFarmLife {
       if (a.mood == _Mood.waiting && _bubbleRect(a).inflate(1).contains(p)) {
         v = a;
       }
+    }
+    if (v == null && _signUp && _signRect.inflate(1).contains(p)) {
+      return const MerchantHit();
     }
     var depth = v == null ? double.negativeInfinity : double.infinity;
     if (v == null) {
@@ -1272,6 +1655,10 @@ class GardenFarmLife {
           Rect.fromLTRB(b.dx - 34, b.dy - 16, b.dx + 34, b.dy + 3).contains(p);
       if (basket.contains(p) || e || crates) return const BalloonHit();
     }
+    if (_trade != _Trade.away && _cartY > depth && _onMerchant(p)) {
+      if (_trade == _Trade.open) _greet = 1.2;
+      return const MerchantHit();
+    }
     if (an != null) {
       _poke(an);
       return AnimalHit(an.uid);
@@ -1281,6 +1668,17 @@ class GardenFarmLife {
       return VisitorHit(v.slot);
     }
     return null;
+  }
+
+  bool _onMerchant(Offset p) {
+    final x = _cartX, y = _cartY;
+    if (_stallUp) {
+      return Rect.fromLTRB(x - 24, y - 46, x + 24, y + 3).contains(p);
+    }
+    return Rect.fromLTRB(x - 20, y - 26, x + 20, y + 3).contains(p) ||
+        Rect.fromLTRB(
+                _seller.x - 9, _seller.y - 24, _seller.x + 9, _seller.y + 3)
+            .contains(p);
   }
 
   void _poke(_Animal a) {
@@ -1308,6 +1706,14 @@ class GardenFarmLife {
   @visibleForTesting
   String? debugMood(int slot) =>
       _visitors.where((a) => a.slot == slot).firstOrNull?.mood.name;
+
+  @visibleForTesting
+  (String state, Offset at, Offset cart, String? sign) get debugMerchant => (
+        _trade.name,
+        Offset(_seller.x, _seller.y),
+        Offset(_cartX, _cartY),
+        _signUp ? _signGood : null
+      );
 
   @visibleForTesting
   List<(String uid, String kind, Offset foot)> debugAnimals() => [

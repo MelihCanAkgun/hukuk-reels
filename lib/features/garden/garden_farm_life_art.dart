@@ -1,5 +1,5 @@
-// Çiftliğin canlılarının çizimleri: sekiz ziyaretçi (yürüyen kareler ve
-// portre), inek, koyun, sıcak hava balonu, teslimat kamyoneti ve ufak
+// Çiftliğin canlılarının çizimleri: sekiz ziyaretçi ve tüccar (yürüyen
+// kareler ve portre), tüccarın tezgâhı, inek, koyun, sıcak hava balonu, teslimat kamyoneti ve ufak
 // parçalar (konuşma balonu, şemsiye, sandık, süt güğümü, kalp).
 //
 // Hepsi bahçenin dilinde: üst-sol ışık, tek piksel koyu dış hat, `t.soft`
@@ -27,6 +27,8 @@ const _paperDk = Color(0xFFE6D2B0);
 const _gold = Color(0xFFFFD24A), _goldDk = Color(0xFFC98A1E);
 const _wood = Color(0xFFB07A4C), _woodLt = Color(0xFFD19A68);
 const _woodDk = Color(0xFF7A4A2E);
+const _strawHi = Color(0xFFFFF0B8), _straw = Color(0xFFF2D07C);
+const _strawDk = Color(0xFFC59A48);
 const _red = Color(0xFFE0455A), _redLt = Color(0xFFFF7F8E);
 const _redDk = Color(0xFFA82A40);
 
@@ -146,7 +148,16 @@ const _folks = <String, _Folk>{
       (Color(0xFF50689E), Color(0xFF344878), Color(0xFF223258)),
       (Color(0xFFF6F2EA), Color(0xFFDCD4C6), Color(0xFFB0A694)),
       (Color(0xFF8CD0F0), Color(0xFF48A0D0), Color(0xFF2C709C))),
+  // Tüccar Cavit: kurdeleli hasır şapka, kıvrık bıyık, çizgili önlük.
+  kMerchantWho: _Folk(
+      (Color(0xFF9A5E34), Color(0xFF6E3E20), Color(0xFF4A2814)),
+      (Color(0xFFB6DCF4), Color(0xFF7DB4DE), Color(0xFF4E86B4)),
+      (Color(0xFF8E7A6A), Color(0xFF6C5A4C), Color(0xFF4C3E34)),
+      (Color(0xFFFFB46A), Color(0xFFF08632), Color(0xFFB85A18))),
 };
+
+/// Tüccarın çizim kimliği (ziyaretçi listesinde yoktur).
+const String kMerchantWho = 'tuccar';
 
 _Folk _folk(String who) => _folks[who] ?? _folks['katip']!;
 
@@ -469,6 +480,23 @@ void _bodyFront(
         px.p(cx, ty + 1, _gold);
         px.p(cx, ty + 3, _gold);
       }
+    case kMerchantWho:
+      // Krem-turuncu çizgili önlük, yeşil fular, belinde para kesesi.
+      if (side) {
+        px.r(9, ty + 1, 2, 5, _paper);
+        px.p(10, ty + 1, aMd);
+        px.p(10, ty + 3, aMd);
+        px.p(10, ty + 5, aMd);
+        px.r(9, ty, 2, 1, const Color(0xFF4CA858));
+      } else {
+        px.r(7, ty + 1, 4, 7, _paper);
+        px.r(7, ty + 1, 1, 7, aHi);
+        px.r(9, ty + 1, 1, 7, aMd);
+        px.r(7, ty, 4, 1, const Color(0xFF6CC474));
+        px.r(8, ty + 1, 2, 1, const Color(0xFF37864A));
+        px.r(11, ty + 4, 2, 3, _woodDk);
+        px.p(11, ty + 4, _gold);
+      }
   }
 }
 
@@ -690,6 +718,32 @@ void _head(GPx px, String who, _Folk f, _Dir dir, int hy,
       } else if (side) {
         px.r(10, hy + 1, 5, 1, const Color(0xFF1C2440));
         px.p(12, hy - 1, _gold);
+      }
+    case kMerchantWho:
+      // Uçları yukarı kıvrık bıyık.
+      if (front) {
+        px.r(7, hy + 5, 4, 1, hMd);
+        px.p(6, hy + 4, hMd);
+        px.p(11, hy + 4, hMd);
+        px.r(8, hy + 6, 2, 1, _smile);
+      } else if (side) {
+        px.r(11, hy + 5, 2, 1, hMd);
+        px.p(13, hy + 4, hMd);
+      }
+      // Hasır şapka: düz tepe, geniş kenar, turuncu kurdele, papatya.
+      px.r(6, hy - 4, 6, 3, _straw);
+      px.r(6, hy - 4, 4, 1, _strawHi);
+      px.r(11, hy - 4, 1, 3, _strawDk);
+      px.r(6, hy - 1, 6, 1, aMd);
+      px.r(6, hy - 1, 2, 1, aHi);
+      px.r(3, hy, 12, 1, _straw);
+      px.r(3, hy, 6, 1, _strawHi);
+      px.r(4, hy + 1, 10, 1, _strawDk);
+      if (!back) {
+        px.p(side ? 9 : 11, hy - 2, _white);
+        px.p(side ? 10 : 12, hy - 1, _white);
+        px.p(side ? 8 : 10, hy - 1, _white);
+        px.p(side ? 9 : 11, hy - 1, _gold);
       }
   }
 }
@@ -1376,6 +1430,264 @@ PixelCanvas _truckEnd(bool front, bool loaded, GardenTime t) {
   return px.c;
 }
 
+// ── Tüccarın tezgâhı ──
+
+/// Açık tezgâh iki katman: arkada direkler ve tente ([paintStallTop], 3 kare
+/// esinti), önde tezgâh ve tekerlekler ([paintStallBase]). Tüccar ikisinin
+/// arasında, [kStallStand] kadar yukarıda durur.
+const int kStallW = 48, kStallH = 48;
+const (int, int) kStallAnchor = (24, 46);
+const int kStallTopFrames = 3, kStallStand = 10;
+
+const _tealHi = Color(0xFF9CE0D2), _teal = Color(0xFF58B4A6);
+const _tealDk = Color(0xFF35827A);
+const _orHi = Color(0xFFFFB46A), _or = Color(0xFFF08632);
+const _orDk = Color(0xFFB85A18);
+
+void _spokeWheel(GPx px, int x, int y) {
+  px.ellipse(x + 4, y + 4, 4, 4, _woodDk);
+  px.ellipse(x + 4, y + 4, 2.6, 2.6, _woodLt);
+  px.r(x + 3, y + 1, 2, 6, _wood);
+  px.r(x + 1, y + 3, 6, 2, _wood);
+  px.r(x + 3, y + 3, 2, 2, _gold);
+}
+
+/// Arabanın gövdesi: turkuaz tahta, ortasında kalpli para levhası.
+void _cartBody(GPx px, int x, int y, int w) {
+  px.r(x, y, w, 8, _teal);
+  px.r(x, y, w, 1, _tealHi);
+  px.r(x, y, 1, 8, _tealHi);
+  px.r(x, y + 7, w, 1, _tealDk);
+  px.r(x + w - 1, y, 1, 8, _tealDk);
+  for (var i = x + 6; i < x + w - 2; i += 6) {
+    px.r(i, y + 1, 1, 6, _tealDk);
+  }
+}
+
+PixelCanvas paintStallTop(int frame, GardenTime t) {
+  final px = GPx.size(kStallW, kStallH, t.soft);
+  // Direkler.
+  for (final x in [4, 42]) {
+    px.r(x, 12, 2, 22, _wood);
+    px.r(x, 12, 1, 22, _woodLt);
+  }
+  // Tente: öne inen çatı, turuncu-krem çizgili, ucu dalgalı.
+  for (var y = 3; y < 12; y++) {
+    final inset = (11 - y) * 5 ~/ 9;
+    for (var x = 1 + inset; x < 47 - inset; x++) {
+      final u = ((x - 24) / (23 - inset) * 4 + 4).floor().clamp(0, 7);
+      final or = u.isEven;
+      px.p(
+          x,
+          y,
+          y == 3
+              ? (or ? _orHi : _white)
+              : y > 9
+                  ? (or ? _orDk : _paperDk)
+                  : x < 24
+                      ? (or ? _orHi : _white)
+                      : (or ? _or : _paper));
+    }
+  }
+  for (var i = 0; i < 8; i++) {
+    final x = 1 + (i * 5.75).round(), w = 6 - (i % 4 == 3 ? 1 : 0);
+    // Esinti: dalga soldan sağa geçer.
+    final drop = 2 + ((i + frame) % 3 == 0 ? 1 : 0);
+    final or = i.isEven;
+    px.r(x, 12, w, drop, or ? _or : _paper);
+    px.r(x + 1, 12 + drop, w - 2, 1, or ? _orDk : _paperDk);
+  }
+  // Tepede papatyalı alınlık.
+  px.r(19, 1, 10, 4, _tealDk);
+  px.r(19, 1, 10, 1, _tealHi);
+  px.r(20, 2, 8, 2, _teal);
+  px.r(23, 1, 2, 4, _gold);
+  px.r(22, 2, 4, 2, _gold);
+  px.p(23, 2, _white);
+  switch (t.season) {
+    case GardenSeason.spring:
+      for (final (x, y, c) in [
+        (6, 9, const Color(0xFFFF9CC0)),
+        (10, 7, _white),
+        (37, 7, const Color(0xFFFF9CC0)),
+        (41, 9, _gold),
+      ]) {
+        px.r(x, y, 2, 2, c);
+        px.p(x - 1, y + 1, const Color(0xFF6CC45C));
+      }
+    case GardenSeason.autumn:
+      for (final (x, y, c) in [
+        (7, 6, const Color(0xFFD8482C)),
+        (14, 4, _gold),
+        (34, 8, const Color(0xFFC8641E)),
+        (39, 6, _gold),
+      ]) {
+        px.r(x, y, 2, 1, c);
+        px.p(x + 1, y + 1, c);
+      }
+    case GardenSeason.winter:
+      px.r(5, 3, 14, 2, _white);
+      px.r(29, 3, 14, 2, const Color(0xFFE4EEFA));
+      px.r(4, 5, 7, 1, _white);
+      px.r(16, 5, 4, 1, _white);
+      px.r(33, 5, 6, 1, const Color(0xFFE4EEFA));
+      px.r(19, 0, 10, 1, _white);
+    case GardenSeason.summer:
+      break;
+  }
+  px.outline(_k);
+  // Sol ve sağ direkte fener; akşam yanar.
+  for (final x in [7, 38]) {
+    px.r(x + 1, 15, 1, 2, _woodDk);
+    px.r(x, 17, 3, 1, _woodDk);
+    if (t.dark) {
+      px.lit(x, 18, 3, 3, const Color(0xFFFFD36A));
+      px.lit(x + 1, 19, 1, 1, const Color(0xFFFFF7D0));
+    } else {
+      px.r(x, 18, 3, 3, const Color(0xFFE8F4F4));
+    }
+    px.r(x, 21, 3, 1, _woodDk);
+  }
+  if (t.dark) {
+    for (final x in [8.5, 39.5]) {
+      px.c.glow(x, 19.5, 9, 9, const Color(0xFFFFD48A), t.night ? .5 : .35,
+          steps: 4);
+    }
+  }
+  return px.c;
+}
+
+PixelCanvas paintStallBase(GardenTime t) {
+  final px = GPx.size(kStallW, kStallH, t.soft);
+  _spokeWheel(px, 6, 38);
+  _spokeWheel(px, 34, 38);
+  _cartBody(px, 4, 33, 40);
+  // Tezgâh tahtası ve dantel örtü.
+  px.r(2, 30, 44, 2, _woodLt);
+  px.r(2, 32, 44, 1, _woodDk);
+  for (var x = 14; x < 34; x++) {
+    px.r(x, 31, 1, x % 4 < 2 ? 4 : 3, x < 24 ? _white : _paper);
+  }
+  // Örtüde kalp.
+  px.p(22, 32, _red);
+  px.p(24, 32, _red);
+  px.r(22, 33, 3, 1, _red);
+  px.p(23, 34, _red);
+  // Solda sebze kasası.
+  px.r(4, 26, 11, 4, _wood);
+  px.r(4, 26, 11, 1, _woodLt);
+  px.r(4, 28, 11, 1, _woodDk);
+  for (final (x, a, b) in const [
+    (4, Color(0xFFFF7A6A), Color(0xFFD03A3A)),
+    (8, Color(0xFFFFC04A), Color(0xFFE07A22)),
+    (12, Color(0xFF9ADE72), Color(0xFF58A63E)),
+  ]) {
+    px.r(x, 23, 3, 3, b);
+    px.r(x, 23, 2, 2, a);
+    px.p(x + 1, 22, const Color(0xFF4C9A40));
+  }
+  // Sağda kavanozlar ve ekmek.
+  px.r(33, 24, 4, 6, const Color(0xFFE0508C));
+  px.r(33, 24, 1, 6, const Color(0xFFFF9AC4));
+  px.r(33, 23, 4, 1, _white);
+  px.r(38, 25, 6, 3, const Color(0xFFE2A050));
+  px.r(38, 25, 4, 1, const Color(0xFFFFD48C));
+  px.r(37, 28, 8, 2, _white);
+  if (t.winter) px.r(2, 30, 11, 1, _white);
+  px.outline(_k);
+  // Fiyat etiketleri.
+  px.r(8, 27, 3, 2, _paper);
+  px.p(9, 28, _red);
+  px.r(34, 26, 2, 2, _paper);
+  return px.c;
+}
+
+/// Yoldaki kapalı araba. Kareler: 0 uçtan (öne/arkaya), 1 sağa çekilen,
+/// 2 sola çekilen.
+const int kCartW = 48, kCartH = 34;
+const (int, int) kCartAnchor = (24, 32);
+
+PixelCanvas paintCartSheet(GardenTime t) {
+  final s = PixelCanvas(kCartW * 3, kCartH);
+  final side = _cartSide(t);
+  s.blit(_cartEnd(t), 0, 0);
+  s.blit(side, kCartW, 0);
+  s.blit(mirrorPixels(side), 2 * kCartW, 0);
+  return s;
+}
+
+/// Dürülmüş tente: turuncu-krem rulo.
+void _awningRoll(GPx px, int x, int y, int w) {
+  for (var i = 0; i < w; i++) {
+    final or = (i ~/ 4).isEven;
+    px.r(x + i, y, 1, 4, or ? _or : _paper);
+    px.p(x + i, y, or ? _orHi : _white);
+    px.p(x + i, y + 3, or ? _orDk : _paperDk);
+  }
+}
+
+PixelCanvas _cartSide(GardenTime t) {
+  final px = GPx.size(kCartW, kCartH, t.soft);
+  // Ok (çekme kolu).
+  px.r(40, 20, 7, 1, _wood);
+  px.r(46, 18, 1, 3, _woodDk);
+  // Yük: çuval, kasa ve üstte tente rulosu.
+  px.ellipse(13, 13, 6, 5, const Color(0xFFD8AE78));
+  px.ellipse(11.5, 12, 3.5, 3, const Color(0xFFEDCB9A));
+  px.r(12, 7, 2, 2, _red);
+  px.r(20, 10, 9, 7, _wood);
+  px.r(20, 10, 9, 1, _woodLt);
+  px.r(20, 13, 9, 1, _woodDk);
+  for (final (x, c) in const [
+    (20, Color(0xFFE85A4A)),
+    (23, Color(0xFFF6A43A)),
+    (26, Color(0xFF7CC858)),
+  ]) {
+    px.r(x, 8, 3, 2, c);
+  }
+  px.r(31, 11, 5, 6, const Color(0xFFE0508C));
+  px.r(31, 11, 1, 6, const Color(0xFFFF9AC4));
+  px.r(31, 10, 5, 1, _white);
+  _awningRoll(px, 5, 15, 34);
+  _spokeWheel(px, 7, 24);
+  _spokeWheel(px, 29, 24);
+  _cartBody(px, 4, 19, 36);
+  px.p(21, 21, _gold);
+  px.p(23, 21, _gold);
+  px.r(21, 22, 3, 1, _gold);
+  px.p(22, 23, _goldDk);
+  if (t.winter) {
+    px.r(9, 8, 6, 1, _white);
+    px.r(6, 14, 10, 1, _white);
+    px.r(24, 14, 12, 1, _white);
+  }
+  px.outline(_k);
+  return px.c;
+}
+
+PixelCanvas _cartEnd(GardenTime t) {
+  final px = GPx.size(kCartW, kCartH, t.soft);
+  for (final x in [15, 30]) {
+    px.r(x, 24, 3, 8, _woodDk);
+    px.r(x, 25, 1, 6, _wood);
+    px.r(x + 1, 27, 1, 2, _gold);
+  }
+  px.ellipse(21, 12, 5, 5, const Color(0xFFD8AE78));
+  px.ellipse(20, 11, 3, 3, const Color(0xFFEDCB9A));
+  px.r(25, 9, 5, 6, const Color(0xFFE0508C));
+  px.r(25, 8, 5, 1, _white);
+  _awningRoll(px, 16, 14, 16);
+  px.r(18, 27, 12, 1, _woodDk); // dingil
+  _cartBody(px, 15, 18, 18);
+  px.p(23, 20, _gold);
+  px.p(25, 20, _gold);
+  px.r(23, 21, 3, 1, _gold);
+  px.p(24, 22, _goldDk);
+  if (t.winter) px.r(17, 13, 13, 1, _white);
+  px.outline(_k);
+  return px.c;
+}
+
 // ── Portre ──
 
 const int kPortraitSize = 32;
@@ -1456,6 +1768,16 @@ PixelCanvas paintVisitorPortrait(String who) {
       px.r(19, 29, 2, 2, _gold);
       px.r(5, 27, 4, 1, _gold);
       px.r(23, 27, 4, 1, _gold);
+    case kMerchantWho:
+      px.r(11, 28, 10, 3, _paper);
+      px.r(13, 28, 1, 3, aMd);
+      px.r(16, 28, 1, 3, aMd);
+      px.r(19, 28, 1, 3, aMd);
+      px.r(9, 26, 3, 5, _paper);
+      px.r(20, 26, 3, 5, _paperDk);
+      px.r(12, 26, 8, 2, const Color(0xFF4CA858));
+      px.r(12, 26, 4, 1, const Color(0xFF8CD890));
+      px.r(15, 28, 3, 1, const Color(0xFF37864A));
   }
   // Baş.
   px.ellipse(16, 16, 9.6, 9.4, hMd);
@@ -1646,6 +1968,39 @@ PixelCanvas paintVisitorPortrait(String who) {
       px.r(13, 8, 1, 2, _gold);
       px.r(18, 8, 1, 2, _gold);
       px.r(13, 10, 6, 1, _goldDk);
+    case kMerchantWho:
+      px.r(7, 14, 2, 4, hMd);
+      px.r(23, 14, 2, 4, hDk);
+      // Kıvrık bıyık: ortada dolgun, uçları yukarıda.
+      px.r(12, 21, 8, 2, hMd);
+      px.r(12, 21, 4, 1, hHi);
+      px.r(10, 21, 2, 1, hMd);
+      px.r(20, 21, 2, 1, hDk);
+      px.p(9, 20, hMd);
+      px.p(9, 19, hMd);
+      px.p(22, 20, hDk);
+      px.p(22, 19, hDk);
+      px.p(10, 18, hMd);
+      px.p(21, 18, hDk);
+      px.r(15, 20, 2, 1, _blush);
+      px.r(14, 23, 4, 1, _smile);
+      const c = (_strawHi, _straw, _strawDk);
+      px.r(9, 2, 14, 6, _straw);
+      px.r(9, 2, 9, 2, _strawHi);
+      px.r(20, 3, 3, 5, _strawDk);
+      for (final (x, y) in [(11, 5), (14, 6), (17, 5), (12, 7), (18, 7)]) {
+        px.p(x, y, _strawDk);
+      }
+      band(8, 9, 14, f.accent);
+      band(9, 9, 14, f.accent);
+      band(10, 3, 26, c);
+      band(11, 2, 28, c);
+      px.r(4, 12, 24, 1, _strawDk);
+      // Kurdeledeki papatya.
+      px.r(20, 6, 2, 5, _white);
+      px.r(18, 7, 6, 3, _white);
+      px.r(20, 8, 2, 1, _gold);
+      px.p(21, 8, _goldDk);
   }
   px.outline(_k);
   return px.c;

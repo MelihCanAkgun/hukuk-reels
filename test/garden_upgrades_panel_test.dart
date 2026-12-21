@@ -14,6 +14,8 @@ import 'package:hukuk_reels/features/garden/garden_upgrades_panel.dart';
 import 'package:hukuk_reels/features/garden/garden_upgrade_groups.dart';
 import 'preview_sheet.dart';
 
+import 'gold_finder.dart';
+
 File? _findMaterialIconsFont() {
   var dir = File(Platform.resolvedExecutable).parent;
   for (var i = 0; i < 8; i++) {
@@ -338,8 +340,8 @@ void main() {
       await show(80, 2);
       expect(find.text('Bank'), findsOneWidget);
       expect(find.text('×5'), findsNWidgets(2));
-      expect(find.text('20 altın/adet · Toplam 100 altın'), findsOneWidget);
-      expect(find.text('80 altın'), findsOneWidget);
+      expect(findGold('20 altın/adet · Toplam 100 altın'), findsOneWidget);
+      expect(find.text('80'), findsOneWidget);
       expect(
           tester
               .widget<LinearProgressIndicator>(

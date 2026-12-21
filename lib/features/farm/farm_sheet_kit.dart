@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../shop/gold_amount.dart';
 import '../guide/kind_info.dart';
 import 'farm_icon.dart';
 import 'farm_rules.dart';
@@ -201,6 +202,7 @@ const _places = {
   'jamPot': 'reçel ocağında',
   'dairy': 'mandırada',
   'loom': 'dokuma tezgâhında',
+  'pastryTable': 'pasta tezgâhında',
 };
 
 /// "Yem: yem değirmeninde".
@@ -365,7 +367,7 @@ class _FarmRushButtonState extends State<FarmRushButton> {
             : null,
         child: FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(
+            child: GoldText(
                 _armed ? 'Emin misin? $cost altın' : 'Bitir $cost altın')));
   }
 }
@@ -385,7 +387,7 @@ void farmToast(BuildContext context, String message) {
                           borderRadius: BorderRadius.circular(10),
                           child: Padding(
                               padding: const EdgeInsets.all(12),
-                              child: Text(message,
+                              child: GoldText(message,
                                   textAlign: TextAlign.center,
                                   style: kFarmText.copyWith(
                                       color: Colors.white,
@@ -473,7 +475,7 @@ class _BurstState extends State<_Burst> with SingleTickerProviderStateMixin {
                             color: kFarmCream,
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(color: kFarmLeaf, width: 3)),
-                        child: Text(widget.message,
+                        child: GoldText(widget.message,
                             textAlign: TextAlign.center,
                             style: kFarmText.copyWith(
                                 fontSize: widget.big ? 20 : 17,

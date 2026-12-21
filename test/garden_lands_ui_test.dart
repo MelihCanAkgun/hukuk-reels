@@ -20,6 +20,8 @@ import 'package:hukuk_reels/features/garden/garden_items.dart';
 import 'package:hukuk_reels/features/garden/garden_screen.dart';
 import 'package:hukuk_reels/features/garden/garden_world.dart';
 
+import 'gold_finder.dart';
+
 class _TestSync implements GardenSyncApi {
   final _moves = <String, GardenMove>{};
   final _changes = ChangeNotifier();
@@ -154,7 +156,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Satın al'));
     await tester.pump();
-    expect(find.text('400 altına onayla'), findsOneWidget);
+    expect(findGold('400 altına onayla'), findsOneWidget);
     expect(wallet.gold.value, 400);
     LandStore.instance.debugSet({'meadow'});
     await tester.pump();

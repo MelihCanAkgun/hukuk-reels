@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../shop/gold_amount.dart';
 import '../guide/guide_overlay.dart';
 import 'farm_icon.dart';
 import 'farm_rules.dart';
@@ -83,7 +84,7 @@ class _StockState extends State<_Stock> {
                     fontWeight: FontWeight.bold,
                     color: fill >= .9 ? kFarmRed : kFarmInk))),
         Expanded(
-            child: Text('Bugün ${s.goldToday}/${s.goldCap} altın',
+            child: GoldText('Bugün ${s.goldToday}/${s.goldCap} altın',
                 textAlign: TextAlign.end,
                 style: const TextStyle(fontSize: 13, color: kFarmSoft))),
       ]),
@@ -178,7 +179,7 @@ class _StockState extends State<_Stock> {
                   Text(kFarmGoodById[good]!.label,
                       style: const TextStyle(
                           fontSize: 16, fontWeight: FontWeight.bold)),
-                  Text(
+                  GoldText(
                       wanted > 0
                           ? 'Siparişlerde $wanted tane isteniyor'
                           : 'Tanesi ${sellPrice(good)} altın',
@@ -210,7 +211,7 @@ class _StockState extends State<_Stock> {
                         : () => _sell(good, n),
                     child: FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: Text(full
+                        child: GoldText(full
                             ? 'Bugünlük sınır doldu'
                             : 'Sat: ${farmPayable(s, sellPrice(good) * n)} altın')))),
           ])

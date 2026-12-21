@@ -130,9 +130,13 @@ const _tips = {
   'berryBush':
       "İlk seferde Büyüt'e bas. Ahududuları topladıkça yenisi kendiliğinden büyür.",
   'jamPot':
-      'Elma ve ahududu burada reçel olur. Kavanozlar siparişlerde iyi kazandırır.',
-  'dairy': 'Sütü tereyağına ve peynire çevirir. Peynir, pidenin de sırrı!',
-  'loom': 'Yünden atkı ve kazak dokur. Uzun sürer ama çok değerlidir.',
+      'Elma ve ahududu burada reçel olur. Tart, kahvaltı ve aşk pastası da reçel ister.',
+  'dairy':
+      'Sütü tereyağına ve peynire çevirir. Pide, kurabiye ve cheesecake bunlarla olur!',
+  'loom':
+      'Yünden atkı ve kazak dokur. Kazağın yanına bir de örgü ayıcık yapabilirsin!',
+  'pastryTable':
+      'Kurabiye, tart ve cheesecake burada olur. Sabırla ilerlersen kat kat aşk pastası bile yaparsın!',
   'heartBench': 'Çiçeklerin arasına ikiniz için kalpli bir bank koy.',
   'heartFlowerBed': 'Çiçeklerle bahçenize bir kalp çiz.',
   'bunting': 'Girişe asılmış renkli bayraklar bahçenize şenlik havası katar.',
@@ -143,6 +147,13 @@ const _tips = {
   'tulipBed': 'Bahçenize bahar renkleri getirir.',
   'parasol': 'Piknik köşenize renkli bir gölgelik ekle.',
   'kiddiePool': 'Şemsiyenin yanına bir yaz köşesi kur.',
+};
+
+/// Malzemesi başka atölyelerden gelen, birkaç aşamalı ürünler.
+const _staged = {
+  'pastryTable':
+      'Malzemeleri öteki atölyelerden gelir. Cheesecake için önce kurabiye, aşk pastası için önce çilekli pasta yap. Köy kahvaltısı menemen, ekmek, peynir ve elma reçeli ister.',
+  'loom': 'Ayıcık için önce bir atkı doku, sonra üç yün daha ekle.',
 };
 
 GuideSpec kindInfo(String kind, {int level = 1, LandPerk? perk}) {
@@ -182,6 +193,7 @@ GuideSpec kindInfo(String kind, {int level = 1, LandPerk? perk}) {
     if (kMachines.contains(kind)) {
       details.add(
           'Tarifler: ${recipesOf(kind).map((r) => goodLower(r.id)).join(', ')}.');
+      if (_staged[kind] case final how?) details.add(how);
     }
     details.add(farmLevelText(kind, l)!);
   } else if (details.isEmpty) {

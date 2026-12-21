@@ -145,7 +145,7 @@ void main() {
     await tester.tap(find.text('i'));
     expect(count, 1);
     expect(tester.getSize(find.byType(GardenSelectBar)).height,
-        lessThanOrEqualTo(52));
+        lessThanOrEqualTo(88));
   });
 
   for (final size in [const Size(320, 568), const Size(568, 200)]) {
@@ -187,8 +187,14 @@ void main() {
     });
   }
 
-  test('katalogda 18 rehber var ve sayfalar 1-3 aralığında', () {
+  test('katalogda 24 rehber var ve sayfalar 1-3 aralığında', () {
     const expectedIds = [
+      'settings',
+      'merchant',
+      'special_orders',
+      'chains',
+      'pastry',
+      'placement',
       'swipe',
       'queue',
       'animals',

@@ -8,6 +8,7 @@ import '../../core/services/social_bridge.dart';
 import '../films/film_store.dart';
 import '../garden/garden_farm_life_art.dart' show visitorPortrait;
 import 'farm_icon.dart';
+import 'farm_recipe_chain.dart';
 import 'farm_rules.dart';
 import 'farm_sheet_kit.dart';
 import 'farm_state.dart';
@@ -129,9 +130,10 @@ class _VisitorCardState extends State<_VisitorCard> {
       if (!enough)
         Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Text(farmGoodSource(v.good),
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 13, color: kFarmSoft))),
+            child: TextButton(
+                onPressed: () =>
+                    unawaited(showRecipeChain(context, v.good, v.qty)),
+                child: const Text('Nasıl yapılır?'))),
       const SizedBox(height: 10),
       Row(children: [
         Expanded(
@@ -160,12 +162,13 @@ class _VisitorCardState extends State<_VisitorCard> {
 Future<Map<String, dynamic>> Function() farmPlayersLoader =
     () => socialCall('state');
 
-final _players = ValueNotifier<(int?, Map<int, String>)>((null, const {}));
+/// (ben, oyuncu adları); [loadFarmPlayers] doldurur.
+final farmPlayers = ValueNotifier<(int?, Map<int, String>)>((null, const {}));
 
 /// Oyuncu adlarını oturumda bir kez alır; bu arada varsa film
 /// arşivindekiler kullanılır.
-Future<void> _loadPlayers() async {
-  if (_players.value.$2.isNotEmpty) return;
+Future<void> loadFarmPlayers() async {
+  if (farmPlayers.value.$2.isNotEmpty) return;
   try {
     final r = await farmPlayersLoader();
     final names = {
@@ -174,13 +177,14 @@ Future<void> _loadPlayers() async {
           p['id'] as int: p['name'] as String
     };
     if (names.isNotEmpty) {
-      _players.value = (r['me'] is int ? r['me'] as int : null, names);
+      farmPlayers.value = (r['me'] is int ? r['me'] as int : null, names);
     }
   } catch (_) {}
 }
 
-String _nameOf(int player) {
-  final (me, names) = _players.value;
+/// "Sen" ya da partnerin adı.
+String farmPlayerName(int player) {
+  final (me, names) = farmPlayers.value;
   return player == me
       ? 'Sen'
       : names[player] ?? FilmStore.instance.players[player] ?? 'Oyuncu $player';
@@ -194,7 +198,7 @@ Color _colorOf(int player) =>
 
 /// Balonun sandıkları, kalan süre, ikramiye.
 Future<void> showBalloonSheet(BuildContext context) {
-  unawaited(_loadPlayers());
+  unawaited(loadFarmPlayers());
   return farmSheet(context, 'balloon', 'Balon', (_) => const _Balloon());
 }
 
@@ -227,7 +231,7 @@ class _BalloonState extends State<_Balloon> {
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
-      valueListenable: _players,
+      valueListenable: farmPlayers,
       builder: (_, __, ___) => FarmTick(
           stale: (s, now) {
             final b = s.balloon;
@@ -310,7 +314,7 @@ class _BalloonState extends State<_Balloon> {
                 decoration: BoxDecoration(
                     color: _colorOf(by),
                     borderRadius: BorderRadius.circular(7)),
-                child: Text(_nameOf(by),
+                child: Text(farmPlayerName(by),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
@@ -340,7 +344,7 @@ class _BalloonState extends State<_Balloon> {
         margin: EdgeInsets.zero,
         padding: const EdgeInsets.fromLTRB(6, 8, 6, 6),
         tap: by == null && !enough
-            ? () => farmToast(context, farmGoodSource(c.good))
+            ? () => unawaited(showRecipeChain(context, c.good, c.qty))
             : null);
   }
 }

@@ -166,7 +166,7 @@ test('tohumlu sipariş üretimi açık tarif ve değer sınırlarında kalır', 
 
 test('sipariş düzeyi, ara ürünler ve büyüme önerisi', () => {
   const small = makeOrder(() => 0, 1, new Set());
-  assert.deepEqual(small, {items:{wheat:2}, gold:5, charm:1});
+  assert.deepEqual(small, {items:{wheat:2}, gold:5, charm:1, theme:null});
   const rows = [{kind:'barn', completed:5}, {kind:'stoneOven', completed:5}];
   const large = makeOrder(() => 0, 6, rows);
   assert.deepEqual(large, makeOrder(() => 0, 6, rows));
@@ -178,11 +178,13 @@ test('sipariş düzeyi, ara ürünler ve büyüme önerisi', () => {
 });
 
 test('eski açık sipariş aynı içerik ve kayıtlı ödülle tamamlanır', async () => {
-  const {db,call,post} = await setup();
+  const {db,call,place,post} = await setup();
+  db.exec('UPDATE farm_meta SET xp=131');
+  ['stoneOven','chickenCoop','feedMill'].forEach((kind,i) => place(kind,i+1));
   db.exec(`INSERT INTO farm_orders(slot,items,gold,charm,ready_at) VALUES (0,'{"pumpkinPie":3}',182,5,123);
     INSERT INTO farm_goods VALUES ('pumpkinPie',3)`);
   const old = (await call('/farm')).data.orders[0];
-  assert.deepEqual(old, {slot:0,items:{pumpkinPie:3},gold:182,charm:5,ready_at:123});
+  assert.deepEqual(old, {slot:0,items:{pumpkinPie:3},gold:182,charm:5,ready_at:123,theme:null});
   const s = await post('order',{slot:0,ready_at:123});
   assert.deepEqual([s.paid,s.charm,s.goods],[182,5,{}]);
 });

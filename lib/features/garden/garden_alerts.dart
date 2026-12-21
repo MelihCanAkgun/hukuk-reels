@@ -29,6 +29,7 @@ class GardenAlertHistory {
   final _seen = <(String, int)>{};
   final _levels = <int, int>{};
   bool _opening = true;
+  int? _trip;
 
   String? check(FarmState farm, List<InventoryItem> items, int now,
       {required bool inGarden, required bool enabled}) {
@@ -44,6 +45,13 @@ class GardenAlertHistory {
     };
     final opening = _opening;
     if (farm.loaded) _opening = false;
+    // Tüccar: uğrayış başına bir haber. Açılışta çoktan gelmişse sus.
+    final m = farm.merchant;
+    var merchant = false;
+    if (m != null && m.hereAt(now) && _trip != m.trip) {
+      _trip = m.trip;
+      merchant = !opening || now - m.at < 60000;
+    }
     // Sunucu seviye alanına inşaat başlarken hedefi yazar.
     // Bahçedeki kutlamayı GardenScreen._upgradeTick zaten gösterir.
     final upgrades = <String>[];
@@ -58,12 +66,17 @@ class GardenAlertHistory {
       }
     }
     if (!enabled && !inGarden) return null;
-    if (ids.isNotEmpty && upgrades.isNotEmpty) {
-      return 'Ürünler hazır, inşaat bitti!';
-    }
-    if (ids.isNotEmpty) return _products(ids, opening);
-    if (upgrades.length > 1) return '${upgrades.length} yükseltme tamamlandı!';
-    return upgrades.firstOrNull;
+    final news = ids.isNotEmpty && upgrades.isNotEmpty
+        ? 'Ürünler hazır, inşaat bitti!'
+        : ids.isNotEmpty
+            ? _products(ids, opening)
+            : upgrades.length > 1
+                ? '${upgrades.length} yükseltme tamamlandı!'
+                : upgrades.firstOrNull;
+    if (!merchant) return news;
+    if (news == null) return 'Tüccar geldi!';
+    final end = RegExp(r'[!)🌽]$', unicode: true).hasMatch(news) ? '' : '.';
+    return '$news$end Tüccar da geldi!';
   }
 }
 

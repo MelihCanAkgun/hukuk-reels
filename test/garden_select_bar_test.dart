@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hukuk_reels/features/garden/garden_select_bar.dart';
 
+import 'gold_finder.dart';
+
 /// `--dart-define=PREVIEW=1` (veya `PREVIEW=true`) verilirse
 /// `build/previews/select_bar.png` önizleme sayfasını üretir.
 const _previewEnabled =
@@ -77,7 +79,7 @@ List<GardenSelectAction> _sampleActions(int count) {
 }
 
 void main() {
-  testWidgets('Döndür yalnız etkinleştirilince görünür ve tek satıra sığar',
+  testWidgets('Döndür yalnız etkinleştirilince görünür ve çubuğa sığar',
       (tester) async {
     var turns = 0;
     for (final enabled in [false, true]) {
@@ -91,7 +93,7 @@ void main() {
           width: 320));
       expect(find.text('Döndür'), enabled ? findsOneWidget : findsNothing);
       expect(tester.getSize(find.byType(GardenSelectBar)).height,
-          lessThanOrEqualTo(48));
+          lessThanOrEqualTo(84));
     }
     await tester.tap(find.byIcon(Icons.rotate_right_rounded));
     await tester.pumpAndSettle();
@@ -112,7 +114,7 @@ void main() {
           actions: const [],
           onClose: noop,
         ),
-        48,
+        88,
       ),
       (
         'düzey + alt başlık + 2 eylem',
@@ -123,7 +125,7 @@ void main() {
           actions: _sampleActions(2),
           onClose: noop,
         ),
-        48,
+        88,
       ),
       (
         '4 eylem (onay + devre dışı)',
@@ -134,7 +136,7 @@ void main() {
           actions: _sampleActions(4),
           onClose: noop,
         ),
-        48,
+        88,
       ),
       (
         'ilerleme çubuklu (eylemli)',
@@ -146,7 +148,7 @@ void main() {
           actions: _sampleActions(2),
           onClose: noop,
         ),
-        52,
+        88,
       ),
       (
         'ilerleme çubuklu (eylemsiz)',
@@ -158,7 +160,7 @@ void main() {
           actions: const [],
           onClose: noop,
         ),
-        52,
+        88,
       ),
     ];
 
@@ -203,7 +205,12 @@ void main() {
           final h = tester.getSize(find.byType(GardenSelectBar)).height;
           expect(
             h,
-            lessThanOrEqualTo(withProgress ? 52 : 48),
+            // Dar yerde ad kendi satırına çıkar.
+            lessThanOrEqualTo(count < 2
+                ? withProgress
+                    ? 52
+                    : 48
+                : 90),
             reason: 'width=$width count=$count progress=$withProgress h=$h',
           );
         }
@@ -308,7 +315,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Onayla'), findsOneWidget);
-    expect(find.text('15 altın'), findsNothing);
+    expect(findGold('15 altın'), findsNothing);
     expect(find.text('+8 bal'), findsOneWidget);
     expect(find.text('Topla'), findsNothing);
     expect(find.text('Çantaya'), findsOneWidget);
@@ -351,7 +358,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('80 altın'), findsOneWidget);
+    expect(findGold('80 altın'), findsOneWidget);
 
     setOuterState(() => armed = true);
     await tester.pump(const Duration(milliseconds: 150));

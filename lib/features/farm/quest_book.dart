@@ -86,6 +86,7 @@ String? storyHint(StoryStep s, int gardenLevel) {
     'crate' => 'Balona dokunup ürün koy',
     'order' => 'Sipariş panosuna bak',
     'visitor' => 'Bekleyen ziyaretçiye dokun',
+    'merchant' => 'Tüccar gelince tezgâhına dokun',
     'water' => 'Ekili tarlaya dokun, kuyu yanına ekmek de sayılır',
     'plant' => 'Boş tarlaya dokun',
     'harvest' => 'Olgun ekine dokun',
@@ -108,6 +109,7 @@ Widget questIcon(String? stat, {String? own, double size = 28}) {
     'water' => FarmUiIcon('wateringCan', size: size),
     'order' => FarmUiIcon('orders', size: size),
     'visitor' => FarmUiIcon('heart', size: size),
+    'merchant' => FarmUiIcon('merchant', size: size),
     'crate' || 'balloon' => FarmUiIcon('balloon', size: size),
     'animal' => FarmIcon('egg', size: size),
     'fruit' => FarmIcon('apple', size: size),
@@ -438,6 +440,7 @@ String badgeText(FarmBadge b, int n) {
     return '$n ${goodLower(b.stat.substring(5))} yapın';
   }
   if (b.stat == 'balloon') return '$n balonu tam dolu uçurun';
+  if (b.stat == 'merchant') return 'Tüccardan $n kez alışveriş edin';
   for (final q in kDailyPool) {
     if (q.stat == b.stat) return q.label(n);
   }

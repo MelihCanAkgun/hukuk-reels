@@ -12,7 +12,14 @@ import 'package:hukuk_reels/features/garden/garden_work_anim.dart';
 
 import 'preview_sheet.dart';
 
-const _kinds = ['feedMill', 'dairy', 'jamPot', 'loom', 'windmill'];
+const _kinds = [
+  'feedMill',
+  'dairy',
+  'jamPot',
+  'loom',
+  'pastryTable',
+  'windmill',
+];
 const _animKinds = [..._kinds, 'stoneOven'];
 
 const _spring = GardenTime(GardenSeason.spring, GardenPhase.day, false, .5);
@@ -247,6 +254,17 @@ void main() {
               [for (var lv = 1; lv <= 5; lv++) (k, lv, t, t.night, .3)]
           ], scale: 4));
     }
+    await save(
+        'pasta_tezgahi',
+        await _scene([
+          for (final t in _times)
+            [for (var lv = 1; lv <= 5; lv++) ('pastryTable', lv, t, false, .0)],
+          for (final k in const [1.4, 3.6, 7.3])
+            [
+              for (var lv = 1; lv <= 5; lv++)
+                ('pastryTable', lv, _summer, true, k)
+            ]
+        ], scale: 5));
     await save(
         'atolye_calisirken',
         await _scene([

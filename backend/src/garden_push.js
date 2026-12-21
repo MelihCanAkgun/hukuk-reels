@@ -94,7 +94,13 @@ const list = items => items.length === 1 ? items[0] :
   items.slice(0, -1).join(', ') + ' ve ' + items.at(-1);
 
 function message(rows) {
-  const amounts = new Map(), upgrades = [];
+  const amounts = new Map(), upgrades = [], merchant = rows.some(row => row.kind === 'merchant');
+  if (merchant) {
+    rows = rows.filter(row => row.kind !== 'merchant');
+    if (!rows.length) return ['Tüccar geldi! 🧺', 'Tezgâhını açtı, seni bekliyor.'];
+    const [title, body] = message(rows);
+    return [title, body + ' Tüccar da geldi.'];
+  }
   for (const row of rows) {
     if (row.product) amounts.set(row.product, (amounts.get(row.product) || 0) + row.qty);
     else upgrades.push(`${labels[row.kind] || 'Bahçe eşyası'} ${row.level}. seviyeye yükseldi!`);
@@ -147,6 +153,10 @@ const upgrades = `SELECT id FROM inventory WHERE upgrade_until IS NOT NULL
   AND upgrade_notified IS NOT upgrade_until AND upgrade_until<=?
   ORDER BY upgrade_until, id LIMIT 64`;
 
+// Tüccar ilk görüldüğü anda sayılmaya başlar; dönüş vakti gelince haber verilir.
+const arrived = `SELECT next_at FROM farm_merchant WHERE notified=0 AND next_at<=?
+  AND NOT EXISTS (SELECT 1 FROM farm_settings WHERE merchant=0)`;
+
 export async function gardenPushTick(env, now = Date.now()) {
   const db = env.DB, seconds = Math.floor(now / 1000);
   const onlineSince = seconds - 180;
@@ -159,11 +169,17 @@ export async function gardenPushTick(env, now = Date.now()) {
           WHERE notified=0 AND uid IN (${queues}) GROUP BY uid,recipe
         UNION ALL
         SELECT upgrade_until,NULL,NULL,kind,level FROM inventory WHERE id IN (${upgrades})
+        UNION ALL
+        SELECT next_at,NULL,NULL,'merchant',NULL FROM (${arrived})
       ) e CROSS JOIN players p WHERE p.active=1 AND p.garden_push=1 AND p.last_seen<?`)
-      .bind(now, now, now, onlineSince),
+      .bind(now, now, now, now, onlineSince),
     db.prepare(`UPDATE farm_jobs SET notified=1 WHERE rowid IN (${jobs})`).bind(now),
     db.prepare(`UPDATE farm_queue SET notified=1 WHERE notified=0 AND uid IN (${queues})`).bind(now),
     db.prepare(`UPDATE inventory SET upgrade_notified=upgrade_until WHERE id IN (${upgrades})`).bind(now),
+    db.prepare(`UPDATE farm_merchant SET notified=1 WHERE next_at IN (${arrived})`).bind(now),
+    // Beklerken partner tüccarı görüp uğurladıysa haber eskimiştir.
+    db.prepare(`DELETE FROM garden_pending WHERE kind='merchant' AND NOT EXISTS (SELECT 1 FROM farm_merchant
+      WHERE (next_at<=? OR until>?) AND NOT EXISTS (SELECT 1 FROM farm_settings WHERE merchant=0))`).bind(now, now),
     db.prepare(`DELETE FROM garden_pending WHERE ready<? OR player_id IN
       (SELECT id FROM players WHERE active=0 OR garden_push=0 OR last_seen>=?)`)
       .bind(now - 12 * 3600000, onlineSince),
