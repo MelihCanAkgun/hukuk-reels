@@ -241,7 +241,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                         color: AppTheme.accent,
                         title: 'Rehberleri yeniden göster',
                         subtitle:
-                            'Avukat rehberinin ipuçları özellikler açıldıkça '
+                            "Ari The Lawyer'ın ipuçları özellikler açıldıkça "
                             'yeniden çıkar.',
                         onTap: () async {
                           await GuideStore.instance.resetAll();

@@ -8,6 +8,17 @@ Widget _host(Widget child) => MaterialApp(
     );
 
 void main() {
+  testWidgets('Korkuluk menzil ve hasat artışını gösterir', (t) async {
+    await t.pumpWidget(_host(const GardenUpgradePreview(
+      name: 'Korkuluk',
+      kind: 'scarecrow',
+      from: 2,
+    )));
+    expect(
+        find.text('Koruma alanı 56 → 72', findRichText: true), findsOneWidget);
+    expect(find.text('Hasat +1 → +2', findRichText: true), findsOneWidget);
+  });
+
   testWidgets('önizleme seviyeleri, artan özellikleri, süre ve bedeli gösterir',
       (tester) async {
     await tester.pumpWidget(_host(const GardenUpgradePreview(

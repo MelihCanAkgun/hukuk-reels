@@ -30,7 +30,7 @@ class _FakeWallet implements WalletTransport {
     if (errorStatus != null) return {'error': 'x', 'status': errorStatus};
     var got = seen[id];
     if (got == null) {
-      final cap = source == 'daily' ? 15 : 400 - today;
+      final cap = source == 'daily' ? 15 : 2000 - today;
       final max = kEarnMaxPerEvent.entries
           .firstWhere((e) => e.key.name == source)
           .value;
@@ -190,13 +190,16 @@ void main() {
   test('günlük sınır ve olay sınırı istemcide de uygulanır', () async {
     final (s, _, _) = await _make();
     expect(await s.earn(EarnSource.block, 9999), 150);
+    for (var i = 0; i < 4; i++) {
+      expect(await s.earn(EarnSource.subway, 9999), 400);
+    }
     expect(await s.earn(EarnSource.subway, 9999), 250); // günlükten kalan
     expect(await s.earn(EarnSource.subway, 5), 0);
-    expect(s.earnedToday.value, 400);
+    expect(s.earnedToday.value, 2000);
     expect(await s.earn(EarnSource.daily, 15), 15); // sınır dışı
     expect(await s.earn(EarnSource.daily, 15), 0); // günde bir
     expect(await s.earn(EarnSource.flappy, 0), 0);
-    expect(s.gold.value, 415);
+    expect(s.gold.value, 2015);
   });
 
   test('çevrimdışı kazanç kalıcı kuyruğa girer, aynı kimlikle bir kez işlenir',

@@ -13,7 +13,8 @@ Future<void> showFarmStoreSheet(BuildContext context) => farmSheet(
     'Ambar',
     (_) => _Stock(
         state: FarmStore.instance.state.value,
-        busy: FarmStore.instance.busy.value != null));
+        busy: FarmStore.instance.busy.value != null),
+    infoKind: 'barn');
 
 class _Stock extends StatefulWidget {
   const _Stock({required this.state, required this.busy});

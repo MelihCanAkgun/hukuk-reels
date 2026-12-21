@@ -15,6 +15,7 @@ import 'dart:ui';
 
 import '../../core/utils/pixel_canvas.dart';
 import 'garden_decor_any.dart';
+import 'garden_decor_built.dart' show paintBuiltDecor;
 import 'garden_decor_levels.dart' show paintLevelOverlay;
 import 'garden_facing.dart';
 import 'garden_look_art_decor.dart';
@@ -30,8 +31,8 @@ const int kLookMaxLevel = 5;
 /// payı 0'dır, yan yana dizilen parçalar boşluksuz birleşsin.
 const Map<String, (int top, int side)> kTierHeadroom = {
   // garden_look_art_seats.dart
-  'bench': (10, 3),
-  'heartBench': (10, 3),
+  'bench': (8, 3),
+  'heartBench': (8, 3),
   'swing': (8, 3),
   'hammock': (8, 2),
   'picketFence': (6, 0),
@@ -45,6 +46,7 @@ const Map<String, (int top, int side)> kTierHeadroom = {
   'well': (10, 3),
   'gazebo': (12, 4),
   // garden_look_art_decor.dart
+  'scarecrow': (0, 0),
   'lamp': (8, 3),
   'fountain': (10, 4),
   'catTree': (8, 3),
@@ -52,9 +54,9 @@ const Map<String, (int top, int side)> kTierHeadroom = {
   'stoneLantern': (8, 2),
   'birdBath': (8, 3),
   'cropPlot': (4, 2),
-  'chickenCoop': (10, 3),
+  'chickenCoop': (10, 4),
   'barn': (12, 4),
-  'stoneOven': (10, 3),
+  'stoneOven': (10, 4),
 };
 
 Set<String> get kTieredKinds => kTierHeadroom.keys.toSet();
@@ -99,6 +101,9 @@ String lookKey(String kind, int variant, int dir, int level) =>
 PixelCanvas paintLook(
     String kind, int variant, int dir, int level, GardenTime t) {
   final lv = level < 1 ? 1 : (level > kLookMaxLevel ? kLookMaxLevel : level);
+  if (kind == 'scarecrow') {
+    return paintBuiltDecor(kind, variant, t, level: lv);
+  }
   final ad = facingArtDir(kind, dir);
   final box = lookBox(kind, dir);
   var c = paintSeatsLook(kind, variant, ad, lv, t) ??

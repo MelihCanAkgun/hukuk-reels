@@ -9,7 +9,7 @@ const fail = (message, status = 400) => { throw Object.assign(new Error(message)
 
 // shop_contract.dart kEarnMaxPerEvent / kEarnDailyCap / kSellBack.
 export const EARN_MAX = {subway: 400, flappy: 200, tower: 150, yumak: 100, block: 150, battle: 30, daily: 15};
-export const EARN_DAILY_CAP = 400;
+export const EARN_DAILY_CAP = 2000;
 export const SELL_BACK = 0.5;
 
 // shop_catalog.dart kShopItems: [tür, fiyat, varyant|null, mevsimler|null].
@@ -85,7 +85,6 @@ export const SHOP_ITEMS = [
   ['leafPile', 15, null, [2]],
   ['snowCat', 70, null, [3]],
   ['sled', 80, null, [3]],
-  ['pumpkins', 30, null, [2]],
   ['snowman', 60, null, [3]],
   ['bigPine', 900, null, [3]],
 ];
@@ -167,7 +166,7 @@ const INV_COLS = 'id, kind, variant, price, bought_by, at, placed_uid, level, up
 
 // ---- Yükseltmeler (Clash of Clans usulü) ----
 /** Yükseltilebilen türler (istemcideki kUpgradableKinds ile aynı). */
-export const UPGRADABLE = new Set(['picketFence', 'hedge', 'lamp', 'bench', 'well', 'fountain', 'gazebo',
+export const UPGRADABLE = new Set(['picketFence', 'hedge', 'lamp', 'bench', 'well', 'scarecrow', 'fountain', 'gazebo',
   'catHouse', 'apiary', 'birdhouse', 'mailbox', 'toolShed', 'heartBench', 'catTree',
   'swing', 'hammock', 'firePit', 'stoneLantern', 'birdBath',
   'cropPlot', 'chickenCoop', 'barn', 'stoneOven']);
@@ -254,27 +253,23 @@ async function earn(env, player, data) {
   if (!Number.isSafeInteger(data.amount) || data.amount < 1) fail('Geçersiz miktar.');
   const now = Date.now(), day = istanbulDay(now);
   const done = async granted => ({granted, gold: await gold(env), earned_today: await earnedToday(env, player.id, day)});
-  const prior = await env.DB.prepare('SELECT delta FROM wallet_ledger WHERE ref = ?').bind(id).first();
-  if (prior) return done(prior.delta); // aynı kimlik iki kez verilmez
+  // İstemci kimliği seviye ödülüyle ya da diğer oyuncunun isteğiyle çakışmasın.
+  // Eski sürümde ödenen çıplak kimlikleri de tanı.
+  const ref = `earn:${player.id}:${id}`;
+  const prior = () => env.DB.prepare(`SELECT delta FROM wallet_ledger
+    WHERE player=? AND reason LIKE 'earn:%' AND ref IN (?,?)`).bind(player.id, ref, id).first();
+  const previous = await prior();
+  if (previous) return done(previous.delta);
   const amount = Math.min(data.amount, EARN_MAX[source]);
   const reason = 'earn:' + source;
-  let row;
-  try {
-    row = source === 'daily'
-      ? await env.DB.prepare(`INSERT INTO wallet_ledger(player, delta, reason, day, at, ref)
-          SELECT ?, ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM wallet_ledger WHERE ref = ?) RETURNING delta`)
-        .bind(player.id, amount, reason, day, now, id, id).first()
-      : await env.DB.prepare(`INSERT INTO wallet_ledger(player, delta, reason, day, at, ref)
-          SELECT ?1, MIN(?2, MAX(0, ?3 - COALESCE((SELECT SUM(delta) FROM wallet_ledger
-            WHERE player = ?1 AND day = ?4 AND reason LIKE 'earn:%' AND reason <> 'earn:daily'), 0))), ?5, ?4, ?6, ?7
-          WHERE NOT EXISTS (SELECT 1 FROM wallet_ledger WHERE ref = ?7) RETURNING delta`)
-        .bind(player.id, amount, EARN_DAILY_CAP, day, reason, now, id).first();
-  } catch {
-    // Günlük hediye bugün alınmış ya da kimlik yarışta işlenmiş.
-    const again = await env.DB.prepare('SELECT delta FROM wallet_ledger WHERE ref = ?').bind(id).first();
-    return done(again ? again.delta : 0);
-  }
-  return done(row ? row.delta : 0);
+  // Tekil günlük hediye ve eşzamanlı tekrarlar dışında yazma hatasını gizleme.
+  const row = await env.DB.prepare(`INSERT INTO wallet_ledger(player, delta, reason, day, at, ref)
+    SELECT ?1, CASE WHEN ?5='earn:daily' THEN ?2 ELSE MIN(?2, MAX(0, ?3 - COALESCE((SELECT SUM(delta)
+      FROM wallet_ledger WHERE player=?1 AND day=?4 AND reason LIKE 'earn:%' AND reason<>'earn:daily'), 0)))
+      END, ?5, ?4, ?6, ?7 WHERE true
+    ON CONFLICT DO NOTHING RETURNING delta`)
+    .bind(player.id, amount, EARN_DAILY_CAP, day, reason, now, ref).first();
+  return done(row?.delta ?? (await prior())?.delta ?? 0);
 }
 
 /** Tek satın almada en çok bu kadar adet (çit gibi çoklu alımlar için). */

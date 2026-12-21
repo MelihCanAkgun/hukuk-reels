@@ -83,6 +83,7 @@ test('ortak tarla, tohum, sulama, kapasite ve eşzamanlı hasat', async () => {
   place('cropPlot');
   assert.equal((await call('/farm/start', wheat)).data.error, 'Yeterli altın yok.');
   fund();
+  db.exec("INSERT INTO garden_moves(uid,x,y,at,by_player) VALUES ('shop-1',82,192,0,1)");
   const s = await post('start', {...wheat, near: ['scarecrow','apiary','x']});
   assert.deepEqual([s.spent, s.gold, s.capacity, s.jobs[0].yield, s.jobs[0].by], [1,4999,40,4,1]);
   assert.equal((await call('/farm/start', wheat)).status, 409);
@@ -124,15 +125,15 @@ test('sipariş, satış, ortak günlük sınır, bekleme ve atlama', async () =>
   const [a,b] = await Promise.all([call('/farm'),call('/farm')]);
   assert.deepEqual(a.data.orders, b.data.orders);
   assert.equal(a.data.orders.length, 3);
-  db.exec("UPDATE farm_orders SET items='{\"wheat\":2}',gold=5,charm=1; INSERT INTO farm_goods VALUES ('pumpkinPie',15)");
+  db.exec("UPDATE farm_orders SET items='{\"wheat\":2}',gold=5,charm=1; INSERT INTO farm_goods VALUES ('pumpkinPie',50)");
   assert.equal((await call('/farm/order', {slot: 0})).status, 409);
   db.exec("INSERT INTO farm_goods VALUES ('wheat',20)");
-  assert.equal((await post('sell', {good: 'pumpkinPie',qty: 14})).paid, 280);
+  assert.equal((await post('sell', {good: 'pumpkinPie',qty: 49})).paid, 980);
   assert.equal((await post('sell', {good: 'wheat',qty: 18})).paid, 18);
   const results = await Promise.all([0,1].map(id => call('/farm/order', {slot: 0}, {id})));
   assert.deepEqual(results.map(r => r.status).sort(), [200,409]);
   const s = results.find(r => r.status === 200).data;
-  assert.deepEqual([s.paid,s.gold,s.farm_gold_today,s.charm,s.xp], [2,300,300,1,1]);
+  assert.deepEqual([s.paid,s.gold,s.farm_gold_today,s.charm,s.xp], [2,1000,1000,1,1]);
   assert.deepEqual(s.goods, {pumpkinPie: 1});
   assert.deepEqual(s.orders[0].items, {});
   assert.equal(s.orders[0].ready_at, BASE + rules.ORDER_NEXT_MS);
@@ -217,19 +218,106 @@ test('tohumlu sipariş üretimi açık tarif ve değer sınırlarında kalır', 
     for (let i=0; i<1500; i++) {
       const level = i % 30 + 1;
       const {items,gold,charm} = makeOrder(rng,level,kinds);
-      let worth=0, expensive=0;
-      assert.ok(Object.keys(items).length <= 3);
+      let worth=0, volume=0;
+      assert.ok(Object.keys(items).length <= rules.ORDER_MAX_KINDS);
       for (const [id,n] of Object.entries(items)) {
         const r = rules.RECIPE_BY_ID[id];
-        assert.ok(r.unlock <= level && (r.isCrop || kinds.has(r.building)));
+        assert.ok(r.unlock <= level);
         assert.ok(n >= 1 && n <= rules.ORDER_MAX_QTY);
-        if (!r.isCrop && rules.GOOD_VALUE[id]>=16) expensive++;
+        volume += n;
         worth += n*rules.GOOD_VALUE[id];
       }
-      assert.ok(expensive <= 1 && worth >= 6 && worth <= 12+6*level);
+      assert.ok(volume <= rules.STORE_BASE && worth > 0);
       assert.deepEqual([gold,charm], [rules.orderGold(worth),rules.orderCharm(worth)]);
     }
   }
+});
+
+test('sipariş düzeyi, ara ürünler ve büyüme önerisi', () => {
+  const small = makeOrder(() => 0, 1, new Set());
+  assert.deepEqual(small, {items:{wheat:2}, gold:5, charm:1});
+  const rows = [{kind:'barn', completed:5}, {kind:'stoneOven', completed:5}];
+  const large = makeOrder(() => 0, 6, rows);
+  assert.deepEqual(large, makeOrder(() => 0, 6, rows));
+  assert.equal(Object.keys(large.items).length, 4);
+  assert.ok(large.gold > small.gold && large.charm > small.charm);
+  assert.ok(large.items.egg);
+  const plain = makeOrder(() => 0, 6, rows, false);
+  assert.ok(plain.items.bread);
+  assert.ok(!plain.items.egg && !plain.items.carrotCake && !plain.items.strawberryCake);
+  assert.equal(makeOrder(() => 0, 30, [{kind:'barn',completed:5}]).items.wheat, 12);
+});
+
+test('eski açık sipariş aynı içerik ve kayıtlı ödülle tamamlanır', async () => {
+  const {db,call,post} = await setup();
+  db.exec(`INSERT INTO farm_orders(slot,items,gold,charm,ready_at) VALUES (0,'{"pumpkinPie":3}',182,5,123);
+    INSERT INTO farm_goods VALUES ('pumpkinPie',3)`);
+  const old = (await call('/farm')).data.orders[0];
+  assert.deepEqual(old, {slot:0,items:{pumpkinPie:3},gold:182,charm:5,ready_at:123});
+  const s = await post('order',{slot:0,ready_at:123});
+  assert.deepEqual([s.paid,s.charm,s.goods],[182,5,{}]);
+});
+
+test('öneri eşiğinde üçte bir oranı ve tek eksik yapı sınırı', () => {
+  let suggested = 0;
+  for (let i=0; i<300; i++) {
+    const {items} = makeOrder(() => i/300,6,['cropPlot']);
+    const extra = Object.keys(items).filter(id=>!rules.RECIPE_BY_ID[id].isCrop);
+    if (extra.length) suggested++;
+    assert.ok(extra.length <= 1);
+    for (const id of extra) {
+      const r = rules.RECIPE_BY_ID[id];
+      assert.ok(Object.keys(r.inputs).every(k=>rules.RECIPE_BY_ID[k].isCrop));
+    }
+  }
+  assert.equal(suggested,100);
+});
+
+test('en yüksek tamamlanmış ve menzildeki korkuluk geçerlidir', async () => {
+  const {db,place,post,fund} = await setup();
+  fund();
+  place('cropPlot');
+  place('scarecrow',2,3);
+  place('scarecrow',3,5);
+  db.exec(`INSERT INTO garden_moves(uid,x,y,at,by_player) VALUES
+    ('shop-1',100,100,0,1),('shop-2',172,100,0,1),('shop-3',204,100,0,1);
+    UPDATE inventory SET upgrade_until=${BASE+1} WHERE id=3`);
+  assert.equal((await post('start',wheat)).jobs[0].yield,5);
+  db.exec('DELETE FROM farm_jobs');
+  setNow(BASE+1);
+  assert.equal((await post('start',wheat)).jobs[0].yield,6);
+});
+
+test('korkuluk sahiplenilir, yükselir ve yalnız menzilde etkiler', async () => {
+  const {db,call,place,post,fund} = await setup();
+  fund();
+  place('cropPlot');
+  db.exec("INSERT INTO garden_moves(uid,x,y,at,by_player) VALUES ('shop-1',146,192,0,1)");
+  assert.equal((await call('/shop/adopt',{uid:'field-scarecrow',x:42,y:192})).status,200);
+  assert.equal((await call('/shop/upgrade',{id:2})).status,200);
+  db.exec("UPDATE inventory SET level=5,upgrade_until=NULL WHERE id=2");
+  assert.equal((await post('start',wheat)).jobs[0].yield,6);
+  db.exec("DELETE FROM farm_jobs; UPDATE garden_moves SET x=147 WHERE uid='shop-1'");
+  assert.equal((await post('start',{...wheat,near:['scarecrow']})).jobs[0].yield,3);
+});
+
+test('ekim sırasında tarla taşınırsa eski menzil kullanılmaz ve tohum ücreti alınmaz', async () => {
+  const {db,call,place,fund,beforeBatch} = await setup();
+  place('cropPlot');
+  fund();
+  db.exec("INSERT INTO garden_moves(uid,x,y,at,by_player) VALUES ('shop-1',82,192,0,1)");
+  beforeBatch(db => db.exec("UPDATE garden_moves SET x=83 WHERE uid='shop-1'"));
+  assert.equal((await call('/farm/start', wheat)).status,409);
+  assert.equal((await call('/farm')).data.gold,5000);
+});
+
+test('sipariş ve hasat hesapları Dart örnekleriyle aynı', () => {
+  const d = rules.orderDifficulty(8,6,5);
+  assert.deepEqual([d,rules.orderKinds(d),rules.orderQty(d),rules.orderVolume(40,true)], [16,4,7,36]);
+  assert.equal(rules.orderBatch(d, rules.RECIPE_BY_ID.bread,true,0),5);
+  assert.equal(rules.orderBatch(d, rules.RECIPE_BY_ID.wheat,false,0.9),5);
+  assert.deepEqual([rules.orderGold(100),rules.orderCharm(100)],[162,5]);
+  assert.deepEqual([1,2,3,4,5].map(rules.scarecrowBonus),[1,1,2,2,3]);
 });
 
 test('Dart eşitliği: ürünler, tariflerin tüm alanları, yapılar ve kurallar', () => {
@@ -258,7 +346,8 @@ test('Dart eşitliği: ürünler, tariflerin tüm alanları, yapılar ve kuralla
   for (const [name,key] of Object.entries({StoreBase:'STORE_BASE',WaterMul:'WATER_MUL',
     ShedPerLevel:'SHED_PER_LEVEL',BlessPerLevel:'BLESS_PER_LEVEL',BuildingPerLevel:'BUILDING_PER_LEVEL',
     MinJobMs:'MIN_JOB_MS',OrderNextMs:'ORDER_NEXT_MS',OrderSkipMs:'ORDER_SKIP_MS',
-    FarmGoldDailyCap:'FARM_GOLD_DAILY_CAP',OrderMaxKinds:'ORDER_MAX_KINDS',OrderMaxQty:'ORDER_MAX_QTY'})) {
+    FarmGoldDailyCap:'FARM_GOLD_DAILY_CAP',OrderMaxKinds:'ORDER_MAX_KINDS',OrderMaxQty:'ORDER_MAX_QTY',
+    OrderStarGold:'ORDER_STAR_GOLD',OrderPushMin:'ORDER_PUSH_MIN'})) {
     const expr = src.split('k'+name+' = ')[1].split(';')[0];
     assert.equal(rules[key],expr.replace('_min','60000').split('*').reduce((n,v)=>n*Number(v),1),name);
   }
@@ -298,18 +387,18 @@ test('misafir ortak çiftliği göremez veya değiştiremez', async () => {
 
 test('eşzamanlı satışlar kalan günlük payı aşamaz', async () => {
   const {db, call, post} = await setup();
-  db.exec("INSERT INTO farm_goods VALUES ('pumpkinPie',18)");
+  db.exec("INSERT INTO farm_goods VALUES ('pumpkinPie',53)");
   for (const qty of [0,1.5,1000,'1']) {
     const r = await call('/farm/sell',{good:'pumpkinPie',qty});
     assert.deepEqual([r.status,r.data.status],[400,400]);
   }
-  assert.equal((await call('/farm/sell',{good:'pumpkinPie',qty:19})).status,409);
-  await post('sell',{good:'pumpkinPie',qty:14});
+  assert.equal((await call('/farm/sell',{good:'pumpkinPie',qty:54})).status,409);
+  await post('sell',{good:'pumpkinPie',qty:49});
   const results = await Promise.all([0,1].map(id =>
     call('/farm/sell',{good:'pumpkinPie',qty:2},{id})));
   assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
   const state = (await call('/farm')).data;
-  assert.deepEqual([state.gold,state.farm_gold_today,state.goods], [300,300,{pumpkinPie:2}]);
+  assert.deepEqual([state.gold,state.farm_gold_today,state.goods], [1000,1000,{pumpkinPie:2}]);
 });
 
 test('yalnız bitmiş ambar ve kulübe düzeyi geçerli, çantadaki ambar sayılmaz', async () => {

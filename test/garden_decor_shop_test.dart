@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hukuk_reels/core/utils/pixel_canvas.dart';
 import 'package:hukuk_reels/features/garden/garden_decor_shop.dart';
+import 'package:hukuk_reels/features/garden/garden_look.dart';
 import 'package:hukuk_reels/features/garden/garden_shop_kinds.dart';
 import 'package:hukuk_reels/features/garden/garden_time.dart';
 
@@ -27,6 +28,27 @@ String _sig(PixelCanvas c) {
 }
 
 void main() {
+  test('Kalpli bankın temel çiziminde hiçbir piksel kırpılmaz', () {
+    for (final t in _times) {
+      final base = paintShopDecor('heartBench', 0, t);
+      final look = paintLook('heartBench', 0, 0, 1, t);
+      final padded = PixelCanvas(look.width, look.height)..blit(base, 3, 8);
+      expect(_sig(padded), _sig(look));
+    }
+  });
+
+  test('Korkuluk beş seviyede de aynı alanda farklı görünür', () {
+    for (final t in _times) {
+      final images = <String>{};
+      for (var l = 1; l <= 5; l++) {
+        final c = paintLook('scarecrow', 0, 0, l, t);
+        expect((c.width, c.height), (13, 29));
+        images.add(_sig(c));
+      }
+      expect(images.length, 5);
+    }
+  });
+
   test('her market eşyası tür boyutunda, ayağı dolu, ortası yer kaplar', () {
     for (final e in kShopOnlyKinds.entries) {
       for (var v = 0; v < e.value.variants; v++) {

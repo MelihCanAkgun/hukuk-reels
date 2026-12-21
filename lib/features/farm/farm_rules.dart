@@ -15,12 +15,12 @@
 //
 // SÜSLER İŞE YARAR (yarıçap, ayak noktaları arası uzaklık, köy birimi):
 //   kuyu     : yakınındaki tarlaya ekilen ekin kendiliğinden sulanmış başlar.
-//   korkuluk : yakınındaki tarlanın hasadı +1.
+//   korkuluk : yakınındaki tarlanın hasadı düzeye göre +1..3.
 //   arı kovanı: yakınındaki tarlada ÇİÇEK açan ekinlerin hasadı +1.
 //   alet kulübesi: bütün üretim seviye başına %4 hızlı (en yüksek kulübe).
 // Yakınlık İSTEMCİDE hesaplanır ve ekerken sunucuya `near` listesiyle
 // bildirilir (köy yerleşimi yalnız istemcide; ikiniz için hile derdi yok).
-// Sunucu listedeki türleri kabul eder, bilinmeyeni yok sayar.
+// Korkuluk düzeyini ve menzilini sunucu ayrıca yerleşimden hesaplar.
 //
 // Süreler ms, ödüller altın. Hiçbir yerde `1 << 40` gibi büyük kaydırma
 // kullanılmaz (web'de 0 olur).
@@ -211,18 +211,21 @@ int jobMs(
 int wateredReadyAt(int readyAt, int now) =>
     readyAt <= now ? readyAt : now + ((readyAt - now) * kWaterMul).round();
 
+int scarecrowBonus(int level) => (level.clamp(1, 5) + 1) ~/ 2;
+
 /// Çıkacak adet. Tarlada seviye ~/ 2 eklenir (2-3: +1, 4-5: +2), korkuluk
-/// +1, çiçek açan ekine arı kovanı +1.
+/// +1..3, çiçek açan ekine arı kovanı +1.
 int jobYield(
   FarmRecipe r, {
   required int buildingLevel,
   bool nearScarecrow = false,
+  int scarecrowLevel = 1,
   bool nearApiary = false,
 }) {
   if (!r.isCrop) return r.out;
   return r.out +
       buildingLevel.clamp(1, 5) ~/ 2 +
-      (nearScarecrow ? 1 : 0) +
+      (nearScarecrow ? scarecrowBonus(scarecrowLevel) : 0) +
       (nearApiary && r.flowering ? 1 : 0);
 }
 
@@ -230,9 +233,9 @@ int jobYield(
 
 /// Etki eden süs türleri ve yarıçapları: (1. seviye, seviye başına artış).
 const Map<String, (int base, int perLevel)> kFarmAuras = {
-  'well': (56, 8),
-  'scarecrow': (48, 8),
-  'apiary': (44, 6),
+  'well': (48, 12),
+  'scarecrow': (40, 16),
+  'apiary': (40, 10),
 };
 
 int auraRadius(String kind, int level) {
@@ -262,14 +265,32 @@ const int kOrderSkipMs = 20 * _min;
 
 /// Çiftlikten (sipariş + satış) günlük toplam altın, ikinize ortak.
 /// Sınıra gelince sipariş yine doldurulur: aşk puanı tam, altın kalan kadar.
-const int kFarmGoldDailyCap = 300;
+const int kFarmGoldDailyCap = 1000;
 
 /// Siparişte en çok kaç çeşit ve bir çeşitten en çok kaç adet.
-const int kOrderMaxKinds = 3;
-const int kOrderMaxQty = 8;
+const int kOrderMaxKinds = 4;
+const int kOrderMaxQty = 12;
 
-/// Siparişin değeri (ürün değerleri × adet toplamı) -> ödül.
-int orderGold(int worth) => (worth * 1.5).round() + 2;
+const int kOrderStarGold = 150;
+const int kOrderPushMin = 6;
+const double kOrderPushChance = 1 / 3;
+int orderDifficulty(int level, int plots, int buildingLevels) =>
+    level + plots ~/ 2 + buildingLevels;
+int orderKinds(int d) => math.min(kOrderMaxKinds, 1 + d ~/ 5);
+int orderQty(int d) => math.min(kOrderMaxQty, 2 + d ~/ 3);
+double processedChance(int d) => math.min(0.8, d / 30);
+int orderVolume(int capacity, bool push) =>
+    (capacity * (push ? 0.9 : 0.7)).floor();
+
+int orderBatch(int d, FarmRecipe r, bool push, double roll) {
+  final max =
+      (orderQty(d) / (r.isCrop ? 1 : math.sqrt(kFarmGoodById[r.id]!.value / 3)))
+          .ceil();
+  return push ? max : max - (roll * max / 3).floor();
+}
+
+/// Her 100 değer için 10 altın ek prim.
+int orderGold(int worth) => (worth * 1.5).round() + 2 + worth ~/ 100 * 10;
 int orderCharm(int worth) => 1 + worth ~/ 25;
 
 /// Ambardan satış birim fiyatı.

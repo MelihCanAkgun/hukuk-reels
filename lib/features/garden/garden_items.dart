@@ -113,8 +113,8 @@ const Map<String, GardenKind> kGardenKinds = {
       fw: 10, fh: 5, variants: 3, sound: 'tree_rustle', label: 'Meyve ağacı'),
   'hiveTree': GardenKind('hiveTree', 34, 46,
       fw: 10, fh: 5, sound: 'hive_buzz', label: 'Kovanlı ağaç'),
-  'bench': GardenKind('bench', 26, 16,
-      fw: 24, fh: 5, sound: 'fence_tap', label: 'Bank'),
+  'bench': GardenKind('bench', 20, 13,
+      fw: 18, fh: 5, sound: 'fence_tap', label: 'Bank'),
   'well': GardenKind('well', 24, 30,
       fw: 22, fh: 9, sound: 'well_bucket', label: 'Kuyu'),
   'barrow': GardenKind('barrow', 24, 15,
@@ -149,14 +149,14 @@ const Map<String, GardenKind> kGardenKinds = {
       fw: 17, fh: 5, sound: 'fence_tap', label: 'Kasalar'),
   'haystack': GardenKind('haystack', 22, 16,
       fw: 20, fh: 6, sound: 'bush_rustle', label: 'Saman balyası'),
-  'scarecrow': GardenKind('scarecrow', 18, 30,
-      fw: 4, fh: 3, sound: 'bush_rustle', label: 'Korkuluk'),
+  'scarecrow': GardenKind('scarecrow', 13, 29,
+      ax: 6, fw: 4, fh: 3, sound: 'bush_rustle', label: 'Korkuluk'),
   'picnic': GardenKind('picnic', 30, 14,
       fw: 28, fh: 10, sound: 'heart_pop', label: 'Piknik örtüsü'),
   'builderHut': GardenKind('builderHut', 18, 20,
       fw: 16, fh: 6, sound: 'knock_door', label: 'Usta kulübesi'),
-  'toolShed': GardenKind('toolShed', 32, 32,
-      fw: 30, fh: 12, sound: 'knock_door', label: 'Alet kulübesi'),
+  'toolShed': GardenKind('toolShed', 38, 36,
+      fw: 32, fh: 13, sound: 'knock_door', label: 'Alet kulübesi'),
   'planter': GardenKind('planter', 20, 12,
       fw: 20, fh: 5, variants: 3, sound: 'bush_rustle', label: 'Saksı kasası'),
   'apiary': GardenKind('apiary', 12, 16,
@@ -348,7 +348,9 @@ List<GardenItem> applyMoves(
       else
         it,
     for (final m in moves.values)
-      if (!known.contains(m.uid) &&
+      // Kaldırılan köy dekorunu eski konum kaydından yeniden yaratma.
+      if (!m.uid.startsWith('field-pumpkins-') &&
+          !known.contains(m.uid) &&
           m.kind != null &&
           gardenKind(m.kind!) != null)
         GardenItem(m.uid, m.kind!, m.x, m.y,

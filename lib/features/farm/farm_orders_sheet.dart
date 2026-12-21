@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../guide/guide_overlay.dart';
+import '../shop/wallet_store.dart';
 import 'farm_building_sheet.dart';
 import 'farm_icon.dart';
 import 'farm_rules.dart';
@@ -13,6 +14,33 @@ Future<void> showFarmOrdersSheet(BuildContext context) => farmSheet(
     (_) => _Board(
         state: FarmStore.instance.state.value,
         busy: FarmStore.instance.busy.value != null));
+
+String? _hint(FarmOrder order, FarmState state, Set<String> placed) {
+  const names = {
+    kCropPlot: 'Tarla',
+    'chickenCoop': 'Kümes',
+    'windmill': 'Yel değirmeni',
+    'firePit': 'Ateş çukuru',
+    'stoneOven': 'Taş fırın',
+  };
+  String? missing(String good, int qty) {
+    final r = kFarmRecipeById[good];
+    if (r == null || state.have(good) >= qty) return null;
+    if (!placed.contains(r.building)) return names[r.building];
+    final runs = (qty - state.have(good) + r.out - 1) ~/ r.out;
+    for (final e in r.inputs.entries) {
+      final name = missing(e.key, runs * e.value);
+      if (name != null) return name;
+    }
+    return null;
+  }
+
+  for (final e in order.items.entries) {
+    final name = missing(e.key, e.value);
+    if (name != null) return '$name gerekiyor';
+  }
+  return null;
+}
 
 class _Board extends StatefulWidget {
   const _Board({required this.state, required this.busy});
@@ -88,6 +116,16 @@ class _BoardState extends State<_Board> {
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder(
+      valueListenable: WalletStore.instance.inventory,
+      builder: (_, inventory, child) => _orders({
+        for (final it in inventory)
+          if (it.placed) it.kind,
+      }),
+    );
+  }
+
+  Widget _orders(Set<String> placed) {
     final s = widget.state;
     final now = store.now();
     final left = s.goldCap - s.goldToday;
@@ -108,10 +146,19 @@ class _BoardState extends State<_Board> {
           farmCard(
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             farmNeeds(o.items, s),
+            if (_hint(o, s, placed) case final hint?)
+              Text(hint,
+                  style:
+                      const TextStyle(fontSize: 12, color: Color(0xFF825229))),
             Wrap(
                 crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 6,
                 children: [
+                  if (o.gold >= kOrderStarGold)
+                    const Icon(Icons.star_rounded,
+                        size: 16,
+                        color: Color(0xFFBF7400),
+                        semanticLabel: 'Büyük sipariş'),
                   const FarmUiIcon('coin'),
                   Text('+${left <= 0 ? 0 : o.gold.clamp(0, left)}'),
                   const FarmUiIcon('heart'),

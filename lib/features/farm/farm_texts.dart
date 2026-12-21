@@ -1,7 +1,7 @@
 String? farmUseText(String kind) => switch (kind) {
       'cropPlot' => 'Ekin ek, hasat et.',
       'well' => 'Yakındaki tarlaları kendiliğinden sular.',
-      'scarecrow' => 'Yakındaki tarlada hasat +1.',
+      'scarecrow' => 'Yakındaki tarlada hasat artar (seviyeyle +1 → +3).',
       'apiary' => 'Yakındaki çiçekli ekinlerde hasat +1, bal üretir.',
       'toolShed' => 'Bütün üretim seviye başına %4 hızlı.',
       'barn' => 'Ambar sınırı 90 → 320.',

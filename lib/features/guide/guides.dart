@@ -8,7 +8,7 @@ class GuidePage {
   /// Sayfada gösterilecek kısa Türkçe metin (≤ 2 kısa cümle).
   final String text;
 
-  /// True ise konuşma bitince maskot işaret pozu verir.
+  /// True ise konuşurken de maskot işaret pozu verir.
   final bool point;
 }
 
@@ -33,12 +33,11 @@ class GuideSpec {
 
 const List<GuidePage> _kGardenWelcomePages = [
   GuidePage(
-    "Celse açıldı, Aşk Bahçesi'ne hoş geldin! "
-    'Eşyalara dokunup sürükleyerek yerlerini değiştirebilirsin.',
+    'Merhaba, ben Ari The Lawyer! Celse açıldı, bahçenize hoş geldiniz.',
   ),
   GuidePage(
     "Yeni ağaç, tarla ve süsler Pazar'dan alınır. "
-    "Aldıkların önce Çanta'na gelir.",
+    "Çantada Koy'a basıp yerini sen seç.",
     point: true,
   ),
   GuidePage(
@@ -66,7 +65,7 @@ const List<GuidePage> _kUpgradePages = [
     'Yükseltme biraz zaman alır; bitince sana haber veririm.',
   ),
   GuidePage(
-    'Her seviyede eşyanın görünüşü güzelleşir, verimi de artar.',
+    'Yükselttiğin eşya bahçenize daha çok aşk puanı katar.',
     point: true,
   ),
 ];
@@ -125,8 +124,8 @@ const List<GuidePage> _kAuraPages = [
     point: true,
   ),
   GuidePage(
-    'Kuyu ekinleri kendiliğinden sular; '
-    'korkuluk +1 hasat, arı kovanı çiçekli ekinlere +1 hasat verir.',
+    'Kuyu ekinleri kendiliğinden sular. '
+    'Korkuluk tüm ekinlerin, arı kutusu çiçekli ekinlerin verimini artırır.',
   ),
 ];
 

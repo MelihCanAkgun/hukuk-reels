@@ -197,10 +197,10 @@ void main() {
 
       // Başka eşya ile çakışırsa geçersiz, kenardan değerse geçerlidir.
       // rock-1: x=140, fw=12 → [134, 146), y=60, fh=5 → [56, 61).
-      // bench: fw=24 → x=122 → [110, 134) (rock ile değiyor ama çakışmıyor).
-      expect(canPlaceGardenItem(bench, 122, 60, v, items), isTrue);
-      // x=124 → [112, 136) (rock ile çakışır).
-      expect(canPlaceGardenItem(bench, 124, 60, v, items), isFalse);
+      // bench: fw=18 → x=125 → [116, 134) (rock ile değiyor ama çakışmıyor).
+      expect(canPlaceGardenItem(bench, 125, 60, v, items), isTrue);
+      // x=127 → [118, 136) (rock ile çakışır).
+      expect(canPlaceGardenItem(bench, 127, 60, v, items), isFalse);
 
       // Kış değilken kardan adam görünmez ve engellemez.
       expect(

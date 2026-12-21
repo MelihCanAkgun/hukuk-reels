@@ -343,7 +343,7 @@ void main() {
 
     // Alet kulübesi penceresi gece px.lit ile sıcak parlar.
     final shedNight = paintBuiltDecor('toolShed', 0, summerNight);
-    final winPx = shedNight.pixel(18, 19);
+    final winPx = shedNight.pixel(21, 22);
     expect(winPx.r, greaterThan(0.9));
     expect(winPx.g, greaterThan(0.8));
 

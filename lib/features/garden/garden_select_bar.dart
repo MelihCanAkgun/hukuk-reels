@@ -4,6 +4,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../guide/kind_info.dart';
 
 import '../../core/widgets/pressable.dart';
 
@@ -59,6 +60,7 @@ class GardenSelectBar extends StatelessWidget {
     this.level,
     this.progress,
     this.onRotate,
+    this.onInfo,
     required this.actions,
     required this.onClose,
   });
@@ -74,6 +76,7 @@ class GardenSelectBar extends StatelessWidget {
   final List<GardenSelectAction> actions;
   final VoidCallback onClose;
   final VoidCallback? onRotate;
+  final VoidCallback? onInfo;
 
   @override
   Widget build(BuildContext context) {
@@ -126,7 +129,13 @@ class GardenSelectBar extends StatelessWidget {
                       ),
                       if (level != null) ...[
                         const SizedBox(width: 5),
-                        _LevelChip(level!),
+                        if (onInfo == null)
+                          _LevelChip(level!)
+                        else
+                          Flexible(
+                              child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: _LevelChip(level!))),
                       ],
                     ],
                   ),
@@ -164,6 +173,7 @@ class GardenSelectBar extends StatelessWidget {
               ),
             ),
           ),
+          if (onInfo != null) KindInfoButton(onTap: onInfo!),
           if (onRotate != null)
             _ActionButton(GardenSelectAction(
                 Icons.rotate_right_rounded, 'Döndür', onRotate!)),

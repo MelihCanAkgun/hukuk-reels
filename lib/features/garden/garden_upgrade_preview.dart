@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../farm/farm_rules.dart';
 import '../shop/collectors.dart';
 import '../shop/upgrades.dart';
 import 'garden_look.dart';
@@ -68,6 +69,19 @@ class GardenUpgradePreview extends StatelessWidget {
   final int count;
 
   List<UpgradeStat> get _stats {
+    final k = kind;
+    return [
+      ..._baseStats,
+      if (k != null && kFarmAuras.containsKey(k))
+        UpgradeStat(k == 'scarecrow' ? 'Koruma alanı' : 'Etki alanı',
+            '${auraRadius(k, from)}', '${auraRadius(k, to)}'),
+      if (k == 'scarecrow' && scarecrowBonus(from) != scarecrowBonus(to))
+        UpgradeStat(
+            'Hasat', '+${scarecrowBonus(from)}', '+${scarecrowBonus(to)}'),
+    ];
+  }
+
+  List<UpgradeStat> get _baseStats {
     final k = kind;
     if (stats.isNotEmpty || k == null || !kProducers.containsKey(k)) {
       return stats;

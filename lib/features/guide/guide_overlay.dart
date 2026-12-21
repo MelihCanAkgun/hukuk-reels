@@ -18,7 +18,7 @@ const _dotIdle = Color(0xFFD6B98F);
 const _font = 'PixelifySans';
 const _fontFallback = ['Inter'];
 
-/// Avukat maskotlu tek seferlik rehber katmanı ayarları ve yardımcıları.
+/// Ari The Lawyer’ın tek seferlik rehber katmanı ayarları ve yardımcıları.
 class GuideOverlay {
   GuideOverlay._();
 
@@ -66,8 +66,10 @@ Future<void> showGuide(BuildContext context, String id) async {
       final done = Completer<void>();
       late OverlayEntry entry;
       void close() {
-        if (entry.mounted) entry.remove();
-        if (!done.isCompleted) done.complete();
+        if (done.isCompleted) return;
+        entry.remove();
+        entry.dispose();
+        done.complete();
       }
 
       entry = OverlayEntry(
@@ -99,6 +101,20 @@ Future<void> showGuide(BuildContext context, String id) async {
         : null,
   );
 }
+
+/// Oyuncunun çağırdığı bilgi balonu oturum kotasından bağımsızdır.
+Future<void> showGuideInfo(BuildContext context, GuideSpec spec) =>
+    showGeneralDialog<void>(
+      context: context,
+      barrierColor: Colors.transparent,
+      transitionDuration: Duration.zero,
+      pageBuilder: (ctx, _, __) => _GuideOverlayHost(
+          spec: spec,
+          canSubscribe: false,
+          onDismiss: () {
+            if (ModalRoute.of(ctx)?.isCurrent == true) Navigator.pop(ctx);
+          }),
+    );
 
 class _GuideOverlayHost extends StatefulWidget {
   const _GuideOverlayHost({
@@ -145,13 +161,17 @@ class _GuideOverlayHostState extends State<_GuideOverlayHost>
     if (!GuideOverlay.debugAnimate) {
       return _current.point ? kGuideLawyerPoint : kGuideLawyerIdle;
     }
-    if (_totalElapsed < _waveSec && kGuideLawyerWave.isNotEmpty) {
+    if (!_current.point &&
+        _totalElapsed < _waveSec &&
+        kGuideLawyerWave.isNotEmpty) {
       final idx = (_totalElapsed * _fps).floor() % kGuideLawyerWave.length;
       return kGuideLawyerWave[idx];
     }
-    if (!_textComplete && kGuideLawyerTalk.isNotEmpty) {
-      final idx = (_pageElapsed * _fps).floor() % kGuideLawyerTalk.length;
-      return kGuideLawyerTalk[idx];
+    final frames =
+        _current.point ? kGuideLawyerPointTalkFrames : kGuideLawyerTalk;
+    if (!_textComplete && frames.isNotEmpty) {
+      final idx = (_pageElapsed * _fps).floor() % frames.length;
+      return frames[idx];
     }
     if (_current.point) {
       return kGuideLawyerPoint;
@@ -260,13 +280,20 @@ class _GuideOverlayHostState extends State<_GuideOverlayHost>
   @override
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
-    final width = mq.size.width;
-    final k = width >= 600
+    final width = mq.size.width - mq.padding.horizontal;
+    final available = math.max(60.0, mq.size.height - mq.padding.vertical - 24);
+    final img = SpriteBank.instance.of(_spriteRows);
+    final preferred = width >= 600
         ? 5.0
         : width < 340
             ? 3.0
             : 4.0;
-    final img = SpriteBank.instance.of(_spriteRows);
+    final k = math.min(
+        preferred,
+        math
+            .min(available / img.height, width * .31 / img.width)
+            .floorToDouble()
+            .clamp(1.0, 5.0));
     final mascotW = img.width * k;
     final mascotH = img.height * k;
     final horizPad = width >= 600 ? 20.0 : 10.0;
@@ -294,8 +321,8 @@ class _GuideOverlayHostState extends State<_GuideOverlayHost>
           ),
           // Alttan yumuşak kayan maskot + konuşma balonu.
           Positioned(
-            left: horizPad,
-            right: horizPad,
+            left: mq.padding.left + horizPad,
+            right: mq.padding.right + horizPad,
             bottom: mq.padding.bottom + 12,
             child: SlideTransition(
               position: Tween<Offset>(
@@ -312,7 +339,7 @@ class _GuideOverlayHostState extends State<_GuideOverlayHost>
                       GestureDetector(
                         onTap: _onTapAnywhere,
                         child: Semantics(
-                          label: 'Avukat rehber',
+                          label: 'Rehber Ari The Lawyer',
                           image: true,
                           child: RawImage(
                             image: img,
@@ -326,12 +353,14 @@ class _GuideOverlayHostState extends State<_GuideOverlayHost>
                       const SizedBox(width: 2),
                       Flexible(
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 420),
+                          constraints: BoxConstraints(
+                              maxWidth: 420, maxHeight: available),
                           child: GestureDetector(
                             onTap: _onTapAnywhere,
                             child: CustomPaint(
                               painter: const _SpeechBubblePainter(),
-                              child: Padding(
+                              child: SingleChildScrollView(
+                                key: ValueKey(_page),
                                 // Solda üçgen kuyruk payı (10 px) + iç boşluk.
                                 padding:
                                     const EdgeInsets.fromLTRB(22, 11, 13, 10),
@@ -340,12 +369,28 @@ class _GuideOverlayHostState extends State<_GuideOverlayHost>
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   children: [
+                                    Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 7, vertical: 2),
+                                            decoration: BoxDecoration(
+                                                color: _leaf,
+                                                borderRadius:
+                                                    BorderRadius.circular(6)),
+                                            child: const Text('Ari The Lawyer',
+                                                style: TextStyle(
+                                                    fontFamily: _font,
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: Colors.white)))),
+                                    const SizedBox(height: 4),
                                     Row(
                                       children: [
                                         Flexible(
                                           child: Text(
                                             widget.spec.title,
-                                            maxLines: 1,
+                                            maxLines: 2,
                                             overflow: TextOverflow.ellipsis,
                                             style: const TextStyle(
                                               fontFamily: _font,
@@ -450,29 +495,38 @@ class _GuideOverlayHostState extends State<_GuideOverlayHost>
                                       ],
                                     ],
                                     const SizedBox(height: 8),
-                                    Row(
+                                    Wrap(
+                                      alignment: WrapAlignment.spaceBetween,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
                                       children: [
-                                        TextButton(
-                                          onPressed: widget.onDismiss,
-                                          style: TextButton.styleFrom(
-                                            foregroundColor: _mutedInk,
-                                            padding: const EdgeInsets.symmetric(
-                                                horizontal: 6, vertical: 4),
-                                            minimumSize: const Size(0, 32),
-                                            tapTargetSize: MaterialTapTargetSize
-                                                .shrinkWrap,
-                                          ),
-                                          child: const Text(
-                                            'Geç',
-                                            style: TextStyle(
-                                              fontFamily: _font,
-                                              fontFamilyFallback: _fontFallback,
-                                              fontSize: 13.5,
-                                              fontWeight: FontWeight.w600,
+                                        if (pages.length > 1)
+                                          TextButton(
+                                            onPressed: widget.onDismiss,
+                                            style: TextButton.styleFrom(
+                                              foregroundColor: _mutedInk,
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 6,
+                                                      vertical: 4),
+                                              minimumSize: const Size(0, 32),
+                                              tapTargetSize:
+                                                  MaterialTapTargetSize
+                                                      .shrinkWrap,
+                                            ),
+                                            child: const Text(
+                                              'Geç',
+                                              style: TextStyle(
+                                                fontFamily: _font,
+                                                fontFamilyFallback:
+                                                    _fontFallback,
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w600,
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                        const Spacer(),
+                                        if (pages.length == 1)
+                                          const SizedBox.shrink(),
                                         FilledButton(
                                           onPressed: _advance,
                                           style: FilledButton.styleFrom(

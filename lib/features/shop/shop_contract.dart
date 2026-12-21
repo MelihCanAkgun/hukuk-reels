@@ -29,7 +29,7 @@ const Map<EarnSource, int> kEarnMaxPerEvent = {
 };
 
 /// Oyuncu başına günlük üst sınır (Türkiye saatiyle gün; günlük hediye hariç).
-const int kEarnDailyCap = 400;
+const int kEarnDailyCap = 2000;
 
 /// Geri satış oranı.
 const double kSellBack = .5;

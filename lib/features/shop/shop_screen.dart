@@ -12,6 +12,7 @@ import 'shop_categories.dart';
 import 'upgrades.dart';
 
 import 'package:flutter/material.dart';
+import '../guide/kind_info.dart';
 
 import '../../core/services/sfx_service.dart';
 import '../../core/widgets/pixel_text.dart';
@@ -681,7 +682,13 @@ class _ShopDetailState extends State<ShopDetail> {
     }
     final total = item.price * count;
     final controls = Column(mainAxisSize: MainAxisSize.min, children: [
-      Text(shopName(item), textAlign: TextAlign.center, style: _type(20)),
+      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Flexible(
+            child: Text(shopName(item),
+                textAlign: TextAlign.center, style: _type(20))),
+        KindInfoButton(
+            onTap: () => showKindInfo(context, item.kind, level: _level))
+      ]),
       if (farmUseText(item.kind) case final use?)
         Text('Ne işe yarar? $use',
             textAlign: TextAlign.center, style: _type(14, _wood)),

@@ -96,14 +96,14 @@ void main() {
           FarmState(
               loaded: true,
               goods: const {'egg': 2},
-              goldToday: 300,
+              goldToday: 1000,
               orders: [
                 const FarmOrder(
                     slot: 0, items: {'egg': 2}, gold: 14, charm: 1, readyAt: 0),
                 const FarmOrder(
                     slot: 1,
                     items: {'egg': 3, 'wheat': 2, 'flour': 1},
-                    gold: 25,
+                    gold: 150,
                     charm: 2,
                     readyAt: 0),
                 FarmOrder(
@@ -115,6 +115,8 @@ void main() {
               ]));
       showFarmOrdersSheet(c);
       await t.pumpAndSettle();
+      expect(find.text('Kümes gerekiyor'), findsOneWidget);
+      expect(find.byIcon(Icons.star_rounded), findsOneWidget);
       expect(find.textContaining('Yeni sipariş 4 dk'), findsOneWidget);
       expect(find.textContaining('sınırı doldu'), findsOneWidget);
       final buttons = t.widgetList<FilledButton>(find.byType(FilledButton));

@@ -78,22 +78,35 @@ export function jobMs(r, {buildingLevel, gardenLevel, shedLevel, watered = false
 }
 export const wateredReadyAt = (readyAt, now) => (readyAt <= now ? readyAt : now + round((readyAt - now) * WATER_MUL));
 
-export function jobYield(r, {buildingLevel, nearScarecrow = false, nearApiary = false}) {
+export const scarecrowBonus = level => Math.ceil(clamp(level, 1, 5) / 2);
+export function jobYield(r, {buildingLevel, nearScarecrow = false, scarecrowLevel = 1, nearApiary = false}) {
   if (!r.isCrop) return r.out;
-  return r.out + Math.trunc(clamp(buildingLevel, 1, 5) / 2) + (nearScarecrow ? 1 : 0)
+  return r.out + Math.trunc(clamp(buildingLevel, 1, 5) / 2) + (nearScarecrow ? scarecrowBonus(scarecrowLevel) : 0)
     + (nearApiary && r.flowering ? 1 : 0);
 }
 
-export const FARM_AURAS = {well: [56, 8], scarecrow: [48, 8], apiary: [44, 6]};
+export const FARM_AURAS = {well: [48, 12], scarecrow: [40, 16], apiary: [40, 10]};
 export const auraRadius = (kind, level) =>
   (FARM_AURAS[kind] ? FARM_AURAS[kind][0] + FARM_AURAS[kind][1] * (clamp(level, 1, 5) - 1) : 0);
 
 export const orderSlots = gardenLevel => 3 + (gardenLevel >= 5 ? 1 : 0) + (gardenLevel >= 10 ? 1 : 0);
 export const ORDER_NEXT_MS = 5 * MIN;
 export const ORDER_SKIP_MS = 20 * MIN;
-export const FARM_GOLD_DAILY_CAP = 300;
-export const ORDER_MAX_KINDS = 3;
-export const ORDER_MAX_QTY = 8;
-export const orderGold = worth => round(worth * 1.5) + 2;
+export const FARM_GOLD_DAILY_CAP = 1000;
+export const ORDER_MAX_KINDS = 4;
+export const ORDER_MAX_QTY = 12;
+export const ORDER_STAR_GOLD = 150;
+export const ORDER_PUSH_MIN = 6;
+export const ORDER_PUSH_CHANCE = 1 / 3;
+export const orderDifficulty = (level, plots, buildingLevels) => level + Math.floor(plots / 2) + buildingLevels;
+export const orderKinds = d => Math.min(ORDER_MAX_KINDS, 1 + Math.floor(d / 5));
+export const orderQty = d => Math.min(ORDER_MAX_QTY, 2 + Math.floor(d / 3));
+export const processedChance = d => Math.min(0.8, d / 30);
+export const orderVolume = (capacity, push) => Math.floor(capacity * (push ? 0.9 : 0.7));
+export function orderBatch(d, r, push, roll) {
+  const max = Math.ceil(orderQty(d) / (r.isCrop ? 1 : Math.sqrt(GOOD_VALUE[r.id] / 3)));
+  return push ? max : max - Math.floor(roll * max / 3);
+}
+export const orderGold = worth => round(worth * 1.5) + 2 + Math.floor(worth / 100) * 10;
 export const orderCharm = worth => 1 + Math.trunc(worth / 25);
 export const sellPrice = good => Math.max(1, Math.trunc((GOOD_VALUE[good] || 0) / 2));

@@ -7,6 +7,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hukuk_reels/features/garden/garden_items.dart';
 import 'package:hukuk_reels/features/garden/garden_village.dart';
 
 String villageJs() {
@@ -36,10 +37,23 @@ String villageJs() {
 }
 
 void main() {
+  test('Eski kabak taşıması köye dönmez, envanter eşyası korunur', () {
+    final moves = [
+      GardenMove('field-pumpkins-1', 20, 30, 1, kind: 'pumpkins'),
+      GardenMove('field-pumpkins-2', 0, 0, 2, kind: kGoneKind),
+      GardenMove('shop-8', 40, 50, 3, kind: 'pumpkins'),
+    ];
+    final items = applyMoves(
+        buildVillage(beds: 6).items, {for (final m in moves) m.uid: m});
+    expect(items.where((it) => it.kind == 'pumpkins').single.uid, 'shop-8');
+  });
+
   test('backend/src/village.js köyle aynı', () {
     final want = villageJs();
     final f = File('backend/src/village.js');
-    if (Platform.environment['UPDATE_VILLAGE'] == '1') f.writeAsStringSync(want);
+    if (Platform.environment['UPDATE_VILLAGE'] == '1') {
+      f.writeAsStringSync(want);
+    }
     expect(f.readAsStringSync(), want,
         reason: 'Köy değişti: UPDATE_VILLAGE=1 ile tabloyu yeniden üret.');
   });

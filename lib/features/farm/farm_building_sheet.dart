@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../guide/kind_info.dart';
 import '../garden/garden_shop_kinds.dart';
 import '../guide/guide_overlay.dart';
 import 'farm_icon.dart';
@@ -10,7 +11,8 @@ const _ink = Color(0xff402816), _leaf = Color(0xff386431);
 
 // Üç panonun ortak çerçevesi. Kısa ekranda başlık da içerikle kayar.
 Future<void> farmSheet(
-    BuildContext context, String icon, String title, WidgetBuilder body) {
+    BuildContext context, String icon, String title, WidgetBuilder body,
+    {String? infoKind, int level = 1}) {
   final store = FarmStore.instance;
   // Her açılışta tazele: eşin yaptığı hasat/teslim hemen görünsün.
   unawaited(store.refresh());
@@ -58,6 +60,14 @@ Future<void> farmSheet(
                                       style: const TextStyle(
                                           fontSize: 21,
                                           fontWeight: FontWeight.bold))),
+                              if (infoKind != null)
+                                KindInfoButton(
+                                    onTap: () => showKindInfo(ctx, infoKind,
+                                        level: infoKind == 'barn'
+                                            ? kBarnCapacity.indexOf(store
+                                                    .state.value.capacity) +
+                                                1
+                                            : level)),
                               IconButton(
                                   tooltip: 'Kapat',
                                   onPressed: () => Navigator.pop(ctx),
@@ -147,12 +157,14 @@ Future<void> showFarmBuildingSheet(BuildContext context,
     required int gardenLevel,
     required int shedLevel,
     required List<String> near,
+    int scarecrowLevel = 1,
     bool upgrading = false}) {
   final store = FarmStore.instance;
   final crop = kind == kCropPlot;
   final buffs = [
     if (crop && near.contains('well')) 'Kuyu: sulanmış',
-    if (crop && near.contains('scarecrow')) 'Korkuluk +1',
+    if (crop && near.contains('scarecrow'))
+      'Korkuluk +${scarecrowBonus(scarecrowLevel)}',
     if (crop && near.contains('apiary')) 'Arı +1 (çiçekli)',
     if (gardenLevel > 1)
       'Bereket %${((gardenLevel - 1).clamp(0, 29) * kBlessPerLevel * 100).round()}',
@@ -200,6 +212,7 @@ Future<void> showFarmBuildingSheet(BuildContext context,
           watered: near.contains('well'));
       final amount = jobYield(r,
           buildingLevel: level,
+          scarecrowLevel: scarecrowLevel,
           nearScarecrow: near.contains('scarecrow'),
           nearApiary: near.contains('apiary'));
       final name = kFarmGoodById[r.id]!.label;
@@ -315,5 +328,5 @@ Future<void> showFarmBuildingSheet(BuildContext context,
         for (final r in recipesOf(kind)) recipe(r)
       ]
     ]);
-  });
+  }, infoKind: kind, level: level);
 }

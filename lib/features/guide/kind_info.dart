@@ -1,0 +1,194 @@
+import 'package:flutter/material.dart';
+
+import '../farm/farm_rules.dart';
+import '../garden/garden_growth.dart';
+import '../garden/garden_progress.dart';
+import '../garden/garden_shop_kinds.dart';
+import '../shop/collectors.dart';
+import '../shop/shop_catalog.dart';
+import '../shop/upgrades.dart';
+import 'guide_overlay.dart';
+import 'guides.dart';
+
+Future<void> showKindInfo(BuildContext context, String kind, {int level = 1}) =>
+    showGuideInfo(context, kindInfo(kind, level: level));
+
+class KindInfoButton extends StatelessWidget {
+  const KindInfoButton({super.key, required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+      button: true,
+      label: 'Ari The Lawyer anlatsın',
+      child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: SizedBox.square(
+              dimension: 30,
+              child: Center(
+                  child: Container(
+                      width: 20,
+                      height: 20,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: const Color(0xFFFFE4A8),
+                          border: Border.all(
+                              color: const Color(0xFF7A4A2E), width: 1.5)),
+                      child: const ExcludeSemantics(
+                          child: Text('i',
+                              textScaler: TextScaler.noScaling,
+                              style: TextStyle(
+                                  fontFamily: 'PixelifySans',
+                                  fontSize: 15,
+                                  height: 1,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF402816)))))))));
+}
+
+const _tips = {
+  'bed': 'Üzerinde hediye varsa dokun, sürprizini aç!',
+  'lamp': 'Yol kenarına dik, akşamları bahçeniz ışıldasın.',
+  'bigPine': 'Bu koca çamın önüne bir bank yakışır.',
+  'catHouse': 'Kedinizin yuvası. İçerideyse kapısını tıklat!',
+  'snowman': 'Dokun da biraz kar savuralım!',
+  'fruitTree': 'Meyveler birikince dokun, altına dönüşsünler!',
+  'hiveTree':
+      'Dallarında arılar yaşıyor. Bal toplamak için bahçeye arı kutusu koy.',
+  'bench': 'İki kişilik bir mola için ağacın altına koy.',
+  'well': 'Yakınına ektiğin tohumlar kendiliğinden sulanır.',
+  'barrow': 'Tarlanın yanına koy, hasat köşen tamamlansın.',
+  'flowers': 'Yol kenarına renk katmak için yan yana dik.',
+  'rock': 'Sazların arasına koyup küçük bir taş bahçesi yap.',
+  'mushrooms': 'Ağaç diplerine minik bir orman havası katar.',
+  'picketFence': 'Parçaları peş peşe dizip bahçeni çevirebilirsin.',
+  'gardenArch': 'Yola yerleştir, bahçenize güllü bir giriş olsun.',
+  'gazebo': 'İkinize gölgelik bir buluşma köşesi kur.',
+  'swing': 'Ağaçların arasına bir salıncak yakışır.',
+  'birdhouse': 'Kuşlara çiçeklerin arasında bir yuva ayır.',
+  'fountain': 'Bahçeyi suyla süsler. Tarlaları sulamak için kuyu kurabilirsin.',
+  'mailbox': 'Girişe koy, bahçenizin bir adresi olsun.',
+  'signpost': 'Yol ayrımını bu tabelayla süsleyebilirsin.',
+  'barrel': 'Kuyunun yanında güzel durur.',
+  'crates': 'Ambarın önünü süsler. Daha çok yer için ambarı yükselt.',
+  'haystack': 'Kümesin yanına biraz köy havası katar.',
+  'scarecrow': 'Yükselttikçe daha geniş bir alanı korur.',
+  'picnic': 'İkiniz için çimlere bir piknik örtüsü ser.',
+  'builderHut':
+      'İki ustanız aynı anda iki işi üstlenebilir. Kapıyı tıklat, kim boşta öğren!',
+  'toolShed': 'Ekinlerin ve atölye ürünlerin daha çabuk hazır olur.',
+  'planter': 'Çiçekleri küçük bir köşeye sığdırmanın tatlı yolu.',
+  'apiary':
+      'Balı toplayıp altın kazanırsın. Yakındaki çiçekli ekinler bir ürün fazla verir.',
+  'woodpile': 'Ateş çukurunun yanını süsler.',
+  'oak': 'Bir fidan dik, bahçenizde koca bir meşe büyüsün.',
+  'birch': 'Açık renkli gövdesiyle çamların arasına çok yakışır.',
+  'cherry': 'Kirazlar birikince dokun, altına dönüşsünler!',
+  'smallPine': 'Birkaç fidanla kendi çamlığınızı kurabilirsiniz.',
+  'bush': 'Patikanın kenarlarını yeşillendirir.',
+  'hedge': 'Yan yana dizerek yemyeşil bir sınır çizebilirsin.',
+  'flowerBed': 'Bahçenin girişine topluca renk katar.',
+  'roseBush': 'İkinizin bankının yanına bir gül dik.',
+  'sunflowers': 'Tarlanın kenarına güneş gibi bir sıra çiçek dik.',
+  'lavender': 'Yol kenarını mor çiçeklerle süsler.',
+  'tallGrass': 'Ağaç diplerine doğal bir görünüm verir.',
+  'reeds': 'Çeşmenin yanına küçük bir sazlık kur.',
+  'stump': 'Mantarlarla bir araya getirip orman köşesi yap.',
+  'log': 'Çamların arasında doğal bir sınır çizer.',
+  'pumpkins': 'Sonbahar süsü. Ürün toplamak için tarlaya balkabağı ek.',
+  'catTree': 'Kedi köşenize bir tırmalama ağacı ekler.',
+  'catBed': 'Kulübenin yanına yumuşacık bir uyku köşesi kur.',
+  'foodBowl': 'Kedi köşesini bu minik kapla tamamla.',
+  'gnome': 'Çiçeklerin arasına minik bir bekçi kondur.',
+  'flamingo': 'Havuzun kenarına pembe bir konuk yakışır.',
+  'birdBath': 'Kuş köşesini küçük bir havuzla süsle.',
+  'sundial': 'Bahçenize eski usul bir saat yakışır.',
+  'stoneLantern': 'Yolu taş fenerlerle süsleyebilirsin.',
+  'catStatue': 'Bahçenizin girişine patili bir nöbetçi koy.',
+  'pinwheel': 'Tarlanın kenarına renk katar.',
+  'birdFeeder': 'Kuş evinin yanına küçük bir sofra kur.',
+  'firePit': 'Mısır közleyebilir, domatesle havuçtan çorba yapabilirsin.',
+  'hammock': 'İki ağacın arasında tam bir mola yeri!',
+  'windmill': 'Buğdayı öğütüp pasta için un hazırla.',
+  'cropPlot': 'Tohum ek, sula ve olgunlaşınca hasadını ambara kaldır.',
+  'chickenCoop': 'Tavuklara buğday ver, yumurtaları topla.',
+  'barn': 'İkinizin hasadı ve hazırladığı ürünler burada birikir.',
+  'stoneOven': 'Ambardaki malzemelerle ekmek ve tatlı pişir.',
+  'heartBench': 'Çiçeklerin arasına ikiniz için kalpli bir bank koy.',
+  'heartFlowerBed': 'Çiçeklerle bahçenize bir kalp çiz.',
+  'bunting': 'Girişe asılmış renkli bayraklar bahçenize şenlik havası katar.',
+  'snowCat': 'Kardan adama minik bir arkadaş getir.',
+  'sled': 'Kış köşenizi bir kızakla tamamla.',
+  'jackLantern': 'Sonbahar akşamlarına neşeli bir yüz katar.',
+  'leafPile': 'Ağaçların altına sonbahar renkleri serper.',
+  'tulipBed': 'Bahçenize bahar renkleri getirir.',
+  'parasol': 'Piknik köşenize renkli bir gölgelik ekle.',
+  'kiddiePool': 'Şemsiyenin yanına bir yaz köşesi kur.',
+};
+
+GuideSpec kindInfo(String kind, {int level = 1}) {
+  final l = level.clamp(1, kMaxItemLevel);
+  final tip = kind == 'scarecrow'
+      ? '${_tips[kind]} $l. seviyede koruduğu her tarladan ${scarecrowBonus(l)} ürün fazla toplarsın.'
+      : _tips[kind];
+  final details = <String>[];
+  if (kFarmAuras.containsKey(kind)) {
+    details.add('Seviye $l · Etki yarıçapı ${auraRadius(kind, l)} birim.');
+  }
+  if (kProducers.containsKey(kind)) {
+    final rate = produceRate(kind, l)
+        .toString()
+        .replaceFirst(RegExp(r'\.0$'), '')
+        .replaceAll('.', ',');
+    details.add(
+        'Saatte $rate altın birikir, depoda en çok ${storeCap(kind, l)} altın tutulur.');
+  }
+  if (kind == 'barn') {
+    details.add(level <= 0
+        ? 'Ambar kurmadan $kStoreBase ürün saklayabilirsiniz.'
+        : 'Seviye $l · ${storeCapacity(l)} ürün saklayabilirsiniz.');
+  } else if (kind == 'toolShed') {
+    details.add(
+        'Seviye $l · Üretim süresi %${(100 * l * kShedPerLevel).round()} kısalır.');
+  } else if (kind == kCropPlot) {
+    final r = recipesOf(kind).first;
+    details.add(
+        'Seviye $l · Bir ekimde ${jobYield(r, buildingLevel: l)} ${kFarmGoodById[r.output]!.label.toLowerCase()} toplarsın.');
+  } else if (kFarmBuildings.contains(kind)) {
+    final outputs = recipesOf(kind)
+        .map((r) => kFarmGoodById[r.output]!.label.toLowerCase())
+        .join(', ');
+    details.add('Tarifler: $outputs.');
+    if (l > 1) {
+      details.add(
+          'Seviye $l · Üretim süresi %${((l - 1) * kBuildingPerLevel * 100).round()} kısalır.');
+    }
+  } else if (details.isEmpty) {
+    final growth = kGrowthSpecs[kind];
+    if (growth != null) {
+      details.add('Her gün sula, ${growth.days.round()} günde büyüsün.');
+    }
+    // Renklerin fiyatı değişebilir. Başlangıç eşyaları bedelsizdir.
+    final points = {
+      for (final i in kShopItems)
+        if (i.kind == kind) charmOf(i.price, l)
+    };
+    if (points.isNotEmpty) {
+      final range = points.toList()..sort();
+      final value =
+          range.length == 1 ? '${range.first}' : '${range.first}-${range.last}';
+      details.add(
+          "Pazar'dan alıp bahçeye koyduğunda${l > 1 ? ' $l. seviyede' : ''} $value aşk puanı verir.");
+    }
+  }
+  return GuideSpec(
+      id: 'info.$kind',
+      title: gardenKind(kind)?.label ?? 'Bahçe eşyası',
+      pages: [
+        GuidePage(
+            tip ?? 'Bu eşyayla bahçenizde güzel bir köşe oluşturabilirsin.',
+            point: true),
+        if (details.isNotEmpty) GuidePage(details.join(' '), point: true),
+      ]);
+}

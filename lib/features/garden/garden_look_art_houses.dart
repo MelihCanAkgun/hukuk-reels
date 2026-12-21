@@ -1182,13 +1182,13 @@ void _catHouseL5(GPx px, int dir, GardenTime t) {
 }
 
 // ============================================================================
-// 2. ALET KULÜBESİ — toolShed (40×42, ax=20, ay=41, dirs 0, 1, 2)
+// 2. ALET KULÜBESİ — toolShed (46×46, ax=23, ay=45, dirs 0, 1, 2)
 // L1: Tahta kulübe → L2: Boyalı kulübe + çiçeklik → L3: Taş atölye + baca →
 // L4: Sera kanatlı kulübe → L5: Rüzgar güllü ve altın bezemeli büyük atölye
 // ============================================================================
 
 PixelCanvas _paintToolShed(int dir, int lv, GardenTime t) {
-  final px = GPx.size(40, 42, t.soft);
+  final px = GPx.size(46, 46, t.soft);
   switch (lv) {
     case 1:
       _toolShedL1(px, dir, t);
@@ -1206,13 +1206,13 @@ PixelCanvas _paintToolShed(int dir, int lv, GardenTime t) {
 
 void _shedToolsRight(GPx px, int x, int floorY, GardenTime t) {
   // Tırmık + kürek sağ duvara yaslı.
-  px.line(x + 1, floorY - 14, x, floorY - 1, _wood);
-  px.r(x, floorY - 15, 4, 1, _ironHi);
-  px.p(x, floorY - 16, _iron);
-  px.p(x + 2, floorY - 16, _ironHi);
-  px.p(x + 3, floorY - 16, _ironDk);
-  px.line(x + 1, floorY - 9, x + 3, floorY - 4, _woodLt);
-  px.r(x, floorY - 10, 3, 1, _iron);
+  px.line(x + 1, floorY - 15, x, floorY - 1, _wood);
+  px.r(x, floorY - 16, 4, 1, _ironHi);
+  px.p(x, floorY - 17, _iron);
+  px.p(x + 2, floorY - 17, _ironHi);
+  px.p(x + 3, floorY - 17, _ironDk);
+  px.line(x + 1, floorY - 10, x + 3, floorY - 4, _woodLt);
+  px.r(x, floorY - 11, 3, 1, _iron);
   px.r(x + 2, floorY - 4, 3, 4, _iron);
   px.r(x + 2, floorY - 4, 1, 3, _ironHi);
   px.r(x + 4, floorY - 3, 1, 3, _ironDk);
@@ -1220,111 +1220,115 @@ void _shedToolsRight(GPx px, int x, int floorY, GardenTime t) {
 }
 
 void _toolShedL1(GPx px, int dir, GardenTime t) {
-  // Eski 32×32 sprite lookBox (40×42) içinde ox=4, oy=10.
+  // Temel 38×36 sprite lookBox (46×46) içinde ox=4, oy=10.
   if (dir == 0) {
-    px.r(8, 23, 22, 17, _wood);
-    for (var x = 8; x <= 29; x++) {
-      if (x % 3 == 2) px.r(x, 23, 1, 17, _woodDk);
-      if (x == 8 || x == 9) px.r(x, 23, 1, 17, _woodLt);
-      if (x == 28 || x == 29) px.r(x, 23, 1, 17, _woodDk);
+    px.r(9, 25, 26, 19, _wood);
+    for (var x = 9; x <= 34; x++) {
+      if (x % 3 == 0) px.r(x, 25, 1, 19, _woodDk);
+      if (x == 9 || x == 10) px.r(x, 25, 1, 19, _woodLt);
+      if (x == 33 || x == 34) px.r(x, 25, 1, 19, _woodDk);
     }
-    px.r(8, 23, 22, 2, _woodDp);
-    px.r(8, 23, 2, 17, _woodDk);
-    px.r(8, 23, 1, 17, _woodLt);
-    px.r(28, 23, 2, 17, _woodDp);
-    _stonePlinth(px, 7, 39, 24, 2, t, step: 5);
+    px.r(9, 25, 26, 2, _woodDp);
+    px.r(9, 25, 2, 19, _woodDk);
+    px.r(9, 25, 1, 19, _woodLt);
+    px.r(33, 25, 2, 19, _woodDp);
+    _stonePlinth(px, 8, 43, 28, 2, t, step: 5);
     // Z-çıtalarla tahta kapı
-    px.r(11, 26, 8, 14, _woodDp);
-    px.r(12, 27, 6, 13, _bark);
-    px.r(12, 27, 1, 13, _barkLt);
-    px.r(14, 27, 1, 13, _barkDk);
-    px.r(16, 27, 1, 13, _barkDk);
-    px.r(12, 28, 6, 1, _barkLt);
-    px.r(12, 37, 6, 1, _barkDk);
-    px.line(12, 36, 17, 29, _barkDk);
-    px.r(12, 29, 2, 1, _iron);
-    px.r(12, 36, 2, 1, _iron);
-    px.p(17, 33, _gold);
+    px.r(12, 29, 9, 15, _woodDp);
+    px.r(13, 30, 7, 14, _bark);
+    px.r(13, 30, 1, 14, _barkLt);
+    px.r(15, 30, 1, 14, _barkDk);
+    px.r(17, 30, 1, 14, _barkDk);
+    px.r(19, 30, 1, 14, _barkDk);
+    px.r(13, 31, 7, 1, _barkLt);
+    px.r(13, 41, 7, 1, _barkDk);
+    px.line(13, 40, 19, 32, _barkDk);
+    px.r(13, 32, 2, 1, _iron);
+    px.r(13, 40, 2, 1, _iron);
+    px.p(19, 37, _gold);
     // Pencere
-    _drawWindow(px, 20, 27, 7, 7, frame: _woodDp);
-    px.r(19, 34, 9, 1, _woodLt);
-    px.r(20, 35, 7, 1, _woodDk);
-    _shedToolsRight(px, 30, 40, t);
-    _gableRoof(px, 18.5, 12, 23, 1.5, 13.0, _shingleHi, _shingle, _shingleDk,
+    _drawWindow(px, 23, 30, 9, 7, frame: _woodDp);
+    px.r(22, 37, 11, 1, _woodLt);
+    px.r(23, 38, 9, 1, _woodDk);
+    _shedToolsRight(px, 36, 44, t);
+    _gableRoof(px, 21.5, 12, 25, 1.8, 15.5, _shingleHi, _shingle, _shingleDk,
         _shingleEdge, t,
         snowDepthOffset: 4);
-    if (t.winter) px.r(19, 33, 9, 1, _snow);
+    if (t.winter) px.r(22, 36, 11, 1, _snow);
     if (t.christmas) {
-      px.ellipse(15.0, 32.0, 2.2, 2.2, _pine);
-      px.ellipse(15.0, 32.0, 1.0, 1.0, _bark);
-      px.p(15, 34, _red);
+      px.ellipse(16.5, 35.0, 2.2, 2.2, _pine);
+      px.ellipse(16.5, 35.0, 1.0, 1.0, _bark);
+      px.p(16, 37, _red);
     }
     px.outline(_k);
-    _litWindow(px, 20, 27, 7, 7, t, frame: _woodDp);
+    _litWindow(px, 23, 30, 9, 7, t, frame: _woodDp);
     if (t.dark) {
-      px.c.glow(23.5, 30.5, 6.0, 5.5, const Color(0xFFFFD27A), 0.36, steps: 2);
+      px.c.glow(27.5, 33.5, 6.5, 5.5, const Color(0xFFFFD27A), 0.36, steps: 2);
     }
     if (t.winter) {
-      for (final (ix, len) in const [(7, 2), (13, 1), (20, 2), (28, 2)]) {
-        px.r(ix, 24, 1, len, _icicle);
+      for (final (ix, len) in const [
+        (8, 2),
+        (14, 1),
+        (22, 2),
+        (30, 1),
+        (35, 2)
+      ]) {
+        px.r(ix, 26, 1, len, _icicle);
       }
     }
     if (t.christmas) {
-      for (var i = 0; i < 6; i++) {
-        _bulb(px, 8 + i * 4, 23, _bulbs[i % _bulbs.length], t);
+      for (var i = 0; i < 7; i++) {
+        _bulb(px, 9 + i * 4, 25, _bulbs[i % _bulbs.length], t);
       }
     }
   } else if (dir == 1) {
-    // Yan: dikey tahta yan cephe + odun rafı, SAĞDA ön saçak & kapı pervazı + aletler.
-    px.r(6, 23, 25, 17, _wood);
-    for (var x = 6; x <= 30; x += 3) {
-      px.r(x, 23, 1, 17, _woodDk);
+    // Yan: dikey tahta yan cephe + odun rafı, SAĞDA ön saçak & aletler.
+    px.r(7, 25, 29, 19, _wood);
+    for (var x = 7; x <= 35; x += 3) {
+      px.r(x, 25, 1, 19, _woodDk);
     }
-    px.r(6, 23, 2, 17, _woodLt);
-    px.r(29, 23, 2, 17, _woodDp);
-    px.r(6, 23, 25, 2, _woodDp);
-    _stonePlinth(px, 5, 39, 27, 2, t, step: 5);
-    // Yan duvarda küçük kare pencere + altta odun yığını
-    _drawWindow(px, 14, 26, 6, 6, frame: _woodDp, cross: false);
-    px.r(9, 34, 14, 5, _barkDk);
-    for (var lx = 10; lx <= 20; lx += 3) {
-      px.r(lx, 35, 2, 3, _woodLt);
-      px.p(lx + 1, 36, _woodDk);
+    px.r(7, 25, 2, 19, _woodLt);
+    px.r(34, 25, 2, 19, _woodDp);
+    px.r(7, 25, 29, 2, _woodDp);
+    _stonePlinth(px, 6, 43, 31, 2, t, step: 5);
+    _drawWindow(px, 16, 28, 7, 7, frame: _woodDp, cross: false);
+    px.r(10, 38, 17, 5, _barkDk);
+    for (var lx = 11; lx <= 24; lx += 3) {
+      px.r(lx, 39, 2, 3, _woodLt);
+      px.p(lx + 1, 40, _woodDk);
     }
-    // Sağ ön yüzde aletler ve kapı eşiği.
-    _shedToolsRight(px, 31, 40, t);
+    _shedToolsRight(px, 37, 44, t);
     _sideSlopeRoof(
-        px, 4, 33, 12, 23, _shingleHi, _shingle, _shingleDk, _shingleEdge, t,
+        px, 5, 38, 12, 25, _shingleHi, _shingle, _shingleDk, _shingleEdge, t,
         topInsetL: 2, topInsetR: 1, snowDepthOffset: 4);
     px.outline(_k);
-    _litWindow(px, 14, 26, 6, 6, t, frame: _woodDp, cross: false);
+    _litWindow(px, 16, 28, 7, 7, t, frame: _woodDp, cross: false);
     if (t.winter) {
-      for (final ix in const [6, 14, 22, 30]) {
-        px.r(ix, 24, 1, 1 + ix % 2, _icicle);
+      for (final ix in const [7, 15, 24, 33, 37]) {
+        px.r(ix, 26, 1, 1 + ix % 2, _icicle);
       }
     }
   } else {
     // Arka: dikey tahta arka duvar, tavan arası menfez, solda alet ucu.
-    px.line(7, 26, 8, 39, _wood);
-    px.r(5, 25, 4, 1, _ironHi);
-    px.r(9, 23, 22, 17, _wood);
-    for (var x = 9; x <= 30; x += 3) {
-      px.r(x, 23, 1, 17, _woodDk);
+    px.line(8, 28, 9, 43, _wood);
+    px.r(6, 27, 4, 1, _ironHi);
+    px.r(10, 25, 26, 19, _wood);
+    for (var x = 10; x <= 35; x += 3) {
+      px.r(x, 25, 1, 19, _woodDk);
     }
-    px.r(9, 23, 2, 17, _woodLt);
-    px.r(29, 23, 2, 17, _woodDp);
-    _stonePlinth(px, 8, 39, 24, 2, t, step: 5);
-    // Arka menfez ve çapraz tahta destek
-    px.r(17, 26, 6, 4, _woodDp);
-    px.r(18, 27, 4, 1, _woodLt);
-    px.r(18, 29, 4, 1, _woodLt);
-    _gableRoof(px, 19.5, 12, 23, 1.5, 13.0, _shingleHi, _shingle, _shingleDk,
+    px.r(10, 25, 2, 19, _woodLt);
+    px.r(34, 25, 2, 19, _woodDp);
+    _stonePlinth(px, 9, 43, 28, 2, t, step: 5);
+    px.r(19, 28, 8, 5, _woodDp);
+    px.r(20, 29, 6, 1, _woodLt);
+    px.r(20, 31, 6, 1, _woodLt);
+    _gableRoof(px, 22.5, 12, 25, 1.8, 15.5, _shingleHi, _shingle, _shingleDk,
         _shingleEdge, t,
         snowDepthOffset: 4);
     px.outline(_k);
     if (t.winter) {
-      for (final ix in const [8, 16, 24, 31]) {
-        px.r(ix, 24, 1, 1 + ix % 2, _icicle);
+      for (final ix in const [9, 17, 26, 35]) {
+        px.r(ix, 26, 1, 1 + ix % 2, _icicle);
       }
     }
   }
@@ -1333,176 +1337,172 @@ void _toolShedL1(GPx px, int dir, GardenTime t) {
 void _toolShedL2(GPx px, int dir, GardenTime t) {
   // Adaçayı yeşili boyalı kulübe + krem köşe pervazları + çiçeklikli pencere + sulama kabı.
   if (dir == 0) {
-    px.r(6, 21, 26, 18, _sage);
-    for (var y = 23; y < 39; y += 3) {
-      px.r(6, y, 26, 1, _sageDk);
+    px.r(7, 23, 30, 20, _sage);
+    for (var y = 25; y < 43; y += 3) {
+      px.r(7, y, 30, 1, _sageDk);
     }
-    px.r(6, 21, 2, 18, _cream);
-    px.r(6, 21, 1, 18, _creamHi);
-    px.r(30, 21, 2, 18, _creamDk);
-    _stonePlinth(px, 5, 39, 28, 2, t, step: 5);
+    px.r(7, 23, 2, 20, _cream);
+    px.r(7, 23, 1, 20, _creamHi);
+    px.r(35, 23, 2, 20, _creamDk);
+    _stonePlinth(px, 6, 43, 32, 2, t, step: 5);
     // Krem çerçeveli boyalı kapı + pirinç nal & kulp
-    px.r(9, 25, 9, 14, _cream);
-    px.r(10, 26, 7, 13, _wood);
-    px.r(10, 26, 1, 13, _woodHi);
-    px.r(13, 26, 1, 13, _woodDk);
-    px.r(16, 26, 1, 13, _woodDk);
-    px.r(12, 28, 3, 1, _brassHi); // at nalı
-    px.p(12, 29, _brass);
-    px.p(14, 29, _brass);
-    px.p(16, 33, _brassHi);
+    px.r(10, 28, 10, 15, _cream);
+    px.r(11, 29, 8, 14, _wood);
+    px.r(11, 29, 1, 14, _woodHi);
+    px.r(14, 29, 1, 14, _woodDk);
+    px.r(17, 29, 1, 14, _woodDk);
+    px.r(13, 31, 3, 1, _brassHi);
+    px.p(13, 32, _brass);
+    px.p(15, 32, _brass);
+    px.p(17, 37, _brassHi);
     // Büyük pencere + dolgun çiçeklik
-    _drawWindow(px, 20, 25, 8, 7, frame: _cream);
-    _flowerBox(px, 19, 33, 10, t);
+    _drawWindow(px, 23, 27, 9, 8, frame: _cream);
+    _flowerBox(px, 22, 36, 11, t);
     // Sağda metal sulama kabı + alet askısı
-    px.r(33, 36, 4, 4, _sky);
-    px.r(33, 36, 2, 4, _skyHi);
-    px.p(37, 36, _skyDk);
-    px.p(32, 37, _skyHi);
-    px.r(33, 34, 4, 1, _ironHi);
-    _shedToolsRight(px, 32, 35, t);
-    // Koyu kayrak-sedir çatı + krem saçak
+    px.r(38, 40, 5, 4, _sky);
+    px.r(38, 40, 2, 4, _skyHi);
+    px.p(43, 40, _skyDk);
+    px.p(37, 41, _skyHi);
+    px.r(38, 38, 5, 1, _ironHi);
+    _shedToolsRight(px, 37, 39, t);
+    // Koyu kayrak çatı + krem saçak
     _gableRoof(
-        px, 19.0, 9, 21, 1.5, 15.2, _slateHi, _slate, _slateDk, _slateEdge, t,
+        px, 22.0, 9, 23, 1.8, 17.5, _slateHi, _slate, _slateDk, _slateEdge, t,
         snowDepthOffset: 3);
-    px.r(4, 21, 30, 1, _creamHi);
-    px.r(17, 8, 4, 2, _brass);
+    px.r(4, 23, 36, 1, _creamHi);
+    px.r(20, 8, 4, 2, _brass);
     px.outline(_k);
-    _litWindow(px, 20, 25, 8, 7, t, frame: _cream);
+    _litWindow(px, 23, 27, 9, 8, t, frame: _cream);
     if (t.dark) {
-      px.c.glow(24.0, 28.5, 6.5, 5.5, const Color(0xFFFFD478), 0.36, steps: 2);
+      px.c.glow(27.5, 31.0, 7.0, 6.0, const Color(0xFFFFD478), 0.36, steps: 2);
     }
     if (t.winter) {
-      for (final ix in const [5, 12, 25, 32]) {
-        px.r(ix, 22, 1, 1 + ix % 3, _icicle);
+      for (final ix in const [6, 14, 28, 37]) {
+        px.r(ix, 24, 1, 1 + ix % 3, _icicle);
       }
     }
   } else if (dir == 1) {
-    // Yan: adaçayı yan cephe + geniş çiçeklikli pencere + saksı rafı + sağ ön aletler.
-    px.r(5, 21, 27, 18, _sage);
-    for (var y = 23; y < 39; y += 3) {
-      px.r(5, y, 27, 1, _sageDk);
+    // Yan: adaçayı yan cephe + geniş çiçeklikli pencere + sağ ön aletler.
+    px.r(6, 23, 31, 20, _sage);
+    for (var y = 25; y < 43; y += 3) {
+      px.r(6, y, 31, 1, _sageDk);
     }
-    px.r(5, 21, 2, 18, _creamHi);
-    px.r(30, 21, 2, 18, _creamDk);
-    _stonePlinth(px, 4, 39, 29, 2, t, step: 5);
-    _drawWindow(px, 13, 24, 9, 7, frame: _cream);
-    _flowerBox(px, 12, 32, 11, t);
-    // Sağda saksı ve aletler
-    px.r(32, 36, 4, 4, _sky);
-    px.r(32, 36, 2, 4, _skyHi);
-    _shedToolsRight(px, 32, 35, t);
-    _sideSlopeRoof(px, 3, 34, 9, 21, _slateHi, _slate, _slateDk, _slateEdge, t,
+    px.r(6, 23, 2, 20, _creamHi);
+    px.r(35, 23, 2, 20, _creamDk);
+    _stonePlinth(px, 5, 43, 33, 2, t, step: 5);
+    _drawWindow(px, 15, 27, 11, 8, frame: _cream);
+    _flowerBox(px, 14, 36, 13, t);
+    px.r(38, 40, 4, 4, _sky);
+    px.r(38, 40, 2, 4, _skyHi);
+    _shedToolsRight(px, 37, 39, t);
+    _sideSlopeRoof(px, 3, 40, 9, 23, _slateHi, _slate, _slateDk, _slateEdge, t,
         topInsetL: 2, topInsetR: 1, snowDepthOffset: 3);
-    px.r(3, 21, 32, 1, _creamHi);
-    px.r(5, 9, 27, 1, _brass);
+    px.r(3, 23, 38, 1, _creamHi);
+    px.r(5, 9, 33, 1, _brass);
     px.outline(_k);
-    _litWindow(px, 13, 24, 9, 7, t, frame: _cream);
+    _litWindow(px, 15, 27, 11, 8, t, frame: _cream);
   } else {
-    // Arka: boyalı adaçayı arka duvar + panjurlu pencere + çiçeklik.
-    px.r(7, 21, 26, 18, _sage);
-    for (var y = 23; y < 39; y += 3) {
-      px.r(7, y, 26, 1, _sageDk);
+    // Arka: boyalı adaçayı arka duvar + pencere + çiçeklik.
+    px.r(8, 23, 30, 20, _sage);
+    for (var y = 25; y < 43; y += 3) {
+      px.r(8, y, 30, 1, _sageDk);
     }
-    px.r(7, 21, 2, 18, _creamHi);
-    px.r(31, 21, 2, 18, _creamDk);
-    _stonePlinth(px, 6, 39, 28, 2, t, step: 5);
-    _drawWindow(px, 16, 25, 8, 7, frame: _cream);
-    _flowerBox(px, 15, 33, 10, t);
+    px.r(8, 23, 2, 20, _creamHi);
+    px.r(36, 23, 2, 20, _creamDk);
+    _stonePlinth(px, 7, 43, 32, 2, t, step: 5);
+    _drawWindow(px, 18, 27, 10, 8, frame: _cream);
+    _flowerBox(px, 17, 36, 12, t);
     _gableRoof(
-        px, 20.0, 9, 21, 1.5, 15.2, _slateHi, _slate, _slateDk, _slateEdge, t,
+        px, 23.0, 9, 23, 1.8, 17.5, _slateHi, _slate, _slateDk, _slateEdge, t,
         snowDepthOffset: 3);
-    px.r(5, 21, 30, 1, _creamHi);
+    px.r(5, 23, 36, 1, _creamHi);
     px.outline(_k);
-    _litWindow(px, 16, 25, 8, 7, t, frame: _cream);
+    _litWindow(px, 18, 27, 10, 8, t, frame: _cream);
   }
 }
 
 void _toolShedL3(GPx px, int dir, GardenTime t) {
   // Taş atölye + tuğla baca + ahşap dikmeler + kemerli meşe kapı + tezgah.
   if (dir == 0) {
-    // Sol arka tuğla baca
-    _brickWall(px, 8, 3, 5, 14);
-    px.r(7, 2, 7, 2, _stone(t).$2);
-    if (t.winter) _snowCap(px, 7, 2, 7);
+    _brickWall(px, 9, 3, 6, 15);
+    px.r(8, 2, 8, 2, _stone(t).$2);
+    if (t.winter) _snowCap(px, 8, 2, 8);
 
-    _stoneWall(px, 5, 20, 28, 19, t);
-    // Ahşap köşe dikmeleri ve yatay kuşak
-    px.r(5, 20, 2, 19, _bark);
-    px.r(31, 20, 2, 19, _barkDk);
-    px.r(5, 20, 28, 2, _barkDk);
-    _stonePlinth(px, 4, 39, 30, 2, t, step: 4);
-    // Kemerli ağır meşe kapı + demir menteşe şeritleri
-    px.r(9, 25, 9, 14, _woodDp);
-    px.ellipse(13.5, 26.0, 4.5, 2.5, _woodDp);
-    px.r(10, 26, 7, 13, _bark);
-    px.r(10, 26, 2, 13, _barkLt);
-    px.r(10, 29, 5, 1, _iron);
-    px.r(10, 35, 5, 1, _iron);
-    px.p(16, 32, _brassHi);
-    // Demir çerçeveli atölye penceresi + saksı
-    _drawWindow(px, 21, 24, 8, 8, frame: _iron);
-    _flowerBox(px, 20, 33, 10, t);
-    _drawLanternBody(px, 18, 24, gold: false);
-    // Sağda küçük ahşap tezgah + aletler
-    px.r(33, 33, 5, 2, _woodLt);
-    px.r(33, 35, 1, 5, _woodDk);
-    px.r(37, 35, 1, 5, _woodDp);
-    px.r(34, 31, 3, 2, _iron); // örs/mengene
-    px.p(34, 31, _ironHi);
+    _stoneWall(px, 5, 22, 33, 21, t);
+    px.r(5, 22, 2, 21, _bark);
+    px.r(36, 22, 2, 21, _barkDk);
+    px.r(5, 22, 33, 2, _barkDk);
+    _stonePlinth(px, 4, 43, 35, 2, t, step: 5);
+    // Kemerli ağır meşe kapı + demir menteşeler
+    px.r(10, 28, 10, 15, _woodDp);
+    px.ellipse(15.0, 29.0, 5.0, 2.8, _woodDp);
+    px.r(11, 29, 8, 14, _bark);
+    px.r(11, 29, 2, 14, _barkLt);
+    px.r(11, 32, 6, 1, _iron);
+    px.r(11, 39, 6, 1, _iron);
+    px.p(18, 36, _brassHi);
+    // Demir çerçeveli atölye penceresi + saksı + fener
+    _drawWindow(px, 24, 26, 10, 9, frame: _iron);
+    _flowerBox(px, 23, 36, 12, t);
+    _drawLanternBody(px, 21, 27, gold: false);
+    // Sağda küçük ahşap tezgah + örs
+    px.r(38, 36, 6, 2, _woodLt);
+    px.r(38, 38, 1, 6, _woodDk);
+    px.r(43, 38, 1, 6, _woodDp);
+    px.r(39, 34, 4, 2, _iron);
+    px.p(39, 34, _ironHi);
     // Dik gül-kiremit çatı
     _gableRoof(
-        px, 19.0, 7, 20, 1.5, 16.0, _tileHi, _tile, _tileDk, _tileEdge, t,
+        px, 21.5, 7, 22, 1.8, 18.8, _tileHi, _tile, _tileDk, _tileEdge, t,
         snowDepthOffset: 3);
-    px.r(3, 20, 32, 1, _woodLt);
+    px.r(3, 22, 38, 1, _woodLt);
     px.outline(_k);
-    _litWindow(px, 21, 24, 8, 8, t, frame: _iron);
-    _litLantern(px, 18, 24, t);
+    _litWindow(px, 24, 26, 10, 9, t, frame: _iron);
+    _litLantern(px, 21, 27, t);
     if (t.dark) {
-      px.c.glow(24.0, 28.0, 7.5, 6.0, const Color(0xFFFFD070), 0.38, steps: 2);
+      px.c.glow(28.0, 30.5, 8.0, 6.5, const Color(0xFFFFD070), 0.38, steps: 2);
     }
     if (t.winter) {
-      for (final ix in const [4, 12, 24, 33]) {
-        px.r(ix, 21, 1, 1 + ix % 3, _icicle);
+      for (final ix in const [5, 14, 27, 38]) {
+        px.r(ix, 23, 1, 1 + ix % 3, _icicle);
       }
     }
   } else if (dir == 1) {
     // Yan: taş atölye yan cephe + baca + büyük atölye penceresi + sağda fener & tezgah.
-    _brickWall(px, 10, 3, 5, 11);
-    px.r(9, 2, 7, 2, _stone(t).$2);
-    if (t.winter) _snowCap(px, 9, 2, 7);
+    _brickWall(px, 11, 3, 6, 12);
+    px.r(10, 2, 8, 2, _stone(t).$2);
+    if (t.winter) _snowCap(px, 10, 2, 8);
 
-    _stoneWall(px, 4, 20, 28, 19, t);
-    px.r(4, 20, 2, 19, _bark);
-    px.r(30, 20, 2, 19, _barkDk);
-    _stonePlinth(px, 3, 39, 30, 2, t, step: 4);
-    _drawWindow(px, 12, 24, 10, 8, frame: _iron);
-    _flowerBox(px, 11, 33, 12, t);
-    _drawLanternBody(px, 31, 24, gold: false);
-    px.r(32, 33, 5, 2, _woodLt);
-    px.r(33, 35, 1, 5, _woodDk);
-    px.r(36, 35, 1, 5, _woodDp);
-    px.r(33, 31, 3, 2, _iron);
-    _sideSlopeRoof(px, 2, 34, 7, 20, _tileHi, _tile, _tileDk, _tileEdge, t,
+    _stoneWall(px, 4, 22, 33, 21, t);
+    px.r(4, 22, 2, 21, _bark);
+    px.r(35, 22, 2, 21, _barkDk);
+    _stonePlinth(px, 3, 43, 35, 2, t, step: 5);
+    _drawWindow(px, 14, 26, 12, 9, frame: _iron);
+    _flowerBox(px, 13, 36, 14, t);
+    _drawLanternBody(px, 36, 27, gold: false);
+    px.r(37, 36, 6, 2, _woodLt);
+    px.r(38, 38, 1, 6, _woodDk);
+    px.r(42, 38, 1, 6, _woodDp);
+    px.r(38, 34, 4, 2, _iron);
+    _sideSlopeRoof(px, 2, 39, 7, 22, _tileHi, _tile, _tileDk, _tileEdge, t,
         topInsetL: 2, topInsetR: 1, snowDepthOffset: 3);
-    px.r(2, 20, 33, 1, _woodLt);
+    px.r(2, 22, 38, 1, _woodLt);
     px.outline(_k);
-    _litWindow(px, 12, 24, 10, 8, t, frame: _iron);
-    _litLantern(px, 31, 24, t);
+    _litWindow(px, 14, 26, 12, 9, t, frame: _iron);
+    _litLantern(px, 36, 27, t);
   } else {
     // Arka: taş duvar + büyük arka tuğla baca sütunu + arka pencere.
-    _stoneWall(px, 6, 20, 28, 19, t);
-    _stonePlinth(px, 5, 39, 30, 2, t, step: 4);
-    _drawWindow(px, 10, 24, 9, 8, frame: _iron);
+    _stoneWall(px, 6, 22, 33, 21, t);
+    _stonePlinth(px, 5, 43, 35, 2, t, step: 5);
+    _drawWindow(px, 11, 26, 11, 9, frame: _iron);
     _gableRoof(
-        px, 20.0, 7, 20, 1.5, 16.0, _tileHi, _tile, _tileDk, _tileEdge, t,
+        px, 22.5, 7, 22, 1.8, 18.8, _tileHi, _tile, _tileDk, _tileEdge, t,
         snowDepthOffset: 3);
-    // Sağ arka baca (ön solun aynası)
-    _brickWall(px, 24, 3, 6, 36);
-    px.r(23, 2, 8, 2, _stone(t).$2);
-    if (t.winter) _snowCap(px, 23, 2, 8);
+    _brickWall(px, 28, 3, 7, 40);
+    px.r(27, 2, 9, 2, _stone(t).$2);
+    if (t.winter) _snowCap(px, 27, 2, 9);
     px.outline(_k);
-    _litWindow(px, 10, 24, 9, 8, t, frame: _iron);
+    _litWindow(px, 11, 26, 11, 9, t, frame: _iron);
   }
 }
 
@@ -1512,18 +1512,14 @@ void _toolShedL4(GPx px, int dir, GardenTime t) {
 
   void drawGreenhouseWing(int x0, int w, int topY, int botY,
       {required bool slopeRight}) {
-    // Alt taş duvar (y=34..botY)
-    _stoneWall(px, x0, botY - 5, w, 6, t);
-    // Cam gövde (y=topY+4..botY-5)
-    px.r(x0, topY + 4, w, botY - topY - 9, _glass);
+    _stoneWall(px, x0, botY - 6, w, 7, t);
+    px.r(x0, topY + 4, w, botY - topY - 10, _glass);
     px.r(x0 + 1, topY + 5, w - 2, 3, _glassHi);
-    // İçerideki bitkiler ve çiçekler
-    px.r(x0 + 1, botY - 8, w - 2, 3, lf);
-    px.r(x0 + 2, botY - 9, w - 4, 2, lfHi);
-    px.p(x0 + 2, botY - 9, flA);
-    if (w >= 8) px.p(x0 + w - 3, botY - 8, flB);
-    if (w >= 10) px.p(x0 + w ~/ 2, botY - 10, flA);
-    // Eğimli cam sera çatısı
+    px.r(x0 + 1, botY - 9, w - 2, 3, lf);
+    px.r(x0 + 2, botY - 10, w - 4, 2, lfHi);
+    px.p(x0 + 2, botY - 10, flA);
+    if (w >= 8) px.p(x0 + w - 3, botY - 9, flB);
+    if (w >= 10) px.p(x0 + w ~/ 2, botY - 11, flA);
     for (var dy = 0; dy <= 5; dy++) {
       final y = topY + dy;
       final sx = slopeRight ? x0 : x0 + (5 - dy);
@@ -1531,268 +1527,253 @@ void _toolShedL4(GPx px, int dir, GardenTime t) {
       px.r(sx, y, sw, 1, dy.isEven ? _glassHi : _glass);
       if (t.winter && dy <= 2) _snowCap(px, sx, y, sw);
     }
-    // Demir sera çerçevesi ve dikmeler
     px.r(x0, topY + 4, w, 1, _iron);
-    px.r(x0, botY - 5, w, 1, _iron);
+    px.r(x0, botY - 6, w, 1, _iron);
     for (var mx = x0; mx < x0 + w; mx += 4) {
-      px.r(mx, topY + 4, 1, botY - topY - 9, _iron);
+      px.r(mx, topY + 4, 1, botY - topY - 10, _iron);
     }
-    px.r(x0 + w - 1, topY + 4, 1, botY - topY - 9, _ironDk);
+    px.r(x0 + w - 1, topY + 4, 1, botY - topY - 10, _ironDk);
   }
 
   void litGreenhouseWing(int x0, int w, int topY, int botY) {
     if (!t.dark) return;
-    px.lit(x0 + 1, topY + 5, w - 2, botY - topY - 11, const Color(0xCCFFD87A));
-    px.lit(x0 + 2, botY - 8, w - 4, 2, lfDk);
+    px.lit(x0 + 1, topY + 5, w - 2, botY - topY - 12, const Color(0xCCFFD87A));
+    px.lit(x0 + 2, botY - 9, w - 4, 2, lfDk);
     for (var mx = x0 + 4; mx < x0 + w - 1; mx += 4) {
-      px.lit(mx, topY + 5, 1, botY - topY - 10, _ironDk);
+      px.lit(mx, topY + 5, 1, botY - topY - 11, _ironDk);
     }
-    px.c.glow(x0 + w / 2, (topY + botY) / 2, w * 0.9, 8.0,
+    px.c.glow(x0 + w / 2, (topY + botY) / 2, w * 0.9, 8.5,
         const Color(0xFFFFCF70), 0.38,
         steps: 2);
   }
 
   if (dir == 0) {
-    // Sol ana atölye (x=3..24) + sağ sera kanadı (x=24..37)
-    _brickWall(px, 6, 3, 4, 10);
-    px.r(5, 2, 6, 2, _stone(t).$2);
-    if (t.winter) _snowCap(px, 5, 2, 6);
+    // Sol ana atölye (x=3..27) + sağ sera kanadı (x=27..43)
+    _brickWall(px, 7, 3, 5, 11);
+    px.r(6, 2, 7, 2, _stone(t).$2);
+    if (t.winter) _snowCap(px, 6, 2, 7);
 
-    _stoneWall(px, 3, 18, 21, 21, t);
-    px.r(3, 18, 21, 10, _cream);
-    px.r(3, 18, 2, 10, _creamHi);
-    px.r(3, 27, 21, 2, _bark);
-    px.r(3, 18, 2, 21, _bark);
-    px.r(22, 18, 2, 21, _barkDk);
-    // Kemerli kapı + fener + üst pencere
-    px.r(6, 27, 8, 12, _woodDp);
-    px.r(7, 28, 6, 11, _bark);
-    px.r(7, 28, 2, 11, _barkLt);
-    px.p(12, 33, _gold);
-    _drawWindow(px, 15, 20, 6, 6, frame: _iron);
-    _drawLanternBody(px, 15, 29, gold: true);
-    // Sağ sera kanadı
-    drawGreenhouseWing(24, 13, 21, 39, slopeRight: true);
-    _stonePlinth(px, 2, 39, 36, 2, t, step: 4);
-    // Ana dik çatı
+    _stoneWall(px, 3, 20, 24, 23, t);
+    px.r(3, 20, 24, 11, _cream);
+    px.r(3, 20, 2, 11, _creamHi);
+    px.r(3, 30, 24, 2, _bark);
+    px.r(3, 20, 2, 23, _bark);
+    px.r(25, 20, 2, 23, _barkDk);
+    px.r(7, 30, 9, 13, _woodDp);
+    px.r(8, 31, 7, 12, _bark);
+    px.r(8, 31, 2, 12, _barkLt);
+    px.p(14, 37, _gold);
+    _drawWindow(px, 17, 22, 7, 7, frame: _iron);
+    _drawLanternBody(px, 17, 32, gold: true);
+    drawGreenhouseWing(27, 16, 23, 43, slopeRight: true);
+    _stonePlinth(px, 2, 43, 42, 2, t, step: 5);
     _gableRoof(
-        px, 13.5, 5, 18, 1.5, 12.2, _plumHi, _plum, _plumDk, _plumEdge, t,
+        px, 15.0, 5, 20, 1.8, 14.0, _plumHi, _plum, _plumDk, _plumEdge, t,
         snowDepthOffset: 3);
-    px.r(2, 18, 23, 1, _creamHi);
-    px.r(12, 4, 3, 2, _gold);
+    px.r(2, 20, 26, 1, _creamHi);
+    px.r(13, 4, 4, 2, _gold);
     px.outline(_k);
-    _litWindow(px, 15, 20, 6, 6, t, frame: _iron);
-    _litLantern(px, 15, 29, t);
-    litGreenhouseWing(24, 13, 21, 39);
+    _litWindow(px, 17, 22, 7, 7, t, frame: _iron);
+    _litLantern(px, 17, 32, t);
+    litGreenhouseWing(27, 16, 23, 43);
   } else if (dir == 1) {
     // Yan: arka/sol taş atölye + ön/sağda parlak cam sera cephesi!
-    _brickWall(px, 8, 3, 4, 9);
-    px.r(7, 2, 6, 2, _stone(t).$2);
-    if (t.winter) _snowCap(px, 7, 2, 6);
+    _brickWall(px, 9, 3, 5, 10);
+    px.r(8, 2, 7, 2, _stone(t).$2);
+    if (t.winter) _snowCap(px, 8, 2, 7);
 
-    _stoneWall(px, 3, 18, 19, 21, t);
-    px.r(3, 18, 19, 10, _cream);
-    px.r(3, 27, 19, 2, _bark);
-    _drawWindow(px, 7, 20, 7, 6, frame: _iron);
-    _sideSlopeRoof(px, 2, 23, 5, 18, _plumHi, _plum, _plumDk, _plumEdge, t,
+    _stoneWall(px, 3, 20, 22, 23, t);
+    px.r(3, 20, 22, 11, _cream);
+    px.r(3, 30, 22, 2, _bark);
+    _drawWindow(px, 8, 22, 8, 7, frame: _iron);
+    _sideSlopeRoof(px, 2, 26, 5, 20, _plumHi, _plum, _plumDk, _plumEdge, t,
         topInsetL: 2, topInsetR: 1, snowDepthOffset: 3);
-    // Sağda sera bölümü (front facing right!)
-    drawGreenhouseWing(21, 16, 19, 39, slopeRight: true);
-    _drawLanternBody(px, 34, 24, gold: true);
-    _stonePlinth(px, 2, 39, 36, 2, t, step: 4);
+    drawGreenhouseWing(24, 19, 21, 43, slopeRight: true);
+    _drawLanternBody(px, 40, 26, gold: true);
+    _stonePlinth(px, 2, 43, 42, 2, t, step: 5);
     px.outline(_k);
-    _litWindow(px, 7, 20, 7, 6, t, frame: _iron);
-    _litLantern(px, 34, 24, t);
-    litGreenhouseWing(21, 16, 19, 39);
+    _litWindow(px, 8, 22, 8, 7, t, frame: _iron);
+    _litLantern(px, 40, 26, t);
+    litGreenhouseWing(24, 19, 21, 43);
   } else {
-    // Arka: sera solda, ana taş atölye sağda (ön görünümün geometrik aynası!).
-    drawGreenhouseWing(3, 13, 21, 39, slopeRight: false);
-    _stoneWall(px, 16, 18, 21, 21, t);
-    px.r(16, 18, 21, 10, _cream);
-    px.r(16, 27, 21, 2, _bark);
-    _drawWindow(px, 19, 20, 8, 6, frame: _iron);
+    // Arka: sera solda, ana taş atölye sağda.
+    drawGreenhouseWing(3, 16, 23, 43, slopeRight: false);
+    _stoneWall(px, 19, 20, 24, 23, t);
+    px.r(19, 20, 24, 11, _cream);
+    px.r(19, 30, 24, 2, _bark);
+    _drawWindow(px, 22, 22, 9, 7, frame: _iron);
     _gableRoof(
-        px, 26.5, 5, 18, 1.5, 12.2, _plumHi, _plum, _plumDk, _plumEdge, t,
+        px, 31.0, 5, 20, 1.8, 14.0, _plumHi, _plum, _plumDk, _plumEdge, t,
         snowDepthOffset: 3);
-    _brickWall(px, 30, 3, 4, 36);
-    px.r(29, 2, 6, 2, _stone(t).$2);
-    if (t.winter) _snowCap(px, 29, 2, 6);
-    _stonePlinth(px, 2, 39, 36, 2, t, step: 4);
+    _brickWall(px, 35, 3, 5, 40);
+    px.r(34, 2, 7, 2, _stone(t).$2);
+    if (t.winter) _snowCap(px, 34, 2, 7);
+    _stonePlinth(px, 2, 43, 42, 2, t, step: 5);
     px.outline(_k);
-    _litWindow(px, 19, 20, 8, 6, t, frame: _iron);
-    litGreenhouseWing(3, 13, 21, 39);
+    _litWindow(px, 22, 22, 9, 7, t, frame: _iron);
+    litGreenhouseWing(3, 16, 23, 43);
   }
 }
 
 void _toolShedL5(GPx px, int dir, GardenTime t) {
   // Büyük Botanik Atölyesi: fildişi mermer + cam kemerler + çatı kubbe feneri +
-  // altın RÜZGAR GÜLÜ (weather vane) + altın süsler + peri ışıkları!
+  // altın RÜZGAR GÜLÜ + altın süsler + peri ışıkları (46×46).
   void drawCupolaAndVane(int cx, int vaneDir) {
-    // Camlı çatı kubbesi (y=7..13)
-    px.r(cx - 4, 9, 9, 5, _marble);
-    px.r(cx - 3, 10, 7, 3, _glass);
-    px.p(cx - 2, 10, _glassHi);
-    px.r(cx, 10, 1, 3, _gold);
-    px.r(cx - 5, 8, 11, 2, _gold);
-    px.r(cx - 4, 7, 9, 1, _goldHi);
+    px.r(cx - 5, 9, 11, 6, _marble);
+    px.r(cx - 4, 10, 9, 4, _glass);
+    px.p(cx - 3, 10, _glassHi);
+    px.r(cx, 10, 1, 4, _gold);
+    px.r(cx - 6, 8, 13, 2, _gold);
+    px.r(cx - 5, 7, 11, 1, _goldHi);
     px.r(cx - 2, 6, 5, 1, _gold);
-    // Rüzgar gülü direği ve altın ok (y=1..6)
     px.r(cx, 1, 1, 6, _goldHi);
-    px.r(cx - 3, 3, 7, 1, _gold);
-    px.p(cx + vaneDir * 3, 2, _goldHi);
-    px.p(cx + vaneDir * 4, 3, _goldHi);
-    px.p(cx + vaneDir * 3, 4, _goldDk);
-    // Kuyruk kalp/kanat
-    px.p(cx - vaneDir * 3, 2, _rose);
-    px.p(cx - vaneDir * 3, 4, _roseDk);
+    px.r(cx - 4, 3, 9, 1, _gold);
+    px.p(cx + vaneDir * 4, 2, _goldHi);
+    px.p(cx + vaneDir * 5, 3, _goldHi);
+    px.p(cx + vaneDir * 4, 4, _goldDk);
+    px.p(cx - vaneDir * 4, 2, _rose);
+    px.p(cx - vaneDir * 4, 4, _roseDk);
     px.p(cx, 1, _goldHi);
   }
 
   final (lfDk, lf, _, flA, flB) = _flora(t);
 
   if (dir == 0) {
-    // Ana görkemli mermer cephe + iki yanda kemerli cam sera kanatları (x=2..37)
-    px.r(2, 21, 36, 18, _marble);
-    px.r(2, 21, 3, 18, _marbleHi);
-    px.r(35, 21, 3, 18, _marbleDk);
-    px.r(2, 22, 36, 1, _marbleDk); // saçak gölgesi
-    px.r(2, 36, 36, 1, _marbleMd); // alt silme
-    px.r(12, 22, 2, 17, _marbleMd); // kapı yanı pilasterler
-    px.r(26, 22, 2, 17, _marbleMd);
+    px.r(2, 23, 42, 20, _marble);
+    px.r(2, 23, 3, 20, _marbleHi);
+    px.r(41, 23, 3, 20, _marbleDk);
+    px.r(2, 24, 42, 1, _marbleDk);
+    px.r(2, 40, 42, 1, _marbleMd);
+    px.r(14, 24, 2, 19, _marbleMd);
+    px.r(30, 24, 2, 19, _marbleMd);
     // Sol ve sağ kemerli cam kanatlar
-    for (final bx in const [4, 29]) {
-      px.r(bx, 23, 7, 13, _iron);
-      px.r(bx + 1, 24, 5, 11, _glass);
-      px.p(bx + 1, 24, _glassHi);
-      px.r(bx + 3, 24, 1, 11, _gold);
-      px.r(bx + 1, 29, 5, 1, _gold);
-      // İçeride çiçekler
-      px.r(bx + 1, 33, 5, 2, lf);
-      px.p(bx + 2, 32, flA);
-      px.p(bx + 4, 33, flB);
+    for (final bx in const [4, 33]) {
+      px.r(bx, 25, 9, 14, _iron);
+      px.r(bx + 1, 26, 7, 12, _glass);
+      px.p(bx + 1, 26, _glassHi);
+      px.r(bx + 4, 26, 1, 12, _gold);
+      px.r(bx + 1, 32, 7, 1, _gold);
+      px.r(bx + 1, 36, 7, 2, lf);
+      px.p(bx + 2, 35, flA);
+      px.p(bx + 6, 36, flB);
     }
     // Merkezde kemerli çift altın-cam atölye kapısı
-    px.r(14, 24, 12, 15, _goldDk);
-    px.r(15, 25, 10, 14, _bark);
-    px.r(16, 26, 3, 6, _glass);
-    px.r(21, 26, 3, 6, _glass);
-    px.r(19, 25, 2, 14, _gold);
-    px.r(14, 23, 12, 2, _gold);
-    px.r(15, 23, 10, 1, _goldHi);
-    _heart3(px, 20, 20, bright: true);
-    // Altın fenerler
-    _drawLanternBody(px, 11, 26, gold: true);
-    _drawLanternBody(px, 26, 26, gold: true);
-    // Mermer ve altın kaide
-    _stonePlinth(px, 1, 39, 38, 2, t, step: 4);
-    px.r(1, 39, 38, 1, _gold);
-    // İki katmanlı gül-kiremit & altın kornişli büyük çatı (y=12..21)
-    _sideSlopeRoof(px, 1, 38, 12, 21, _tileHi, _tile, _tileDk, _tileEdge, t,
-        topInsetL: 5, topInsetR: 5, snowDepthOffset: 3);
-    px.r(1, 21, 38, 1, _gold);
-    px.r(2, 21, 18, 1, _goldHi);
-    drawCupolaAndVane(20, 1);
+    px.r(16, 26, 14, 17, _goldDk);
+    px.r(17, 27, 12, 16, _bark);
+    px.r(18, 28, 4, 7, _glass);
+    px.r(24, 28, 4, 7, _glass);
+    px.r(22, 27, 2, 16, _gold);
+    px.r(16, 25, 14, 2, _gold);
+    px.r(17, 25, 12, 1, _goldHi);
+    _heart3(px, 23, 22, bright: true);
+    _drawLanternBody(px, 13, 28, gold: true);
+    _drawLanternBody(px, 30, 28, gold: true);
+    _stonePlinth(px, 1, 43, 44, 2, t, step: 5);
+    px.r(1, 43, 44, 1, _gold);
+    _sideSlopeRoof(px, 1, 44, 13, 23, _tileHi, _tile, _tileDk, _tileEdge, t,
+        topInsetL: 6, topInsetR: 6, snowDepthOffset: 3);
+    px.r(1, 23, 44, 1, _gold);
+    px.r(2, 23, 22, 1, _goldHi);
+    drawCupolaAndVane(23, 1);
     px.outline(_k);
-    // Gece ışıkları: kubbe + yan camlar + kapı camları + fenerler + peri ışıkları
     if (t.dark) {
-      px.lit(17, 10, 7, 3, _glowHi);
-      px.lit(20, 10, 1, 3, _gold);
-      for (final bx in const [4, 29]) {
-        px.lit(bx + 1, 24, 5, 11, const Color(0xDDFFE082));
-        px.lit(bx + 3, 24, 1, 11, _goldDk);
-        px.lit(bx + 1, 29, 5, 1, _goldDk);
-        px.lit(bx + 1, 33, 5, 2, lfDk);
+      px.lit(19, 10, 9, 4, _glowHi);
+      px.lit(23, 10, 1, 4, _gold);
+      for (final bx in const [4, 33]) {
+        px.lit(bx + 1, 26, 7, 12, const Color(0xDDFFE082));
+        px.lit(bx + 4, 26, 1, 12, _goldDk);
+        px.lit(bx + 1, 32, 7, 1, _goldDk);
+        px.lit(bx + 1, 36, 7, 2, lfDk);
       }
-      px.lit(16, 26, 3, 6, _glowHi);
-      px.lit(21, 26, 3, 6, _glowHi);
-      px.c.glow(20.0, 28.0, 14.0, 9.0, const Color(0xFFFFD070), 0.35, steps: 2);
+      px.lit(18, 28, 4, 7, _glowHi);
+      px.lit(24, 28, 4, 7, _glowHi);
+      px.c.glow(23.0, 31.0, 16.0, 10.0, const Color(0xFFFFD070), 0.35,
+          steps: 2);
     }
-    _litLantern(px, 11, 26, t);
-    _litLantern(px, 26, 26, t);
+    _litLantern(px, 13, 28, t);
+    _litLantern(px, 30, 28, t);
     for (final (lx, ly, r) in const [
-      (4, 22, false),
-      (9, 22, true),
-      (15, 22, false),
-      (25, 22, false),
-      (31, 22, true),
-      (35, 22, false),
+      (4, 24, false),
+      (10, 24, true),
+      (16, 24, false),
+      (29, 24, false),
+      (35, 24, true),
+      (41, 24, false),
     ]) {
       _fairyLight(px, lx, ly, t, rose: r);
     }
-    _gem(px, 20, 1, t, amber: true);
+    _gem(px, 23, 1, t, amber: true);
   } else if (dir == 1) {
     // Yan: mermer + kemerli uzun cam cephe + kubbe & sağa dönük rüzgar gülü + sağda ön portiko!
-    px.r(2, 21, 34, 18, _marble);
-    px.r(2, 21, 3, 18, _marbleHi);
-    px.r(33, 21, 3, 18, _marbleDk);
-    px.r(2, 22, 34, 1, _marbleDk);
-    px.r(2, 36, 34, 1, _marbleMd);
-    for (final bx in const [6, 15, 24]) {
-      px.r(bx, 23, 7, 12, _iron);
-      px.r(bx + 1, 24, 5, 10, _glass);
-      px.p(bx + 1, 24, _glassHi);
-      px.r(bx + 3, 24, 1, 10, _gold);
-      px.r(bx + 1, 32, 5, 2, lf);
-      px.p(bx + 2, 31, flA);
+    px.r(2, 23, 39, 20, _marble);
+    px.r(2, 23, 3, 20, _marbleHi);
+    px.r(38, 23, 3, 20, _marbleDk);
+    px.r(2, 24, 39, 1, _marbleDk);
+    px.r(2, 40, 39, 1, _marbleMd);
+    for (final bx in const [6, 17, 28]) {
+      px.r(bx, 25, 9, 13, _iron);
+      px.r(bx + 1, 26, 7, 11, _glass);
+      px.p(bx + 1, 26, _glassHi);
+      px.r(bx + 4, 26, 1, 11, _gold);
+      px.r(bx + 1, 35, 7, 2, lf);
+      px.p(bx + 2, 34, flA);
     }
-    // Sağ ön giriş portikosu + fener
-    px.r(35, 24, 3, 15, _gold);
-    px.r(36, 25, 2, 14, _bark);
-    _drawLanternBody(px, 32, 24, gold: false);
-    _stonePlinth(px, 1, 39, 38, 2, t, step: 4);
-    px.r(1, 39, 38, 1, _gold);
-    _sideSlopeRoof(px, 1, 38, 12, 21, _tileHi, _tile, _tileDk, _tileEdge, t,
-        topInsetL: 4, topInsetR: 3, snowDepthOffset: 3);
-    px.r(1, 21, 38, 1, _gold);
-    drawCupolaAndVane(19, 1);
+    px.r(40, 26, 4, 17, _gold);
+    px.r(41, 27, 3, 16, _bark);
+    _drawLanternBody(px, 37, 26, gold: false);
+    _stonePlinth(px, 1, 43, 44, 2, t, step: 5);
+    px.r(1, 43, 44, 1, _gold);
+    _sideSlopeRoof(px, 1, 44, 13, 23, _tileHi, _tile, _tileDk, _tileEdge, t,
+        topInsetL: 5, topInsetR: 4, snowDepthOffset: 3);
+    px.r(1, 23, 44, 1, _gold);
+    drawCupolaAndVane(22, 1);
     px.outline(_k);
     if (t.dark) {
-      px.lit(16, 10, 7, 3, _glowHi);
-      for (final bx in const [6, 15, 24]) {
-        px.lit(bx + 1, 24, 5, 10, const Color(0xDDFFE082));
-        px.lit(bx + 3, 24, 1, 10, _goldDk);
+      px.lit(18, 10, 9, 4, _glowHi);
+      for (final bx in const [6, 17, 28]) {
+        px.lit(bx + 1, 26, 7, 11, const Color(0xDDFFE082));
+        px.lit(bx + 4, 26, 1, 11, _goldDk);
       }
     }
-    _litLantern(px, 32, 24, t);
-    for (final lx in const [5, 13, 21, 29, 35]) {
-      _fairyLight(px, lx, 22, t, rose: lx == 13 || lx == 29);
+    _litLantern(px, 37, 26, t);
+    for (final lx in const [5, 14, 23, 32, 40]) {
+      _fairyLight(px, lx, 24, t, rose: lx == 14 || lx == 32);
     }
   } else {
     // Arka: simetrik büyük botanik cam apsis + kubbe & rüzgar gülü.
-    px.r(2, 21, 36, 18, _marble);
-    px.r(2, 21, 3, 18, _marbleHi);
-    px.r(35, 21, 3, 18, _marbleDk);
-    px.r(2, 22, 36, 1, _marbleDk);
-    px.r(2, 36, 36, 1, _marbleMd);
-    // Geniş kemerli arka sera vitrayı
-    px.r(9, 23, 22, 13, _iron);
-    px.r(10, 24, 20, 11, _glass);
-    px.r(10, 24, 10, 3, _glassHi);
-    for (final mx in const [15, 20, 25]) {
-      px.r(mx, 24, 1, 11, _gold);
+    px.r(2, 23, 42, 20, _marble);
+    px.r(2, 23, 3, 20, _marbleHi);
+    px.r(41, 23, 3, 20, _marbleDk);
+    px.r(2, 24, 42, 1, _marbleDk);
+    px.r(2, 40, 42, 1, _marbleMd);
+    px.r(10, 25, 26, 14, _iron);
+    px.r(11, 26, 24, 12, _glass);
+    px.r(11, 26, 12, 3, _glassHi);
+    for (final mx in const [17, 23, 29]) {
+      px.r(mx, 26, 1, 12, _gold);
     }
-    px.r(10, 29, 20, 1, _gold);
-    px.r(10, 33, 20, 2, lf);
-    px.p(13, 32, flA);
-    px.p(20, 32, flB);
-    px.p(27, 32, flA);
-    _stonePlinth(px, 1, 39, 38, 2, t, step: 4);
-    px.r(1, 39, 38, 1, _gold);
-    _sideSlopeRoof(px, 1, 38, 12, 21, _tileHi, _tile, _tileDk, _tileEdge, t,
-        topInsetL: 5, topInsetR: 5, snowDepthOffset: 3);
-    px.r(1, 21, 38, 1, _gold);
-    drawCupolaAndVane(20, -1);
+    px.r(11, 32, 24, 1, _gold);
+    px.r(11, 36, 24, 2, lf);
+    px.p(14, 35, flA);
+    px.p(23, 35, flB);
+    px.p(31, 35, flA);
+    _stonePlinth(px, 1, 43, 44, 2, t, step: 5);
+    px.r(1, 43, 44, 1, _gold);
+    _sideSlopeRoof(px, 1, 44, 13, 23, _tileHi, _tile, _tileDk, _tileEdge, t,
+        topInsetL: 6, topInsetR: 6, snowDepthOffset: 3);
+    px.r(1, 23, 44, 1, _gold);
+    drawCupolaAndVane(23, -1);
     px.outline(_k);
     if (t.dark) {
-      px.lit(17, 10, 7, 3, _glowHi);
-      px.lit(10, 24, 20, 11, const Color(0xDDFFE082));
-      for (final mx in const [15, 20, 25]) {
-        px.lit(mx, 24, 1, 11, _goldDk);
+      px.lit(19, 10, 9, 4, _glowHi);
+      px.lit(11, 26, 24, 12, const Color(0xDDFFE082));
+      for (final mx in const [17, 23, 29]) {
+        px.lit(mx, 26, 1, 12, _goldDk);
       }
-      px.lit(10, 29, 20, 1, _goldDk);
+      px.lit(11, 32, 24, 1, _goldDk);
     }
-    for (final lx in const [5, 12, 20, 28, 34]) {
-      _fairyLight(px, lx, 22, t, rose: lx == 12 || lx == 28);
+    for (final lx in const [6, 14, 23, 32, 39]) {
+      _fairyLight(px, lx, 24, t, rose: lx == 14 || lx == 32);
     }
   }
 }

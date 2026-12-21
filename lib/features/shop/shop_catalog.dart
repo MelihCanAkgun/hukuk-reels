@@ -1,5 +1,5 @@
 // Market rafları ve fiyatlar (orkestra şefinin dosyası). Ekonomi: bir oyuncu
-// günde en çok 400 altın kazanır; olağan oyunla ikiniz günde ~150-300.
+// günde en çok 2000 altın kazanır; olağan oyunla ikiniz günde ~150-300.
 // Küçük süsler bir iki oyun, büyük yapılar birkaç günlük birikim.
 //
 // kGrowthSpecs'teki türler (ağaçlar, çiçekler) FİDAN/TOHUM olarak satılır:
@@ -88,7 +88,6 @@ const List<ShopItem> kShopItems = [
   ShopItem('leafPile', 15, ShopCategory.seasonal, seasons: {2}, isNew: true),
   ShopItem('snowCat', 70, ShopCategory.seasonal, seasons: {3}, isNew: true),
   ShopItem('sled', 80, ShopCategory.seasonal, seasons: {3}, isNew: true),
-  ShopItem('pumpkins', 30, ShopCategory.seasonal, seasons: {2}),
   ShopItem('snowman', 60, ShopCategory.seasonal, seasons: {3}),
   ShopItem('bigPine', 900, ShopCategory.seasonal, seasons: {3}),
 ];

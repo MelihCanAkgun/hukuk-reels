@@ -155,7 +155,10 @@ void main() {
       picture.dispose();
     }
     await tap(200, 108);
-    expect(find.text('Sula'), findsWidgets);
+    expect(find.text('Sula'), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
+    await tap(200, 108);
+    expect(find.byType(BottomSheet), findsOneWidget);
     Navigator.of(tester.element(find.byType(GardenScreen))).pop();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));

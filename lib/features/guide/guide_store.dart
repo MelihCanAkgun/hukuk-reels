@@ -22,6 +22,7 @@ class GuideStore {
   int maxPerSession = defaultMaxPerSession;
 
   int _shownThisSession = 0;
+  int _generation = 0;
   bool _running = false;
   final Queue<_GuideRequest> _queue = Queue<_GuideRequest>();
   final Set<String> _pendingIds = <String>{};
@@ -58,6 +59,12 @@ class GuideStore {
 
   /// Tüm `guide.*` kayıtlarını temizler ve oturum sayacını sıfırlar.
   Future<void> resetAll() async {
+    _generation++;
+    while (_queue.isNotEmpty) {
+      final req = _queue.removeFirst();
+      _pendingIds.remove(req.id);
+      req.completer.complete(false);
+    }
     _shownThisSession = 0;
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -81,7 +88,7 @@ class GuideStore {
 
   /// [id] rehberini sıraya alır. [present] rehberi gerçekten gösterdiyse
   /// `true` döndürmelidir; gösterildiyse `markSeen(id)` yazılır ve oturum
-  /// sayacı artar. [skipIf] `true` dönerse rehber gösterilmeden görüldü
+  /// sayacı artar. [skipAndMarkSeenIf] `true` dönerse rehber gösterilmeden görüldü
   /// sayılır (oturum kotasını harcamaz).
   Future<bool> enqueue(
     String id,
@@ -104,32 +111,33 @@ class GuideStore {
     try {
       while (_queue.isNotEmpty) {
         final req = _queue.removeFirst();
-        _pendingIds.remove(req.id);
+        final generation = _generation;
         var shown = false;
         try {
-          if (!await shouldShow(req.id)) {
+          if (!await shouldShow(req.id) || generation != _generation) {
             req.completer.complete(false);
             continue;
           }
           if (req.skipAndMarkSeenIf != null && await req.skipAndMarkSeenIf!()) {
-            await markSeen(req.id);
+            if (generation == _generation) await markSeen(req.id);
             req.completer.complete(false);
             continue;
           }
-          if (!canShowInSession) {
+          if (generation != _generation || !canShowInSession) {
             // Görülmedi sayılır; sonraki oturuma kalır.
             req.completer.complete(false);
             continue;
           }
           _activeId = req.id;
           shown = await req.present();
-          if (shown) {
+          if (shown && generation == _generation) {
             _shownThisSession++;
             await markSeen(req.id);
           }
         } catch (_) {
           shown = false;
         } finally {
+          _pendingIds.remove(req.id);
           _activeId = null;
           if (!req.completer.isCompleted) {
             req.completer.complete(shown);

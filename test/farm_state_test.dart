@@ -30,7 +30,7 @@ Map<String, dynamic> _state(int now,
       'jobs': jobs,
       'orders': const [],
       'farm_gold_today': 0,
-      'gold_cap': 300,
+      'gold_cap': 1000,
       'xp': xp,
       'gold': gold,
     };

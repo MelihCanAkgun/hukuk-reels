@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import '../guide/kind_info.dart';
 
 import '../../core/widgets/pressable.dart';
 
@@ -36,6 +37,7 @@ class UpgradeSuggestion {
     required this.duration,
     this.thumb,
     this.group,
+    this.kind,
     this.upgrading = false,
     this.left,
   });
@@ -43,6 +45,7 @@ class UpgradeSuggestion {
   /// Bahçe eşyasının benzersiz kimliği.
   final String uid;
   final UpgradeGroup? group;
+  final String? kind;
 
   /// Eşyanın Türkçe adı.
   final String label;
@@ -449,6 +452,10 @@ class _SuggestionRow extends StatelessWidget {
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: _style(14))),
+                                  if (g?.kind ?? item.kind case final kind?)
+                                    KindInfoButton(
+                                        onTap: () => showKindInfo(context, kind,
+                                            level: item.level)),
                                   if (count > 1)
                                     Container(
                                         margin: const EdgeInsets.only(left: 4),

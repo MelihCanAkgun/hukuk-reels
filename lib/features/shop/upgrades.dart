@@ -9,6 +9,7 @@ const Set<String> kUpgradableKinds = {
   'lamp',
   'bench',
   'well',
+  'scarecrow',
   'fountain',
   'gazebo',
   'catHouse',

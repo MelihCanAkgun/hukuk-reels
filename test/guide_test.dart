@@ -9,6 +9,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hukuk_reels/features/guide/guide_overlay.dart';
 import 'package:hukuk_reels/features/guide/guide_store.dart';
 import 'package:hukuk_reels/features/guide/guides.dart';
+import 'package:hukuk_reels/features/guide/kind_info.dart';
+import 'package:hukuk_reels/features/garden/garden_items.dart';
+import 'package:hukuk_reels/features/garden/garden_shop_kinds.dart';
+import 'package:hukuk_reels/features/garden/garden_select_bar.dart';
+import 'package:hukuk_reels/features/farm/farm_rules.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _previewEnabled =
@@ -66,6 +71,110 @@ void main() {
     }
     await tester.pumpWidget(app);
     return tester.element(find.byType(Scaffold));
+  }
+
+  test('Her eşyanın kendi anlatımı ve güncel etki yarıçapı var', () {
+    final fallback = kindInfo('unknown').pages.first.text;
+    for (final kind in [...kGardenKinds.keys, ...kShopOnlyKinds.keys]) {
+      final pages = kindInfo(kind, level: 3).pages;
+      expect(pages.length, inInclusiveRange(1, 2));
+      expect(pages.first.text, isNot(fallback), reason: kind);
+      for (final page in pages) {
+        expect(page.text.trim(), isNotEmpty);
+        expect(page.point, isTrue);
+      }
+      if (kFarmAuras.containsKey(kind)) {
+        expect(pages.last.text, contains('${auraRadius(kind, 3)} birim'));
+      }
+    }
+  });
+
+  test('Korkuluk bonusu güncel seviyeyi izler', () {
+    for (var l = 1; l <= 5; l++) {
+      expect(kindInfo('scarecrow', level: l).pages.first.text,
+          contains('${scarecrowBonus(l)} ürün'));
+    }
+  });
+
+  test('Sıfırlama eski kuyruğu ve açık rehberin kaydını iptal eder', () async {
+    final store = GuideStore.instance;
+    final started = Completer<void>();
+    final finish = Completer<bool>();
+    final active = store.enqueue('market', () {
+      started.complete();
+      return finish.future;
+    });
+    await started.future;
+    final queued = store.enqueue('barn', () async => true);
+    await store.resetAll();
+    finish.complete(true);
+    await active;
+    expect(await queued, isFalse);
+    expect(store.shownThisSession, 0);
+    expect(await store.shouldShow('market'), isTrue);
+  });
+
+  testWidgets('Seçim çubuğunda i düğmesi Ari çağrısını iletir', (tester) async {
+    var count = 0;
+    await pumpHost(tester,
+        size: const Size(320, 568),
+        body: Align(
+            alignment: Alignment.bottomCenter,
+            child: GardenSelectBar(
+                title: 'Korkuluk',
+                level: 3,
+                onInfo: () => count++,
+                subtitle: 'Yükseltiliyor',
+                progress: 0.3,
+                onRotate: () {},
+                actions: [
+                  for (int i = 0; i < 3; i++)
+                    GardenSelectAction(Icons.add, 'Ekle', () {})
+                ],
+                onClose: () {})));
+    await tester.tap(find.text('i'));
+    expect(count, 1);
+    expect(tester.getSize(find.byType(GardenSelectBar)).height,
+        lessThanOrEqualTo(52));
+  });
+
+  for (final size in [const Size(320, 568), const Size(568, 200)]) {
+    testWidgets('Ari kota doluyken de tekrar açılır, taşmaz $size',
+        (tester) async {
+      final ctx = await pumpHost(tester, size: size);
+      final store = GuideStore.instance;
+      for (final id in ['barn', 'orders']) {
+        await store.enqueue(id, () async => true);
+      }
+      for (final kind in [
+        'cropPlot',
+        'scarecrow',
+        'fountain',
+        'apiary',
+        'stoneOven',
+        'unknown',
+        'cropPlot'
+      ]) {
+        final f = showKindInfo(ctx, kind, level: 3);
+        await tester.pumpAndSettle();
+        expect(find.text('Ari The Lawyer'), findsOneWidget);
+        expect(find.bySemanticsLabel('Rehber Ari The Lawyer'), findsOneWidget);
+        for (final label in [
+          if (find.text('Devam').evaluate().isNotEmpty) 'Devam',
+          'Anladım'
+        ]) {
+          await tester.ensureVisible(find.text(label));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(label));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        }
+        await f;
+        expect(find.text('Ari The Lawyer'), findsNothing);
+        expect(await store.shouldShow('info.$kind'), isTrue);
+      }
+      expect(store.shownThisSession, 2);
+    });
   }
 
   test('katalogda 10 rehber var ve sayfalar 1-3 aralığında', () {
@@ -376,7 +485,9 @@ void main() {
           };
       final key = GlobalKey();
       final ctx = await pumpHost(tester, repaintKey: key, body: backdrop);
-      final f = showGuide(ctx, guideId);
+      final f = filename.startsWith('info_')
+          ? showKindInfo(ctx, guideId, level: 3)
+          : showGuide(ctx, guideId);
       await tester.pumpAndSettle();
       for (var i = 0; i < page; i++) {
         await tester.tap(find.text('Devam'));
@@ -401,6 +512,9 @@ void main() {
       expect(File('build/previews/guide/$filename').existsSync(), isTrue);
     }
 
+    for (final kind in ['cropPlot', 'scarecrow', 'fountain']) {
+      await capture('info_$kind.png', kind);
+    }
     await capture(
       'welcome.png',
       'garden_welcome',

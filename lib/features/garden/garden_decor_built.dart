@@ -164,7 +164,8 @@ void _bulb(GPx px, int x, int y, Color col, GardenTime t) {
 
 /// [kind] türünün [variant] çizimi; tam [GardenKind.w]×[GardenKind.h] boyutunda,
 /// ayak noktası [GardenKind.ax],[GardenKind.ay].
-PixelCanvas paintBuiltDecor(String kind, int variant, GardenTime t) {
+PixelCanvas paintBuiltDecor(String kind, int variant, GardenTime t,
+    {int level = 1}) {
   final spec = kGardenKinds[kind];
   if (spec == null || !kBuiltKinds.contains(kind)) {
     throw ArgumentError('Bilinmeyen yapı türü: $kind');
@@ -195,7 +196,7 @@ PixelCanvas paintBuiltDecor(String kind, int variant, GardenTime t) {
     case 'haystack':
       _paintHaystack(px, t);
     case 'scarecrow':
-      _paintScarecrow(px, t);
+      _paintScarecrow(px, t, level);
     case 'picnic':
       _paintPicnic(px, t);
     case 'toolShed':
@@ -1561,130 +1562,156 @@ void _paintHaystack(GPx px, GardenTime t) {
   px.outline(_k);
 }
 
-// ── 12. Korkuluk (18×30) ──
+// ── 12. Korkuluk (13×29) ──
 
-void _paintScarecrow(GPx px, GardenTime t) {
-  // Ahşap dikey kazık (x = 8..9, y = 19..28, dış hat y = 29).
-  px.r(8, 19, 2, 10, _bark);
-  px.r(8, 19, 1, 10, _barkLight);
-  px.r(9, 19, 1, 10, _barkDark);
-  px.r(7, 27, 4, 2, _barkDark);
-  px.p(7, 27, _barkLight);
+void _paintScarecrow(GPx px, GardenTime t, int level) {
+  // Ahşap dikey kazık (x = 6, y = 19..27, dış hat y = 28).
+  px.r(6, 19, 1, 9, _bark);
+  for (var y = 19; y <= 26; y += 2) {
+    px.p(6, y, _barkLight);
+  }
+  px.r(5, 26, 3, 2, _barkDark);
+  px.p(5, 26, _barkLight);
+  px.p(6, 26, _bark);
 
-  // Yatay kol sopası.
-  px.r(2, 13, 14, 1, _barkDark);
+  // Kısa yatay kol sopası (x = 2..10, y = 13).
+  px.r(2, 13, 9, 1, _barkDark);
 
-  // Kollardan coşkuyla çıkan saman püskülleri.
+  // Kollardan çıkan saman püskülleri (ince, taşmayan).
   for (final (sx, sy) in const [
     (1, 12),
-    (2, 12),
     (1, 13),
     (1, 14),
-    (2, 15),
-    (15, 12),
-    (16, 12),
-    (16, 13),
-    (16, 14),
-    (15, 15),
+    (11, 12),
+    (11, 13),
+    (11, 14),
   ]) {
     px.p(sx, sy, sy <= 13 ? _strawHi : _strawDark);
   }
 
   // Etek altından sarkan samanlar.
-  for (final sx in const [6, 7, 10, 11]) {
-    px.r(sx, 20, 1, 2, sx < 9 ? _strawLight : _strawDark);
+  for (final sx in const [4, 5, 7, 8]) {
+    px.p(sx, 20, sx < 6 ? _strawLight : _strawDark);
   }
-  px.p(6, 22, _straw);
-  px.p(11, 22, _strawDark);
+  px.p(5, 21, _straw);
+  px.p(7, 21, _strawDark);
 
-  // Yamalı gömlek + kollar.
+  // İnce yamalı gömlek + kısa kollar (x = 2..10, gövde x = 4..8).
   const shirtHi = Color(0xFF82ACE0);
   const shirt = Color(0xFF5A82B8);
   const shirtDk = Color(0xFF3E5E8A);
-  px.r(3, 12, 12, 3, shirt);
-  px.r(3, 12, 6, 1, shirtHi);
-  px.r(12, 13, 3, 2, shirtDk);
-  px.r(5, 11, 8, 9, shirt);
-  px.r(5, 11, 2, 9, shirtHi);
-  px.r(11, 11, 2, 9, shirtDk);
-  // Göğüste sıcak turuncu-kiremit dikişli yama.
-  px.r(6, 14, 3, 3, const Color(0xFFD97848));
-  px.p(6, 14, const Color(0xFFF2A46C));
-  px.p(7, 15, _creamHi); // dikiş izi
-  px.p(8, 16, const Color(0xFFA8522A));
+  px.r(2, 12, 9, 3, shirt);
+  px.r(2, 12, 4, 1, shirtHi);
+  px.r(9, 13, 2, 2, shirtDk);
+  px.r(4, 11, 5, 9, shirt);
+  px.r(4, 11, 1, 9, shirtHi);
+  px.r(8, 11, 1, 9, shirtDk);
+  // Göğüste küçük kiremit dikişli yama.
+  px.r(5, 14, 2, 2, const Color(0xFFD97848));
+  px.p(5, 14, const Color(0xFFF2A46C));
+  px.p(6, 15, _creamHi);
   // Bel ipi.
-  px.r(5, 18, 8, 1, _ropeDark);
-  px.p(8, 18, _rope);
-  px.p(8, 19, _ropeDark);
-  px.p(5, 20, shirt);
-  px.p(7, 20, shirtDk);
-  px.p(10, 20, shirt);
-  px.p(12, 20, shirtDk);
+  px.r(4, 17, 5, 1, _ropeDark);
+  px.p(6, 17, _rope);
+  px.p(6, 18, _ropeDark);
+  // Etek uçları.
+  px.p(4, 19, shirtHi);
+  px.p(6, 19, shirtDk);
+  px.p(8, 19, shirtDk);
 
-  // Boyun kırmızı fuları (omuzdan aşağı sarkan uçlu).
-  px.r(6, 10, 6, 2, _red);
-  px.r(6, 10, 3, 1, _redHi);
-  px.r(10, 11, 2, 2, _redDark);
-  px.p(11, 13, _red);
+  // Boyun kırmızı fuları (sağdan kısa sarkan uç).
+  px.r(4, 10, 5, 1, _red);
+  px.r(4, 10, 2, 1, _redHi);
+  px.p(7, 11, _redDark);
+  px.p(7, 12, _red);
 
-  // Güler yüzlü çuval kafa (x = 6..11, y = 5..10).
+  // İnce, güler yüzlü çuval kafa (x = 4..8, y = 6..9).
   const sackHi = Color(0xFFF5E6C4);
   const sack = Color(0xFFE6CFA0);
   const sackDk = Color(0xFFBE9E6E);
-  px.r(6, 5, 6, 5, sack);
-  px.r(6, 5, 2, 5, sackHi);
-  px.r(11, 5, 1, 5, sackDk);
-  px.p(5, 6, _strawLight);
-  px.p(5, 7, _straw);
-  px.p(12, 6, _straw);
-  px.p(12, 7, _strawDark);
-  // Simetrik dostça yüz: iki düğme göz, burun, kesintisiz gülümseme.
+  px.r(4, 6, 5, 4, sack);
+  px.r(4, 6, 1, 4, sackHi);
+  px.r(8, 6, 1, 4, sackDk);
+  px.p(3, 7, _strawLight);
+  px.p(9, 7, _strawDark);
+  // Düğme gözler, minik burun, sıcak gülümseme.
+  px.p(5, 7, _k);
   px.p(7, 7, _k);
-  px.p(10, 7, _k);
-  px.p(8, 8, const Color(0xFFE87822));
-  px.p(9, 8, const Color(0xFFD66418));
-  px.r(7, 9, 4, 1, _barkDark);
-  px.p(8, 9, _bark);
-  px.p(9, 9, _bark);
+  px.p(6, 8, const Color(0xFFE87822));
+  px.r(5, 9, 3, 1, _barkDark);
+  px.p(6, 9, _bark);
 
-  // Hafif yana yatık, sevimli çiftçi şapkası (x = 2..15, y = 1..5).
-  px.r(2, 4, 14, 2, _straw);
-  px.r(2, 4, 8, 1, _strawHi);
-  px.r(12, 4, 4, 2, _strawDark);
-  px.p(2, 5, _strawDark);
-  px.r(6, 2, 6, 2, _straw);
-  px.r(6, 2, 2, 2, _strawHi);
-  px.r(10, 2, 2, 2, _strawDark);
-  px.r(8, 1, 3, 1, _strawHi); // hafif sağa eğimli şapka ucu
-  px.r(6, 3, 6, 1, t.christmas ? _red : _barkDark);
+  // Dar, sevimli çiftçi şapkası (x = 2..10, y = 1..5).
+  px.r(2, 5, 9, 1, _straw);
+  px.r(2, 5, 4, 1, _strawHi);
+  px.r(9, 5, 2, 1, _strawDark);
+  px.r(3, 4, 7, 1, _straw);
+  px.r(3, 4, 3, 1, _strawHi);
+  px.r(8, 4, 2, 1, _strawDark);
+  px.r(4, 2, 5, 2, _straw);
+  px.r(4, 2, 2, 2, _strawHi);
+  px.r(8, 2, 1, 2, _strawDark);
+  px.r(5, 1, 3, 1, _strawHi); // hafif eğimli tepe
+  px.r(4, 4, 5, 1, t.christmas ? _red : _barkDark);
   if (t.season == GardenSeason.spring) {
-    px.p(11, 3, _rose);
-    px.p(12, 3, _leafLight);
+    px.p(8, 4, _rose);
+    px.p(9, 4, _leafLight);
   } else if (t.season == GardenSeason.summer) {
-    px.p(11, 3, _gold);
-    px.p(12, 3, _leaf);
+    px.p(8, 4, _gold);
+    px.p(9, 4, _leaf);
   } else if (t.season == GardenSeason.autumn) {
-    px.p(11, 3, _autRed);
-    px.p(12, 3, _autLight);
+    px.p(8, 4, _autRed);
+    px.p(9, 4, _autLight);
   }
 
   if (t.winter) {
-    px.r(8, 1, 3, 1, _white);
-    px.r(6, 2, 5, 1, _snow);
-    px.r(2, 4, 6, 1, _white);
-    px.r(11, 4, 5, 1, _snowShadow);
-    px.r(3, 12, 3, 1, _white);
-    px.r(12, 12, 3, 1, _snow);
+    px.r(5, 1, 3, 1, _white);
+    px.r(4, 2, 4, 1, _snow);
+    px.r(2, 5, 4, 1, _white);
+    px.r(8, 5, 3, 1, _snowShadow);
+    px.r(2, 12, 2, 1, _white);
+    px.r(9, 12, 2, 1, _snow);
   }
   if (t.christmas) {
-    px.p(11, 3, _pine);
-    px.p(12, 3, _redHi);
+    px.p(8, 4, _pine);
+    px.p(9, 4, _redHi);
+  }
+
+  // Yükseldikçe kemer, pelerin, altın şapka ve ışıklı düğmeler.
+  if (level >= 2) {
+    px.r(4, 17, 5, 2, _barkDark);
+    px.r(5, 17, 3, 2, _gold);
+    px.p(5, 17, _creamHi);
+  }
+  if (level >= 3) {
+    for (final x in const [3, 9]) {
+      px.r(x, 15, 1, 5, _redDark);
+      px.r(x, 15, 1, 3, _red);
+      px.p(x, 19, _gold);
+    }
+    px.r(4, 11, 5, 1, _redDark);
+  }
+  if (level >= 4) {
+    px.r(3, 3, 7, 1, _gold);
+    px.r(5, 2, 3, 3, _gold);
+    px.p(6, 3, _redHi);
+    px.p(5, 2, _creamHi);
+  }
+  if (level >= 5) {
+    px.r(4, 13, 5, 4, _pine);
+    for (final x in const [2, 5, 7, 10]) {
+      _bulb(px, x, 13, _glowHi, t);
+      px.p(x, 14, _gold);
+    }
+    _bulb(px, 6, 15, _glowHi, t);
+    px.r(5, 23, 3, 2, _gold);
+    px.p(6, 23, _creamHi);
   }
 
   px.outline(_k);
 
   if (t.christmas && t.dark) {
-    px.lit(11, 3, 1, 1, _glowHi);
+    px.lit(8, 4, 1, 1, _glowHi);
   }
 }
 
@@ -1803,130 +1830,135 @@ void _paintPicnic(GPx px, GardenTime t) {
   px.outline(_k);
 }
 
-// ── 14. Alet kulübesi (32×32) ──
+// ── 14. Alet kulübesi (38×36) ──
 
 void _paintToolShed(GPx px, GardenTime t) {
-  // 1. Ahşap duvarlar (x = 4..25, y = 13..30).
-  px.r(4, 13, 22, 17, _wood);
-  for (var x = 4; x <= 25; x++) {
-    if (x % 3 == 1) px.r(x, 13, 1, 17, _woodDark);
-    if (x == 4 || x == 5) px.r(x, 13, 1, 17, _woodLight);
-    if (x == 24 || x == 25) px.r(x, 13, 1, 17, _woodDark);
+  // 1. Ahşap duvarlar (x = 5..30, y = 15..34).
+  px.r(5, 15, 26, 19, _wood);
+  for (var x = 5; x <= 30; x++) {
+    if (x % 3 == 2) px.r(x, 15, 1, 19, _woodDark);
+    if (x == 5 || x == 6) px.r(x, 15, 1, 19, _woodLight);
+    if (x == 29 || x == 30) px.r(x, 15, 1, 19, _woodDark);
   }
-  px.r(4, 13, 22, 2, _woodDeep);
-  px.r(4, 13, 2, 17, _woodDark);
-  px.r(4, 13, 1, 17, _woodLight);
-  px.r(24, 13, 2, 17, _woodDeep);
+  px.r(5, 15, 26, 2, _woodDeep);
+  px.r(5, 15, 2, 19, _woodDark);
+  px.r(5, 15, 1, 19, _woodLight);
+  px.r(29, 15, 2, 19, _woodDeep);
 
-  // Taş temel sırası (y = 29..30, dış hat y = 31).
-  px.r(3, 29, 24, 2, _stone);
-  px.r(3, 29, 10, 1, _stoneLight);
-  px.r(3, 30, 24, 1, _stoneDark);
-  for (var x = 5; x < 26; x += 5) {
-    px.r(x, 29, 1, 2, _stoneDeep);
+  // Taş temel sırası (y = 33..34, dış hat y = 35).
+  px.r(4, 33, 28, 2, _stone);
+  px.r(4, 33, 12, 1, _stoneLight);
+  px.r(4, 34, 28, 1, _stoneDark);
+  for (var x = 6; x < 31; x += 5) {
+    px.r(x, 33, 1, 2, _stoneDeep);
   }
 
-  // 2. Z-çıtalarla güçlendirilmiş tahta kapı (x = 7..14, y = 16..29 — kedi rahat sığar).
-  px.r(7, 16, 8, 14, _woodDeep);
-  px.r(8, 17, 6, 13, _bark);
-  px.r(8, 17, 1, 13, _barkLight);
-  px.r(10, 17, 1, 13, _barkDark);
-  px.r(12, 17, 1, 13, _barkDark);
-  px.r(8, 18, 6, 1, _barkLight);
-  px.r(8, 27, 6, 1, _barkDark);
-  px.line(8, 26, 13, 19, _barkDark);
-  px.r(8, 19, 2, 1, _iron);
-  px.r(8, 26, 2, 1, _iron);
-  px.p(13, 23, _gold);
-  px.r(7, 30, 8, 1, _stoneLight);
+  // 2. Z-çıtalarla güçlendirilmiş tahta kapı (x = 8..16, y = 19..33).
+  px.r(8, 19, 9, 15, _woodDeep);
+  px.r(9, 20, 7, 14, _bark);
+  px.r(9, 20, 1, 14, _barkLight);
+  px.r(11, 20, 1, 14, _barkDark);
+  px.r(13, 20, 1, 14, _barkDark);
+  px.r(15, 20, 1, 14, _barkDark);
+  px.r(9, 21, 7, 1, _barkLight);
+  px.r(9, 31, 7, 1, _barkDark);
+  px.line(9, 30, 15, 22, _barkDark);
+  px.r(9, 22, 2, 1, _iron);
+  px.r(9, 30, 2, 1, _iron);
+  px.p(15, 27, _gold);
+  px.r(8, 34, 9, 1, _stoneLight);
 
-  // 3. Küçük kare pencere: dört eşit 2×2 cam gözü (x = 16..22, köşe direğinden ayrı).
-  px.r(16, 17, 7, 7, _woodDeep);
-  px.r(15, 24, 9, 1, _woodLight);
-  px.r(16, 25, 7, 1, _woodDark);
+  // 3. Küçük kare pencere: dört cam gözü (x = 19..27, y = 20..26).
+  px.r(19, 20, 9, 7, _woodDeep);
+  px.r(18, 27, 11, 1, _woodLight);
+  px.r(19, 28, 9, 1, _woodDark);
   if (!t.dark) {
-    px.r(17, 18, 5, 5, const Color(0xFF9FD3E6));
-    px.p(17, 18, _white);
-    px.p(20, 21, const Color(0xFFD2EEF8));
+    px.r(20, 21, 7, 5, const Color(0xFF9FD3E6));
+    px.p(20, 21, _white);
+    px.p(24, 24, const Color(0xFFD2EEF8));
   }
-  px.r(19, 18, 1, 5, _woodDeep);
-  px.r(17, 20, 5, 1, _woodDeep);
+  px.r(23, 21, 1, 5, _woodDeep);
+  px.r(20, 23, 7, 1, _woodDeep);
 
-  // 4. Sağ duvara yaslı iki ayrı net bahçe aleti (üstte tırmık + altta kürek).
-  // Tırmık: sapı yukarıdan aşağı iner, dişli başı saçak hizasında seçilir.
-  px.line(27, 16, 26, 29, _wood);
-  px.r(26, 15, 4, 1, _ironHi);
-  px.p(26, 14, _iron);
-  px.p(28, 14, _ironHi);
-  px.p(29, 14, _ironDark);
-  // Kürek: daha alçak yaslı, geniş çelik ağzı tabanda.
-  px.line(27, 21, 29, 26, _woodLight);
-  px.r(26, 20, 3, 1, _iron);
-  px.r(28, 26, 3, 4, _iron);
-  px.r(28, 26, 1, 3, _ironHi);
-  px.r(30, 27, 1, 3, _ironDark);
-  px.p(29, 30, _ironDark);
+  // 4. Sağ duvara yaslı iki ayrı bahçe aleti (tırmık + kürek).
+  px.line(33, 19, 32, 33, _wood);
+  px.r(32, 18, 4, 1, _ironHi);
+  px.p(32, 17, _iron);
+  px.p(34, 17, _ironHi);
+  px.p(35, 17, _ironDark);
+  px.line(33, 24, 35, 29, _woodLight);
+  px.r(32, 23, 3, 1, _iron);
+  px.r(34, 29, 3, 5, _iron);
+  px.r(34, 29, 1, 4, _ironHi);
+  px.r(36, 30, 1, 4, _ironDark);
+  px.p(35, 34, _ironDark);
 
-  // 5. Kiremitli beşik çatı (y = 2..13, kışın alt kiremit sırası görünür kalır).
-  const roofCx = 14.5;
-  for (var y = 2; y <= 13; y++) {
-    final half = 1.5 + (y - 2) * 1.12;
-    final x0 = (roofCx - half).round().clamp(2, 27);
-    final x1 = (roofCx + half).round().clamp(2, 27);
-    final lower = (13 - y).isEven;
+  // 5. Kiremitli beşik çatı (y = 2..15).
+  const roofCx = 17.5;
+  for (var y = 2; y <= 15; y++) {
+    final half = 1.8 + (y - 2) * 1.12;
+    final x0 = (roofCx - half).round().clamp(2, 33);
+    final x1 = (roofCx + half).round().clamp(2, 33);
+    final lower = (15 - y).isEven;
     for (var x = x0; x <= x1; x++) {
       var col = lower ? _shingleDark : _shingle;
       if (!lower && (x + y) % 4 == 0) col = _shingleDark;
       if (!lower && x < roofCx - 1) col = _shingleHi;
-      if (x == x0 || x == x1 || y == 13) col = _shingleEdge;
-      if (t.winter && y <= 9 + (x ~/ 3) % 2) {
-        col = x > roofCx + 3 ? _snowShadow : (y <= 5 ? _white : _snow);
+      if (x == x0 || x == x1 || y == 15) col = _shingleEdge;
+      if (t.winter && y <= 10 + (x ~/ 3) % 2) {
+        col = x > roofCx + 3 ? _snowShadow : (y <= 6 ? _white : _snow);
       }
       px.p(x, y, col);
     }
   }
-  px.r(13, 2, 4, 1, t.winter ? _white : _shingleEdge);
+  px.r(16, 2, 4, 1, t.winter ? _white : _shingleEdge);
 
   if (t.winter) {
-    px.r(15, 23, 9, 1, _snow);
-    px.r(28, 26, 3, 1, _white);
+    px.r(18, 26, 11, 1, _snow);
+    px.r(34, 29, 3, 1, _white);
   } else if (t.season == GardenSeason.spring) {
-    px.r(16, 23, 7, 1, _leaf);
-    px.p(17, 23, _rose);
-    px.p(21, 23, _gold);
+    px.r(19, 26, 9, 1, _leaf);
+    px.p(20, 26, _rose);
+    px.p(25, 26, _gold);
   } else if (t.season == GardenSeason.autumn) {
-    px.r(18, 9, 2, 1, _aut);
-    px.p(9, 29, _autRed);
+    px.r(21, 10, 2, 1, _aut);
+    px.p(11, 33, _autRed);
   }
 
   if (t.christmas) {
-    px.ellipse(11.0, 22.0, 2.2, 2.2, _pine);
-    px.ellipse(11.0, 22.0, 1.0, 1.0, _bark);
-    px.p(10, 21, _pineLight);
-    px.p(11, 24, _red);
-    px.p(10, 25, _red);
-    px.p(12, 25, _red);
+    px.ellipse(12.5, 25.0, 2.2, 2.2, _pine);
+    px.ellipse(12.5, 25.0, 1.0, 1.0, _bark);
+    px.p(11, 24, _pineLight);
+    px.p(12, 27, _red);
+    px.p(11, 28, _red);
+    px.p(13, 28, _red);
   }
 
   px.outline(_k);
 
   if (t.dark) {
-    px.lit(17, 18, 5, 5, _glowHi);
-    px.lit(17, 21, 5, 2, _glow);
-    px.lit(19, 18, 1, 5, _woodDeep);
-    px.lit(17, 20, 5, 1, _woodDeep);
-    px.c.glow(19.5, 20.5, 6.0, 5.5, const Color(0xFFFFD27A), 0.38, steps: 2);
+    px.lit(20, 21, 7, 5, _glowHi);
+    px.lit(20, 24, 7, 2, _glow);
+    px.lit(23, 21, 1, 5, _woodDeep);
+    px.lit(20, 23, 7, 1, _woodDeep);
+    px.c.glow(23.5, 23.5, 6.5, 5.5, const Color(0xFFFFD27A), 0.38, steps: 2);
   }
 
   if (t.winter) {
-    for (final (ix, len) in const [(3, 2), (8, 1), (15, 2), (22, 1), (26, 2)]) {
-      px.r(ix, 14, 1, len, _icicle);
+    for (final (ix, len) in const [
+      (4, 2),
+      (10, 1),
+      (18, 2),
+      (26, 1),
+      (32, 2)
+    ]) {
+      px.r(ix, 16, 1, len, _icicle);
     }
   }
   if (t.christmas) {
-    for (var i = 0; i < 6; i++) {
-      final lx = 4 + i * 4;
-      _bulb(px, lx, 13, _bulbs[i % _bulbs.length], t);
+    for (var i = 0; i < 7; i++) {
+      final lx = 5 + i * 4;
+      _bulb(px, lx, 15, _bulbs[i % _bulbs.length], t);
     }
   }
 }

@@ -355,7 +355,7 @@ void _groundShadow(GPx px, int x, int y, int w) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// 1. BANK (`bench`): ön/arka 32×26 (ax=16,ay=25), yan 18×38 (ax=9,ay=37)
+// 1. BANK (`bench`): ön/arka 26×21 (ax=13,ay=20), yan 16×30 (ax=8,ay=29)
 // ═══════════════════════════════════════════════════════════════════════════
 
 void _paintBench(GPx px, int dir, int lv, GardenTime t) {
@@ -369,748 +369,640 @@ void _paintBench(GPx px, int dir, int lv, GardenTime t) {
 }
 
 void _benchFront(GPx px, int lv, GardenTime t) {
-  // Orijinal alan: x = 3..28, y = 10..25 (ayak satırı y = 24..25).
+  // Temel alan: x = 3..22, y = 8..20 (ayak satırı y = 19..20).
   final (stHi, stLt, stMd, stDk, _) = _stone(t);
   final (lfHi, lf, lfDk, lfDp) = _foliage(t);
   final (flHi, fl, flDk) = _bloom(t);
 
   switch (lv) {
     case 1:
-      // L1: Bugünkü klasik ahşap çıtalı, döküm demir ayaklı park bankı.
-      for (final x in const [8, 23]) {
-        px.r(x, 12, 1, 7, _ironDk);
-        px.r(x, 21, 1, 3, _ironDk);
+      // L1: Klasik ahşap çıtalı, döküm demir ayaklı kompakt park bankı.
+      for (final x in const [7, 18]) {
+        px.r(x, 10, 1, 6, _ironDk);
+        px.r(x, 17, 1, 2, _ironDk);
       }
-      px.r(6, 12, 20, 2, _wood);
-      px.r(6, 12, 20, 1, _woodLt);
-      px.p(11, 13, _woodDk);
-      px.r(6, 15, 20, 2, _wood);
-      px.r(6, 15, 20, 1, _woodLt);
-      px.r(6, 16, 20, 1, _woodDk);
-      for (final x in const [8, 23]) {
+      px.r(5, 10, 16, 2, _wood);
+      px.r(5, 10, 16, 1, _woodLt);
+      px.p(9, 11, _woodDk);
+      px.r(5, 13, 16, 1, _wood);
+      px.r(5, 13, 10, 1, _woodLt);
+      for (final x in const [7, 18]) {
+        px.p(x, 11, _ironHi);
         px.p(x, 13, _ironHi);
-        px.p(x, 16, _ironHi);
       }
       // Oturak.
-      px.r(5, 18, 22, 3, _wood);
-      px.r(5, 18, 22, 1, _woodDk);
-      px.r(5, 19, 22, 1, _woodLt);
-      px.r(5, 20, 22, 1, _woodDk);
-      px.r(26, 19, 1, 2, _woodDp);
+      px.r(5, 15, 16, 2, _wood);
+      px.r(5, 15, 16, 1, _woodLt);
+      px.r(5, 16, 16, 1, _woodDk);
       // Yan demir kolçaklar ve ayaklar.
-      px.r(5, 17, 3, 1, _ironHi);
-      px.p(4, 18, _ironHi);
-      px.r(5, 18, 1, 3, _iron);
-      px.r(6, 20, 2, 4, _iron);
-      px.r(6, 20, 1, 4, _ironHi);
-      px.r(5, 24, 2, 1, _ironDk);
+      px.r(4, 14, 3, 1, _ironHi);
+      px.r(4, 15, 1, 2, _iron);
+      px.r(5, 17, 2, 2, _iron);
+      px.r(5, 17, 1, 2, _ironHi);
+      px.r(4, 19, 2, 1, _ironDk);
 
-      px.r(24, 17, 3, 1, _ironHi);
-      px.p(27, 18, _iron);
-      px.r(26, 18, 1, 3, _iron);
-      px.r(24, 20, 2, 4, _iron);
-      px.r(25, 20, 1, 4, _ironDk);
-      px.r(25, 24, 2, 1, _ironDk);
-      px.r(8, 21, 16, 1, _ironDk);
+      px.r(19, 14, 3, 1, _ironHi);
+      px.r(21, 15, 1, 2, _iron);
+      px.r(19, 17, 2, 2, _iron);
+      px.r(20, 17, 1, 2, _ironDk);
+      px.r(20, 19, 2, 1, _ironDk);
+      px.r(7, 17, 12, 1, _ironDk);
 
       if (t.winter) {
-        px.r(7, 11, 7, 1, _white);
-        px.r(17, 11, 7, 1, _white);
-        px.r(6, 12, 20, 1, _snow);
-        px.r(21, 12, 5, 1, _snowSh);
-        px.r(6, 18, 20, 1, _white);
-        px.r(6, 19, 20, 1, _snow);
-        px.r(17, 19, 9, 1, _snowSh);
+        px.r(6, 9, 6, 1, _white);
+        px.r(14, 9, 6, 1, _white);
+        px.r(5, 10, 16, 1, _snow);
+        px.r(16, 10, 5, 1, _snowSh);
+        px.r(5, 15, 16, 1, _white);
+        px.r(14, 15, 7, 1, _snowSh);
       }
       if (t.christmas) {
-        px.r(18, 17, 6, 5, _red);
-        px.r(18, 17, 6, 1, _redHi);
-        px.r(20, 17, 1, 5, _pine);
-        px.r(18, 19, 6, 1, _pine);
-        px.p(20, 19, _gold);
-        px.r(18, 22, 6, 1, _redDk);
-        px.p(18, 22, _goldHi);
-        px.p(20, 22, _gold);
-        px.p(22, 22, _goldHi);
+        px.r(14, 14, 5, 4, _red);
+        px.r(14, 14, 5, 1, _redHi);
+        px.r(16, 14, 1, 4, _pine);
+        px.r(14, 16, 5, 1, _pine);
+        px.p(16, 16, _gold);
+        px.r(14, 18, 5, 1, _redDk);
+        px.p(14, 18, _goldHi);
+        px.p(16, 18, _gold);
+        px.p(18, 18, _goldHi);
       }
       px.outline(_k);
 
     case 2:
-      // L2: Park yeşili boyalı çıtalı bank, yüksek kavisli sırtlık, kalın kolçak,
-      // pirinç başlıklar ve taş ayak altlıkları.
-      // Taş altlıklar.
-      px.r(4, 23, 5, 2, stMd);
-      px.r(4, 23, 3, 1, stHi);
-      px.r(23, 23, 5, 2, stMd);
-      px.r(23, 23, 3, 1, stLt);
-      // Kavisli park yeşili sırtlık (y = 9..17).
-      px.r(9, 9, 14, 1, _parkHi);
-      px.r(6, 10, 20, 7, _park);
-      px.r(6, 10, 20, 1, _parkHi);
-      px.r(6, 16, 20, 1, _parkDp);
-      // Dikey çıta aralıkları.
-      for (var x = 8; x <= 23; x += 3) {
-        px.r(x, 11, 1, 5, _parkDk);
-        px.r(x + 1, 11, 1, 5, _parkHi);
+      // L2: Park yeşili boyalı çıtalı bank, kavisli sırtlık, pirinç başlıklar ve taş altlıklar.
+      px.r(4, 18, 4, 2, stMd);
+      px.r(4, 18, 2, 1, stHi);
+      px.r(18, 18, 4, 2, stMd);
+      px.r(18, 18, 2, 1, stLt);
+      // Kavisli park yeşili sırtlık (y = 7..14).
+      px.r(8, 7, 10, 1, _parkHi);
+      px.r(5, 8, 16, 6, _park);
+      px.r(5, 8, 16, 1, _parkHi);
+      px.r(5, 13, 16, 1, _parkDp);
+      for (var x = 7; x <= 18; x += 3) {
+        px.r(x, 9, 1, 4, _parkDk);
+        px.r(x + 1, 9, 1, 4, _parkHi);
       }
-      // Yan direkler + pirinç topuzlar.
-      for (final x in const [5, 25]) {
-        px.r(x, 10, 2, 13, _parkDk);
-        px.r(x, 10, 1, 13, _park);
-        px.r(x, 9, 2, 1, _brass);
-        px.p(x, 9, _brassHi);
+      for (final x in const [4, 20]) {
+        px.r(x, 8, 2, 10, _parkDk);
+        px.r(x, 8, 1, 10, _park);
+        px.r(x, 7, 2, 1, _brass);
+        px.p(x, 7, _brassHi);
       }
-      // Oturak ve kalın boyalı kolçaklar.
-      px.r(4, 17, 24, 4, _park);
-      px.r(4, 17, 24, 1, _parkHi);
-      px.r(4, 19, 24, 1, _parkDk);
-      px.r(4, 20, 24, 1, _parkDp);
-      // Kolçaklar.
-      px.r(3, 15, 3, 2, _parkHi);
-      px.r(3, 16, 3, 1, _parkDk);
-      px.r(4, 17, 2, 6, _park);
-      px.p(4, 15, _brassHi);
-      px.r(26, 15, 3, 2, _park);
-      px.r(26, 16, 3, 1, _parkDp);
-      px.r(26, 17, 2, 6, _parkDk);
-      px.p(27, 15, _brass);
-      px.r(7, 21, 18, 1, _parkDp);
+      // Oturak ve kolçaklar.
+      px.r(4, 14, 18, 3, _park);
+      px.r(4, 14, 18, 1, _parkHi);
+      px.r(4, 16, 18, 1, _parkDp);
+      px.r(3, 12, 2, 2, _parkHi);
+      px.r(4, 14, 2, 4, _park);
+      px.p(3, 12, _brassHi);
+      px.r(21, 12, 2, 2, _park);
+      px.r(20, 14, 2, 4, _parkDk);
+      px.p(22, 12, _brass);
+      px.r(6, 17, 14, 1, _parkDp);
 
       if (t.winter) {
-        _snowCap(px, 8, 9, 16);
-        _snowCap(px, 6, 17, 20);
-        _snowCap(px, 3, 15, 3);
-        _snowCap(px, 26, 15, 3);
+        _snowCap(px, 7, 7, 12);
+        _snowCap(px, 6, 14, 14);
       }
       px.outline(_k);
 
     case 3:
       // L3: Oyma taş ayaklı, minderli, iki yanında çiçek saksılı bahçe bankı.
-      // İki yanda çiçek saksıları (yan payı kullanır: x=1..4 ve x=27..30).
-      _flowerPot(px, 1, 21, t);
-      _flowerPot(px, 27, 21, t);
+      _flowerPot(px, 1, 16, t);
+      _flowerPot(px, 21, 16, t);
 
-      // Taş ayaklar ve kaide.
-      for (final x in const [5, 23]) {
-        px.r(x, 18, 4, 7, stMd);
-        px.r(x, 18, 1, 7, stHi);
-        px.r(x + 1, 18, 1, 7, stLt);
-        px.r(x + 3, 18, 1, 7, stDk);
-        px.r(x - 1, 23, 6, 2, stDk);
-        px.r(x - 1, 23, 4, 1, stLt);
+      for (final x in const [5, 18]) {
+        px.r(x, 15, 3, 5, stMd);
+        px.r(x, 15, 1, 5, stHi);
+        px.r(x + 2, 15, 1, 5, stDk);
+        px.r(x - 1, 18, 5, 2, stDk);
+        px.r(x - 1, 18, 3, 1, stLt);
       }
-      // Kemerli ahşap sırtlık (y = 8..16).
-      px.r(11, 8, 10, 1, _woodHi);
-      px.r(8, 9, 16, 1, _woodHi);
-      px.r(6, 10, 20, 7, _wood);
-      px.r(6, 10, 20, 1, _woodLt);
-      for (var x = 8; x <= 23; x += 3) {
-        px.r(x, 11, 1, 5, _woodDk);
+      // Kemerli ahşap sırtlık (y = 6..13).
+      px.r(9, 6, 8, 1, _woodHi);
+      px.r(7, 7, 12, 1, _woodHi);
+      px.r(5, 8, 16, 6, _wood);
+      px.r(5, 8, 16, 1, _woodLt);
+      for (var x = 7; x <= 18; x += 3) {
+        px.r(x, 9, 1, 4, _woodDk);
       }
-      px.r(6, 15, 20, 1, _woodDk);
-      // Pirinç sırtlık arması.
-      px.r(15, 10, 2, 2, _brass);
-      px.p(15, 10, _brassHi);
+      px.r(5, 13, 16, 1, _woodDk);
+      px.r(12, 8, 2, 2, _brass);
+      px.p(12, 8, _brassHi);
 
-      // Taş oturak kaidesi + yumuşak krem-adaçayı minder ve kırlent.
-      px.r(5, 18, 22, 3, stLt);
-      px.r(5, 18, 22, 1, stHi);
-      px.r(5, 20, 22, 1, stDk);
-      px.r(7, 16, 18, 3, _cream);
-      px.r(7, 16, 18, 1, _creamHi);
-      px.r(7, 18, 18, 1, _sage);
-      for (final tx in const [11, 16, 20]) {
-        px.p(tx, 17, _creamDk);
+      // Taş oturak kaidesi + krem-adaçayı minder ve kırlent.
+      px.r(5, 15, 16, 2, stLt);
+      px.r(5, 15, 16, 1, stHi);
+      px.r(5, 16, 16, 1, stDk);
+      px.r(6, 13, 14, 3, _cream);
+      px.r(6, 13, 14, 1, _creamHi);
+      px.r(6, 15, 14, 1, _sage);
+      for (final tx in const [10, 14]) {
+        px.p(tx, 14, _creamDk);
       }
-      // Sağ kırlent.
-      px.r(21, 14, 4, 3, _sage);
-      px.r(21, 14, 3, 1, _sageHi);
-      px.p(24, 16, _sageDk);
-      // Yan taş kolçaklar.
-      px.r(5, 14, 2, 4, stLt);
-      px.p(5, 14, stHi);
-      px.r(25, 14, 2, 4, stMd);
-      px.p(26, 14, stDk);
+      px.r(16, 11, 3, 3, _sage);
+      px.r(16, 11, 2, 1, _sageHi);
+      px.r(4, 12, 2, 3, stLt);
+      px.p(4, 12, stHi);
+      px.r(20, 12, 2, 3, stMd);
 
       if (t.winter) {
-        _snowCap(px, 10, 8, 12);
-        _snowCap(px, 7, 16, 14);
+        _snowCap(px, 8, 6, 10);
+        _snowCap(px, 6, 13, 10);
       }
       px.outline(_k);
 
     case 4:
-      // L4: Ferforje kıvrımlı romantik bank, gül kadife minder, sol sarmaşık
-      // güller ve sağda asılı fener direği!
-      // Sağdaki ferforje fener direği (y = 3..24).
-      px.r(27, 4, 2, 20, _iron);
-      px.r(27, 4, 1, 20, _ironHi);
-      px.r(26, 23, 4, 2, _ironDk);
-      px.r(26, 3, 4, 1, _ironHi);
-      px.p(29, 4, _ironHi);
-      px.p(29, 5, _iron);
-      _lanternBody(px, 28, 6, t, gold: false);
+      // L4: Ferforje kıvrımlı romantik bank, gül kadife minder, sol güller ve sağ fener direği.
+      px.r(21, 3, 2, 16, _iron);
+      px.r(21, 3, 1, 16, _ironHi);
+      px.r(20, 18, 4, 2, _ironDk);
+      px.r(20, 2, 4, 1, _ironHi);
+      px.p(23, 3, _ironHi);
+      _lanternBody(px, 22, 4, t, gold: false);
 
-      // Kemerli ferforje sırtlık (y = 6..16).
-      px.r(10, 6, 11, 1, _ironHi);
-      px.r(7, 7, 17, 1, _iron);
-      px.r(5, 8, 2, 16, _iron);
-      px.r(5, 8, 1, 16, _ironHi);
-      px.r(24, 8, 2, 16, _iron);
-      px.r(25, 8, 1, 16, _ironDk);
-      // Ferforje iç kafes & kıvrımlar.
-      px.r(7, 9, 17, 1, _ironDk);
-      for (final x in const [8, 12, 15, 19, 22]) {
-        px.r(x, 8, 1, 8, _iron);
+      // Kemerli ferforje sırtlık (y = 5..13).
+      px.r(8, 5, 9, 1, _ironHi);
+      px.r(6, 6, 13, 1, _iron);
+      px.r(4, 7, 2, 12, _iron);
+      px.r(4, 7, 1, 12, _ironHi);
+      px.r(19, 7, 2, 12, _iron);
+      px.r(20, 7, 1, 12, _ironDk);
+      px.r(6, 8, 13, 1, _ironDk);
+      for (final x in const [7, 10, 12, 15, 17]) {
+        px.r(x, 7, 1, 6, _iron);
       }
-      px.p(10, 10, _ironHi);
-      px.p(17, 10, _ironHi);
-      px.p(13, 12, _ironHi);
-      // Ortada yakut kalp madalyon.
-      _microHeart(px, 15, 8);
+      _microHeart(px, 12, 7);
 
-      // Sol sütunda tırmanan güller.
-      px.r(3, 11, 3, 6, lfDk);
-      px.p(3, 12, lf);
-      px.p(4, 10, lfHi);
-      px.p(4, 14, lf);
-      px.p(3, 11, flHi);
-      px.p(4, 11, fl);
-      px.p(4, 15, fl);
-      px.p(3, 15, flHi);
-      px.p(6, 8, lf);
-      px.p(7, 7, fl);
+      // Sol sütunda güller.
+      px.r(2, 9, 3, 5, lfDk);
+      px.p(2, 10, lf);
+      px.p(3, 8, lfHi);
+      px.p(2, 9, flHi);
+      px.p(3, 9, fl);
+      px.p(3, 12, fl);
+      px.p(5, 7, lf);
+      px.p(6, 6, fl);
 
-      // Kadife pembe/kırmızı minder + iki silindir yastık.
-      px.r(5, 18, 21, 3, _ironDk);
-      px.r(5, 18, 21, 1, _ironHi);
-      px.r(7, 16, 17, 3, _rose);
-      px.r(7, 16, 17, 1, _roseHi);
-      px.r(7, 18, 17, 1, _roseDk);
-      for (final tx in const [11, 15, 19]) {
-        px.p(tx, 17, _roseDp);
-      }
-      // Yastıklar.
-      px.r(7, 14, 3, 3, _red);
-      px.p(7, 14, _redHi);
-      px.r(21, 14, 3, 3, _red);
-      px.p(21, 14, _redHi);
-      // Kıvrık ayaklar ve kolçaklar.
-      px.r(3, 14, 3, 2, _ironHi);
-      px.p(3, 15, _iron);
-      px.r(25, 14, 2, 2, _ironHi);
-      px.r(4, 23, 4, 2, _ironDk);
-      px.r(23, 23, 4, 2, _ironDk);
-      px.r(7, 21, 17, 1, _iron);
+      // Kadife pembe minder + iki yastık.
+      px.r(4, 15, 17, 2, _ironDk);
+      px.r(4, 15, 17, 1, _ironHi);
+      px.r(6, 13, 13, 3, _rose);
+      px.r(6, 13, 13, 1, _roseHi);
+      px.r(6, 15, 13, 1, _roseDk);
+      px.r(6, 11, 3, 3, _red);
+      px.p(6, 11, _redHi);
+      px.r(16, 11, 3, 3, _red);
+      px.p(16, 11, _redHi);
+      px.r(3, 12, 2, 2, _ironHi);
+      px.r(20, 12, 2, 2, _ironHi);
+      px.r(4, 18, 3, 2, _ironDk);
+      px.r(18, 18, 3, 2, _ironDk);
+      px.r(6, 17, 13, 1, _iron);
 
       if (t.winter) {
-        _snowCap(px, 10, 6, 11);
-        _snowCap(px, 8, 16, 15);
+        _snowCap(px, 8, 5, 9);
+        _snowCap(px, 7, 13, 11);
       }
       px.outline(_k);
-      _lanternLight(px, 28, 6, t);
+      _lanternLight(px, 22, 4, t);
 
     default:
-      // L5: Efsanevi güllü kameriye kanopili aşk koltuğu, altın kalp tacı ve
-      // peri ışıkları (tam pay: y = 0..25, x = 1..30).
-      // Mermer kaide ve 4 fildişi-altın kameriye sütunu.
-      px.r(3, 23, 26, 2, _mrbMid);
-      px.r(3, 23, 16, 1, _mrbHi);
-      px.r(20, 23, 9, 2, _mrbDk);
-      px.r(3, 24, 26, 1, _mrbDk);
+      // L5: Güllü kameriye kanopili aşk koltuğu, altın kalp tacı ve peri ışıkları (26×21).
+      px.r(3, 18, 20, 2, _mrbMid);
+      px.r(3, 18, 12, 1, _mrbHi);
+      px.r(16, 18, 7, 2, _mrbDk);
 
-      // Arka kafes direkler.
-      for (final x in const [4, 26]) {
-        px.r(x, 8, 2, 15, _mrb);
-        px.r(x, 8, 1, 15, _mrbHi);
-        px.r(x + 1, 8, 1, 15, _mrbDk);
-        px.r(x, 8, 2, 1, _gold);
-        px.r(x, 22, 2, 1, _goldDk);
+      for (final x in const [4, 20]) {
+        px.r(x, 7, 2, 11, _mrb);
+        px.r(x, 7, 1, 11, _mrbHi);
+        px.r(x + 1, 7, 1, 11, _mrbDk);
+        px.r(x, 7, 2, 1, _gold);
+        px.r(x, 17, 2, 1, _goldDk);
       }
       // Yan bağlanmış pembe ipek perdeler.
-      px.r(2, 9, 2, 10, _rose);
-      px.r(2, 9, 1, 9, _roseHi);
-      px.r(3, 13, 2, 1, _gold); // perde bağı
-      px.r(2, 15, 3, 5, _roseDk);
-      px.r(28, 9, 2, 10, _rose);
-      px.r(29, 9, 1, 9, _roseDk);
-      px.r(27, 13, 2, 1, _gold);
-      px.r(27, 15, 3, 5, _roseDp);
+      px.r(2, 8, 2, 8, _rose);
+      px.r(2, 8, 1, 7, _roseHi);
+      px.r(3, 11, 2, 1, _gold);
+      px.r(2, 13, 2, 4, _roseDk);
+      px.r(22, 8, 2, 8, _rose);
+      px.r(23, 8, 1, 7, _roseDk);
+      px.r(21, 11, 2, 1, _gold);
+      px.r(22, 13, 2, 4, _roseDp);
 
-      // Arka fildişi-altın sırtlık kafesi ve kadife aşk koltuğu.
-      px.r(6, 11, 20, 6, _creamMid);
-      for (var x = 7; x <= 24; x += 3) {
-        px.r(x, 11, 1, 6, _goldDk);
+      // Arka kafes + kadife koltuk.
+      px.r(6, 9, 14, 5, _creamMid);
+      for (var x = 7; x <= 18; x += 3) {
+        px.r(x, 9, 1, 5, _goldDk);
       }
-      px.r(6, 11, 20, 1, _gold);
-      // Kadife koltuk minderi ve altın püskül.
-      px.r(6, 17, 20, 4, _red);
-      px.r(6, 17, 20, 1, _redHi);
-      px.r(6, 19, 20, 1, _redDk);
-      px.r(6, 20, 20, 1, _gold);
-      for (var x = 7; x <= 24; x += 3) {
-        px.p(x, 20, _goldHi);
-        px.p(x, 21, _goldDk);
+      px.r(6, 9, 14, 1, _gold);
+      px.r(6, 14, 14, 4, _red);
+      px.r(6, 14, 14, 1, _redHi);
+      px.r(6, 16, 14, 1, _redDk);
+      px.r(6, 17, 14, 1, _gold);
+      for (var x = 7; x <= 18; x += 3) {
+        px.p(x, 17, _goldHi);
       }
-      // Kalpli yastıklar.
-      px.r(8, 14, 4, 3, _rose);
-      px.p(9, 14, _roseHi);
-      px.r(20, 14, 4, 3, _rose);
-      px.p(21, 14, _roseHi);
-      px.r(14, 14, 4, 3, _creamHi);
-      px.p(15, 15, _red);
-      px.p(16, 15, _red);
+      // Yastıklar.
+      px.r(7, 12, 3, 2, _rose);
+      px.p(7, 12, _roseHi);
+      px.r(16, 12, 3, 2, _rose);
+      px.p(16, 12, _roseHi);
+      px.r(11, 12, 4, 2, _creamHi);
+      px.p(12, 12, _red);
+      px.p(13, 12, _red);
 
-      // Üst güllü kanopi çatısı (y = 3..9, organik yapraklı kemer silueti).
-      px.r(9, 3, 14, 1, lfHi);
-      px.r(6, 4, 20, 2, lf);
-      px.r(6, 4, 10, 1, lfHi);
-      px.r(3, 5, 26, 3, lf);
-      px.r(4, 5, 11, 2, lfHi);
-      px.r(2, 7, 28, 2, lfDk);
-      px.r(20, 6, 9, 2, lfDp);
-      // Altın saçak pervazı.
-      px.r(3, 8, 26, 1, _gold);
-      px.r(3, 8, 13, 1, _goldHi);
-      px.r(20, 8, 9, 1, _goldDk);
-      // Kanopide güller.
-      for (final (rx, ry) in const [
-        (5, 6),
-        (9, 4),
-        (13, 6),
-        (19, 5),
-        (23, 6),
-        (26, 7),
-      ]) {
+      // Güllü kanopi çatısı (y = 3..8).
+      px.r(7, 3, 12, 1, lfHi);
+      px.r(5, 4, 16, 2, lf);
+      px.r(5, 4, 8, 1, lfHi);
+      px.r(3, 5, 20, 2, lf);
+      px.r(4, 5, 9, 1, lfHi);
+      px.r(2, 6, 22, 2, lfDk);
+      px.r(16, 5, 7, 2, lfDp);
+      px.r(3, 7, 20, 1, _gold);
+      px.r(3, 7, 10, 1, _goldHi);
+      for (final (rx, ry) in const [(5, 5), (9, 4), (16, 4), (20, 5)]) {
         px.p(rx, ry, flHi);
         px.p(rx + 1, ry, fl);
-        px.p(rx, ry + 1, flDk);
       }
-      // Tepe altın kalp tacı (y = 0..4).
-      _heartCrest(px, 16, 0, t, goldFrame: true);
+      // Tepe altın kalp tacı (y = 0..3).
+      _heartCrest(px, 13, 0, t, goldFrame: true);
 
       if (t.winter) {
-        _snowCap(px, 6, 4, 7);
-        _snowCap(px, 19, 4, 7);
-        _snowCap(px, 2, 7, 5);
-        _snowCap(px, 25, 7, 5);
+        _snowCap(px, 5, 4, 5);
+        _snowCap(px, 16, 4, 5);
       }
       px.outline(_k);
 
-      // Parlayan yakut taş ve peri ışıkları.
-      _gem(px, 16, 1, t);
+      _gem(px, 13, 1, t);
       for (final (lx, ly, r) in const [
-        (5, 9, false),
-        (9, 10, true),
-        (13, 9, false),
-        (19, 9, false),
-        (23, 10, true),
-        (27, 9, false),
+        (5, 8, false),
+        (9, 9, true),
+        (13, 8, false),
+        (17, 9, true),
+        (21, 8, false),
       ]) {
         _fairyLight(px, lx, ly, t, rose: r);
       }
       if (t.dark) {
-        px.c.glow(16.0, 11.0, 13.0, 5.0, const Color(0xFFFFD688), 0.25,
+        px.c.glow(13.0, 10.0, 10.0, 4.5, const Color(0xFFFFD688), 0.25,
             steps: 2);
       }
   }
-  _groundShadow(px, 4, 25, 24);
+  _groundShadow(px, 4, 20, 18);
 }
 
 void _benchSide(GPx px, int lv, GardenTime t) {
-  // Sağ yan (18×38, ax=9, ay=37): eşyanın ÖNÜ SAĞA bakar!
-  // Yani sırtlık SOLDA (x=4..6), oturak SAĞA uzanır (x=7..13), derinlik y=15..36.
+  // Sağ yan (16×30, ax=8, ay=29): eşyanın ÖNÜ SAĞA bakar!
+  // Sırtlık SOLDA (x=4..5), oturak SAĞA uzanır (x=6..11), derinlik y=10..28.
   final (stHi, stLt, stMd, stDk, _) = _stone(t);
   final (lfHi, lf, lfDk, lfDp) = _foliage(t);
-  final (flHi, fl, flDk) = _bloom(t);
+  final (flHi, fl, _) = _bloom(t);
 
   switch (lv) {
     case 1:
-      // L1: Klasik bank yandan görünüm.
-      // Üst (arka) ve alt (ön) demir ayak & kolçak çifti.
-      px.r(5, 16, 7, 2, _ironDk);
-      px.r(6, 17, 1, 2, _iron);
-      px.r(11, 17, 1, 2, _ironDk);
-      // Sırtlık çıtaları (solda dikey şerit, y=13..33).
-      px.r(5, 13, 2, 20, _wood);
-      px.r(5, 13, 1, 20, _woodLt);
-      px.r(6, 13, 1, 20, _woodDk);
-      // Oturak (sağa uzanan dikey tahta şerit, y=17..34).
-      px.r(7, 17, 5, 17, _wood);
-      px.r(7, 17, 2, 17, _woodLt);
-      px.r(11, 17, 1, 17, _woodDk);
-      // Ön kenar yüksekliği (kalınlık) ve ön (alt) demir kolçak & ayaklar.
-      px.r(7, 33, 5, 2, _woodDk);
-      px.r(5, 31, 8, 2, _ironHi);
-      px.r(5, 32, 8, 1, _iron);
-      px.r(5, 33, 2, 4, _iron);
-      px.p(5, 33, _ironHi);
-      px.r(11, 33, 2, 4, _ironDk);
-      px.p(11, 33, _iron);
-      px.r(7, 35, 4, 1, _ironDk);
+      // L1: Klasik kompakt bank yandan görünüm.
+      px.r(4, 12, 6, 2, _ironDk);
+      px.r(5, 13, 1, 2, _iron);
+      px.r(9, 13, 1, 2, _ironDk);
+      px.r(4, 10, 2, 16, _wood);
+      px.r(4, 10, 1, 16, _woodLt);
+      px.r(5, 10, 1, 16, _woodDk);
+      px.r(6, 13, 4, 14, _wood);
+      px.r(6, 13, 2, 14, _woodLt);
+      px.r(9, 13, 1, 14, _woodDk);
+      px.r(6, 26, 4, 1, _woodDk);
+      px.r(4, 24, 7, 2, _ironHi);
+      px.r(4, 25, 7, 1, _iron);
+      px.r(4, 26, 2, 3, _iron);
+      px.p(4, 26, _ironHi);
+      px.r(9, 26, 2, 3, _ironDk);
+      px.r(6, 27, 3, 1, _ironDk);
 
       if (t.winter) {
-        px.r(5, 13, 2, 18, _snow);
-        px.r(5, 13, 1, 12, _white);
-        px.r(7, 18, 4, 14, _snow);
-        px.r(7, 18, 2, 10, _white);
+        px.r(4, 10, 2, 14, _snow);
+        px.r(4, 10, 1, 9, _white);
+        px.r(6, 14, 3, 11, _snow);
+        px.r(6, 14, 2, 8, _white);
       }
       if (t.christmas) {
-        px.r(7, 26, 5, 5, _red);
-        px.r(9, 26, 1, 5, _pine);
-        px.r(7, 28, 5, 1, _pine);
-        px.p(9, 28, _gold);
+        px.r(6, 20, 4, 4, _red);
+        px.r(7, 20, 1, 4, _pine);
+        px.r(6, 22, 4, 1, _pine);
+        px.p(7, 22, _gold);
       }
       px.outline(_k);
 
     case 2:
-      // L2: Park yeşili boyalı bank yandan görünüm.
-      // Taş altlıklar (arka ve ön).
-      px.r(4, 16, 9, 2, stMd);
-      px.r(4, 35, 10, 2, stMd);
-      px.r(4, 35, 5, 1, stHi);
-      // Yüksek park yeşili sırtlık (solda, y=11..33).
-      px.r(4, 11, 3, 22, _park);
-      px.r(4, 11, 1, 22, _parkHi);
-      px.r(6, 11, 1, 22, _parkDk);
-      for (var y = 14; y <= 30; y += 4) {
-        px.p(5, y, _parkDk);
-      }
-      // Pirinç direk başları (arka ve ön).
-      px.r(4, 10, 2, 2, _brass);
-      px.p(4, 10, _brassHi);
-      px.r(4, 30, 2, 2, _brass);
-      px.p(4, 30, _brassHi);
-      // Park yeşili oturak (sağda, y=16..34).
-      px.r(7, 16, 6, 18, _park);
-      px.r(7, 16, 2, 18, _parkHi);
-      px.r(12, 16, 1, 18, _parkDk);
-      px.r(7, 33, 6, 2, _parkDp);
-      // Kalın boyalı ön kolçak ve ayaklar.
-      px.r(5, 31, 9, 2, _parkHi);
-      px.r(5, 32, 9, 1, _parkDk);
-      px.r(5, 33, 2, 3, _park);
-      px.r(11, 33, 2, 3, _parkDk);
-      px.p(12, 31, _brassHi);
+      // L2: Park yeşili boyalı bank yandan.
+      px.r(4, 12, 7, 2, stMd);
+      px.r(4, 27, 8, 2, stMd);
+      px.r(4, 27, 4, 1, stHi);
+      px.r(4, 9, 2, 17, _park);
+      px.r(4, 9, 1, 17, _parkHi);
+      px.r(5, 9, 1, 17, _parkDk);
+      px.r(4, 8, 2, 1, _brass);
+      px.p(4, 8, _brassHi);
+      px.r(4, 24, 2, 1, _brass);
+      px.p(4, 24, _brassHi);
+      px.r(6, 13, 5, 14, _park);
+      px.r(6, 13, 2, 14, _parkHi);
+      px.r(10, 13, 1, 14, _parkDk);
+      px.r(6, 26, 5, 1, _parkDp);
+      px.r(4, 24, 8, 2, _parkHi);
+      px.r(4, 25, 8, 1, _parkDk);
+      px.r(4, 26, 2, 2, _park);
+      px.r(9, 26, 2, 2, _parkDk);
+      px.p(10, 24, _brassHi);
 
       if (t.winter) {
-        px.r(4, 12, 2, 18, _snow);
-        px.r(7, 17, 5, 14, _snow);
-        px.r(7, 17, 2, 10, _white);
+        px.r(4, 10, 2, 14, _snow);
+        px.r(6, 14, 4, 10, _snow);
+        px.r(6, 14, 2, 7, _white);
       }
       px.outline(_k);
 
     case 3:
-      // L3: Taş ayaklı, minderli, uçlarda saksılı bank yandan görünüm.
-      // Arka saksı (arka köşe zeminde, sağ tarafta yere oturur).
-      _flowerPot(px, 10, 14, t);
-      // Sırtlık (solda ahşap kavisli, y=11..33).
-      px.r(4, 11, 3, 22, _wood);
-      px.r(4, 11, 1, 22, _woodHi);
-      px.r(6, 11, 1, 22, _woodDk);
-      px.r(3, 18, 1, 8, _woodHi); // orta kavis çıkıntısı
-      // Taş oturak tabanı + krem/adaçayı minder.
-      px.r(7, 17, 7, 17, stLt);
-      px.r(7, 33, 7, 2, stDk);
-      px.r(7, 18, 6, 14, _cream);
-      px.r(7, 18, 2, 14, _creamHi);
-      px.r(12, 18, 1, 14, _sage);
-      for (final ty in const [21, 25, 29]) {
-        px.p(10, ty, _creamDk);
+      // L3: Taş ayaklı, minderli, uçlarda saksılı bank yandan.
+      _flowerPot(px, 8, 10, t);
+      px.r(4, 9, 2, 17, _wood);
+      px.r(4, 9, 1, 17, _woodHi);
+      px.r(3, 14, 1, 7, _woodHi);
+      px.r(6, 13, 6, 14, stLt);
+      px.r(6, 26, 6, 1, stDk);
+      px.r(6, 14, 5, 11, _cream);
+      px.r(6, 14, 2, 11, _creamHi);
+      px.r(10, 14, 1, 11, _sage);
+      for (final ty in const [17, 21]) {
+        px.p(8, ty, _creamDk);
       }
-      // Kırlent.
-      px.r(7, 28, 3, 4, _sage);
-      px.r(7, 28, 1, 4, _sageHi);
-      // Ön taş ayak & kolçak.
-      px.r(4, 30, 10, 2, stHi);
-      px.r(4, 32, 3, 5, stMd);
-      px.r(4, 32, 1, 5, stHi);
-      px.r(11, 32, 3, 5, stDk);
-      // Ön saksı (sağ alt köşede).
-      _flowerPot(px, 13, 33, t);
+      px.r(6, 22, 3, 3, _sage);
+      px.r(6, 22, 1, 3, _sageHi);
+      px.r(4, 24, 8, 2, stHi);
+      px.r(4, 26, 2, 3, stMd);
+      px.r(9, 26, 3, 3, stDk);
+      _flowerPot(px, 11, 25, t);
 
       if (t.winter) {
-        px.r(4, 12, 2, 18, _snow);
-        px.r(7, 19, 5, 9, _white);
+        px.r(4, 10, 2, 14, _snow);
+        px.r(6, 15, 4, 7, _white);
       }
       px.outline(_k);
 
     case 4:
       // L4: Ferforje bank + gül kadife minder + arka köşede fener direği.
-      // Fener direği (arka solda yükselir, y=3..18, fener sağa sarkar).
-      px.r(4, 4, 2, 14, _iron);
-      px.r(4, 4, 1, 14, _ironHi);
-      px.r(4, 3, 6, 1, _ironHi);
-      px.p(9, 4, _iron);
-      _lanternBody(px, 8, 5, t, gold: false);
+      px.r(3, 3, 2, 11, _iron);
+      px.r(3, 3, 1, 11, _ironHi);
+      px.r(3, 2, 6, 1, _ironHi);
+      px.p(8, 3, _iron);
+      _lanternBody(px, 7, 4, t, gold: false);
 
-      // Ferforje sırtlık (solda, güller sarılı, y=11..33).
-      px.r(3, 11, 3, 22, _iron);
-      px.r(3, 11, 1, 22, _ironHi);
-      px.r(2, 18, 1, 8, _ironHi); // üst kavis
-      for (final (ry, c) in const [(14, 0), (20, 1), (26, 0)]) {
-        px.r(2, ry, 3, 2, lfDk);
+      px.r(3, 9, 2, 17, _iron);
+      px.r(3, 9, 1, 17, _ironHi);
+      px.r(2, 14, 1, 7, _ironHi);
+      for (final (ry, c) in const [(11, 0), (17, 1), (21, 0)]) {
+        px.r(2, ry, 2, 2, lfDk);
         px.p(3, ry, c == 0 ? flHi : fl);
-        px.p(4, ry + 1, fl);
       }
-      // Kadife oturak minderi (sağa bakan, y=16..34).
-      px.r(6, 16, 8, 18, _rose);
-      px.r(6, 16, 3, 18, _roseHi);
-      px.r(13, 16, 1, 18, _roseDk);
-      for (final ty in const [19, 24, 29]) {
-        px.p(10, ty, _roseDp);
+      px.r(5, 13, 7, 14, _rose);
+      px.r(5, 13, 2, 14, _roseHi);
+      px.r(11, 13, 1, 14, _roseDk);
+      for (final ty in const [16, 21]) {
+        px.p(8, ty, _roseDp);
       }
-      // Yastıklar.
-      px.r(6, 17, 3, 3, _red);
-      px.p(6, 17, _redHi);
-      px.r(6, 29, 3, 3, _red);
-      px.p(6, 29, _redHi);
-      // Ön ferforje kolçak & ayaklar.
-      px.r(4, 31, 10, 2, _ironHi);
-      px.r(4, 32, 10, 1, _ironDk);
-      px.r(4, 33, 2, 4, _iron);
-      px.r(12, 33, 2, 4, _ironDk);
-      px.r(6, 35, 6, 1, _ironDk);
+      px.r(5, 14, 3, 2, _red);
+      px.r(5, 23, 3, 2, _red);
+      px.r(4, 24, 8, 2, _ironHi);
+      px.r(4, 25, 8, 1, _ironDk);
+      px.r(4, 26, 2, 3, _iron);
+      px.r(10, 26, 2, 3, _ironDk);
+      px.r(6, 27, 4, 1, _ironDk);
 
       if (t.winter) {
-        px.r(7, 20, 5, 9, _snow);
-        px.r(7, 20, 2, 7, _white);
+        px.r(6, 16, 4, 7, _snow);
+        px.r(6, 16, 2, 5, _white);
       }
       px.outline(_k);
-      _lanternLight(px, 8, 5, t);
+      _lanternLight(px, 7, 4, t);
 
     default:
-      // L5: Efsanevi kanopili aşk koltuğu yandan görünüm (tam pay: y=0..37).
-      // Mermer taban kaidesi ve 4 fildişi-altın sütun.
-      px.r(3, 35, 12, 2, _mrbMid);
-      px.r(3, 35, 6, 1, _mrbHi);
-      px.r(3, 15, 2, 21, _mrb);
-      px.r(3, 15, 1, 21, _mrbHi);
-      px.r(13, 16, 2, 20, _mrbDk);
-      px.r(13, 16, 1, 20, _mrb);
-      // İçeride sağa bakan kırmızı kadife koltuk (alt yarıda net görünür!).
-      px.r(5, 19, 2, 16, _creamMid); // sırtlık
-      px.r(5, 19, 1, 16, _goldDk);
-      px.r(7, 20, 6, 14, _red);
-      px.r(7, 20, 2, 14, _redHi);
-      px.r(12, 20, 1, 14, _redDk);
-      px.r(7, 33, 6, 2, _gold); // altın püskül
-      px.r(7, 21, 3, 3, _roseHi);
-      px.r(7, 29, 3, 3, _roseHi);
+      // L5: Kanopili aşk koltuğu yandan görünüm (16×30).
+      px.r(3, 27, 10, 2, _mrbMid);
+      px.r(3, 27, 5, 1, _mrbHi);
+      px.r(3, 12, 2, 16, _mrb);
+      px.r(3, 12, 1, 16, _mrbHi);
+      px.r(11, 13, 2, 15, _mrbDk);
+      px.r(11, 13, 1, 15, _mrb);
+      // İçeride sağa bakan kırmızı kadife koltuk.
+      px.r(5, 15, 2, 12, _creamMid);
+      px.r(5, 15, 1, 12, _goldDk);
+      px.r(7, 16, 4, 11, _red);
+      px.r(7, 16, 2, 11, _redHi);
+      px.r(10, 16, 1, 11, _redDk);
+      px.r(7, 26, 4, 1, _gold);
+      px.r(7, 17, 2, 2, _roseHi);
+      px.r(7, 23, 2, 2, _roseHi);
       // Ön köşede bağlanmış gül ipek perde.
-      px.r(13, 21, 2, 12, _rose);
-      px.r(14, 21, 1, 12, _roseDk);
-      px.r(13, 26, 2, 1, _gold);
-      // Üst eğimli güllü kameriye kanopisi (y=4..21, iki yamaçlı çatı + kemerli saçak!).
-      for (var y = 4; y <= 20; y++) {
-        final taper = y <= 6 ? (6 - y) : (y >= 18 ? (y - 18) : 0);
-        final x0 = 1 + taper, x1 = 15 - taper;
+      px.r(11, 17, 2, 9, _rose);
+      px.r(12, 17, 1, 9, _roseDk);
+      px.r(11, 21, 2, 1, _gold);
+      // Üst güllü kameriye kanopisi (y=4..16).
+      for (var y = 4; y <= 16; y++) {
+        final taper = y <= 6 ? (6 - y) : (y >= 14 ? (y - 14) : 0);
+        final x0 = 1 + taper, x1 = 13 - taper;
         for (var x = x0; x <= x1; x++) {
           Color col;
-          if (x < 7) {
+          if (x < 6) {
             col = ((x * 3 + y * 5) % 4 == 0) ? lfHi : lf;
-          } else if (x <= 10) {
+          } else if (x <= 9) {
             col = ((x + y * 2) % 5 == 0) ? lfHi : lf;
           } else {
             col = ((x * 2 + y * 3) % 4 == 0) ? lfDp : lfDk;
           }
-          if (x == 8) col = lfHi; // mahya sırtı
-          if (t.winter && y >= 5 && y <= 18 && x >= x0 + 1 && x <= x1 - 1) {
-            col = x < 9 ? _white : _snowSh;
+          if (x == 7) col = lfHi;
+          if (t.winter && y >= 5 && y <= 14 && x >= x0 + 1 && x <= x1 - 1) {
+            col = x < 8 ? _white : _snowSh;
           }
           px.p(x, y, col);
         }
       }
-      // Altın ön/sağ saçak şeridi ve kameriye kirişleri.
-      px.r(2, 20, 14, 2, _gold);
-      px.r(2, 20, 8, 1, _goldHi);
-      px.r(14, 6, 2, 15, _gold);
-      px.r(14, 6, 1, 15, _goldHi);
-      // Güller kanopide.
-      for (final (rx, ry) in const [(4, 8), (10, 10), (5, 15), (11, 16)]) {
+      px.r(2, 16, 12, 2, _gold);
+      px.r(2, 16, 6, 1, _goldHi);
+      px.r(12, 6, 2, 11, _gold);
+      px.r(12, 6, 1, 11, _goldHi);
+      for (final (rx, ry) in const [(4, 7), (9, 9), (4, 12), (10, 13)]) {
         px.p(rx, ry, flHi);
         px.p(rx + 1, ry, fl);
       }
-      // Tepe altın kalp tacı (y=0..4).
-      _heartCrest(px, 8, 0, t, goldFrame: true);
+      _heartCrest(px, 7, 0, t, goldFrame: true);
 
       px.outline(_k);
-      _gem(px, 8, 1, t);
+      _gem(px, 7, 1, t);
       for (final (lx, ly, r) in const [
-        (15, 8, false),
-        (15, 13, true),
-        (15, 18, false),
-        (8, 22, true),
-        (12, 22, false),
+        (13, 8, false),
+        (13, 12, true),
+        (13, 15, false),
+        (7, 18, true),
+        (10, 18, false),
       ]) {
         _fairyLight(px, lx, ly, t, rose: r);
       }
       if (t.dark) {
-        px.c.glow(11.0, 22.0, 6.0, 6.0, const Color(0xFFFFD688), 0.28,
-            steps: 2);
+        px.c.glow(9.0, 18.0, 5.5, 5.5, const Color(0xFFFFD688), 0.28, steps: 2);
       }
   }
-  _groundShadow(px, 4, 37, 10);
+  _groundShadow(px, 3, 29, 10);
 }
 
 void _benchBack(GPx px, int lv, GardenTime t) {
-  // Arka görünüm (32×26): sırtlığın ARKASI, arka destek demirleri, oturak gizli.
+  // Arka görünüm (26×21): sırtlığın ARKASI, arka destek demirleri.
   final (stHi, stLt, stMd, stDk, _) = _stone(t);
   final (lfHi, lf, lfDk, lfDp) = _foliage(t);
-  final (flHi, fl, flDk) = _bloom(t);
+  final (flHi, fl, _) = _bloom(t);
 
   switch (lv) {
     case 1:
-      // Sırtlık çıtalarının arkası (hafif daha koyu gölgeli).
-      px.r(6, 12, 20, 2, _wood);
-      px.r(6, 12, 20, 1, _woodLt);
-      px.r(6, 13, 20, 1, _woodDk);
-      px.r(6, 15, 20, 2, _woodDk);
-      px.r(6, 15, 20, 1, _wood);
-      // Oturak altı arka kenar.
-      px.r(5, 19, 22, 2, _woodDp);
-      // İki kalın arka dikey demir omurga (arkadan bakıldığı hemen anlaşılır!).
-      for (final x in const [8, 22]) {
-        px.r(x, 11, 2, 14, _iron);
-        px.r(x, 11, 1, 14, _ironHi);
-        px.r(x + 1, 11, 1, 14, _ironDk);
+      px.r(5, 10, 16, 2, _wood);
+      px.r(5, 10, 16, 1, _woodLt);
+      px.r(5, 11, 16, 1, _woodDk);
+      px.r(5, 13, 16, 1, _woodDk);
+      px.r(5, 15, 16, 2, _woodDp);
+      for (final x in const [7, 17]) {
+        px.r(x, 9, 2, 11, _iron);
+        px.r(x, 9, 1, 11, _ironHi);
+        px.r(x + 1, 9, 1, 11, _ironDk);
       }
-      px.r(5, 17, 2, 7, _ironDk);
-      px.r(25, 17, 2, 7, _ironDk);
-      px.r(8, 21, 16, 2, _ironDk);
+      px.r(4, 14, 2, 5, _ironDk);
+      px.r(20, 14, 2, 5, _ironDk);
+      px.r(7, 17, 12, 1, _ironDk);
 
       if (t.winter) {
-        px.r(6, 11, 20, 2, _snow);
-        px.r(7, 11, 10, 1, _white);
+        px.r(5, 9, 16, 2, _snow);
+        px.r(6, 9, 8, 1, _white);
       }
       if (t.christmas) {
-        // Battaniye arkada sol uçta görünür (aynalı konum).
-        px.r(8, 17, 6, 4, _redDk);
-        px.r(10, 17, 1, 4, _pineDk);
+        px.r(7, 14, 5, 3, _redDk);
+        px.r(9, 14, 1, 3, _pineDk);
       }
       px.outline(_k);
 
     case 2:
-      px.r(4, 23, 5, 2, stMd);
-      px.r(23, 23, 5, 2, stDk);
-      px.r(9, 9, 14, 1, _parkHi);
-      px.r(6, 10, 20, 10, _parkDk);
-      px.r(6, 10, 20, 1, _park);
-      // Arkada X-çapraz destek çıtaları.
-      px.line(7, 11, 15, 18, _parkDp);
-      px.line(24, 11, 16, 18, _parkDp);
-      px.r(6, 18, 20, 2, _parkDp);
-      for (final x in const [5, 25]) {
-        px.r(x, 10, 2, 14, _park);
-        px.r(x + 1, 10, 1, 14, _parkDp);
-        px.r(x, 9, 2, 1, _brass);
-        px.p(x, 9, _brassHi);
+      px.r(4, 18, 4, 2, stMd);
+      px.r(18, 18, 4, 2, stDk);
+      px.r(8, 7, 10, 1, _parkHi);
+      px.r(5, 8, 16, 8, _parkDk);
+      px.r(5, 8, 16, 1, _park);
+      px.line(6, 9, 12, 14, _parkDp);
+      px.line(19, 9, 13, 14, _parkDp);
+      px.r(5, 15, 16, 2, _parkDp);
+      for (final x in const [4, 20]) {
+        px.r(x, 8, 2, 11, _park);
+        px.r(x + 1, 8, 1, 11, _parkDp);
+        px.r(x, 7, 2, 1, _brass);
+        px.p(x, 7, _brassHi);
       }
-      px.r(7, 21, 18, 1, _parkDp);
-      if (t.winter) _snowCap(px, 8, 9, 16);
+      px.r(6, 17, 14, 1, _parkDp);
+      if (t.winter) _snowCap(px, 7, 7, 12);
       px.outline(_k);
 
     case 3:
-      _flowerPot(px, 1, 21, t);
-      _flowerPot(px, 27, 21, t);
-      for (final x in const [5, 23]) {
-        px.r(x, 16, 4, 9, stMd);
-        px.r(x, 16, 1, 9, stLt);
-        px.r(x + 3, 16, 1, 9, stDk);
-        px.r(x - 1, 23, 6, 2, stDk);
+      _flowerPot(px, 1, 16, t);
+      _flowerPot(px, 21, 16, t);
+      for (final x in const [5, 18]) {
+        px.r(x, 14, 3, 6, stMd);
+        px.r(x, 14, 1, 6, stLt);
+        px.r(x + 2, 14, 1, 6, stDk);
+        px.r(x - 1, 18, 5, 2, stDk);
       }
-      // Arka ahşap pano ve dikey destek kayıtları.
-      px.r(11, 8, 10, 1, _woodLt);
-      px.r(8, 9, 16, 1, _wood);
-      px.r(6, 10, 20, 10, _woodDk);
-      px.r(8, 11, 16, 7, _wood);
-      px.r(15, 10, 2, 10, _woodDp);
-      px.r(6, 18, 20, 2, stDk);
-      if (t.winter) _snowCap(px, 10, 8, 12);
+      px.r(9, 6, 8, 1, _woodLt);
+      px.r(7, 7, 12, 1, _wood);
+      px.r(5, 8, 16, 8, _woodDk);
+      px.r(7, 9, 12, 5, _wood);
+      px.r(12, 8, 2, 8, _woodDp);
+      px.r(5, 15, 16, 2, stDk);
+      if (t.winter) _snowCap(px, 8, 6, 10);
       px.outline(_k);
 
     case 4:
       // Fener direği arkadan bakınca SOLDA!
-      px.r(3, 4, 2, 20, _iron);
-      px.r(3, 4, 1, 20, _ironHi);
-      px.r(2, 23, 4, 2, _ironDk);
-      px.r(2, 3, 4, 1, _ironHi);
-      _lanternBody(px, 1, 6, t, gold: false);
+      px.r(3, 3, 2, 16, _iron);
+      px.r(3, 3, 1, 16, _ironHi);
+      px.r(2, 18, 4, 2, _ironDk);
+      px.r(2, 2, 4, 1, _ironHi);
+      _lanternBody(px, 1, 4, t, gold: false);
 
-      px.r(11, 6, 11, 1, _ironHi);
-      px.r(8, 7, 17, 1, _iron);
-      px.r(6, 8, 2, 16, _iron);
-      px.r(25, 8, 2, 16, _ironDk);
-      for (final x in const [9, 13, 16, 20, 23]) {
-        px.r(x, 8, 1, 10, _ironDk);
+      px.r(9, 5, 9, 1, _ironHi);
+      px.r(7, 6, 13, 1, _iron);
+      px.r(5, 7, 2, 12, _iron);
+      px.r(20, 7, 2, 12, _ironDk);
+      for (final x in const [8, 11, 13, 16, 18]) {
+        px.r(x, 7, 1, 8, _ironDk);
       }
-      px.r(7, 17, 19, 3, _roseDk);
-      px.r(7, 19, 19, 2, _ironDk);
-      // Güller sağ sütunda (ön soldakinin arkası).
-      px.r(26, 11, 3, 6, lfDk);
-      px.p(27, 11, fl);
-      px.p(26, 15, flHi);
-      px.r(5, 23, 4, 2, _ironDk);
-      px.r(24, 23, 4, 2, _ironDk);
-      if (t.winter) _snowCap(px, 11, 6, 11);
+      px.r(6, 14, 15, 2, _roseDk);
+      px.r(6, 16, 15, 1, _ironDk);
+      px.r(21, 9, 3, 5, lfDk);
+      px.p(22, 9, fl);
+      px.p(21, 12, flHi);
+      px.r(4, 18, 3, 2, _ironDk);
+      px.r(19, 18, 3, 2, _ironDk);
+      if (t.winter) _snowCap(px, 9, 5, 9);
       px.outline(_k);
-      _lanternLight(px, 1, 6, t);
+      _lanternLight(px, 1, 4, t);
 
     default:
-      // L5 arka: güllü kanopinin ve fildişi kafesin arkası.
-      px.r(3, 23, 26, 2, _mrbDk);
-      px.r(3, 23, 14, 1, _mrbMid);
-      for (final x in const [4, 26]) {
-        px.r(x, 8, 2, 15, _mrbMid);
-        px.r(x, 8, 1, 15, _mrb);
-        px.r(x, 8, 2, 1, _gold);
+      px.r(3, 18, 20, 2, _mrbDk);
+      px.r(3, 18, 10, 1, _mrbMid);
+      for (final x in const [4, 20]) {
+        px.r(x, 7, 2, 11, _mrbMid);
+        px.r(x, 7, 1, 11, _mrb);
+        px.r(x, 7, 2, 1, _gold);
       }
-      // Arka kafes + sarmaşık güller.
-      px.r(6, 10, 20, 12, _creamDk);
-      for (var x = 8; x <= 23; x += 3) {
-        px.r(x, 10, 1, 12, _goldDk);
+      px.r(6, 8, 14, 10, _creamDk);
+      for (var x = 8; x <= 17; x += 3) {
+        px.r(x, 8, 1, 10, _goldDk);
       }
-      for (var y = 13; y <= 19; y += 3) {
-        px.r(6, y, 20, 1, _goldDk);
+      for (var y = 11; y <= 15; y += 3) {
+        px.r(6, y, 14, 1, _goldDk);
       }
-      // Arkada perdeler ve güller.
-      px.r(2, 9, 2, 11, _roseDk);
-      px.r(28, 9, 2, 11, _roseDp);
-      for (final (rx, ry) in const [(9, 13), (15, 16), (21, 12)]) {
+      px.r(2, 8, 2, 9, _roseDk);
+      px.r(22, 8, 2, 9, _roseDp);
+      for (final (rx, ry) in const [(8, 11), (13, 13), (17, 10)]) {
         px.r(rx, ry, 2, 2, lfDk);
         px.p(rx, ry, fl);
       }
-      // Kanopi çatısı.
-      px.r(7, 3, 18, 2, lfDk);
-      px.r(4, 5, 24, 3, lf);
-      px.r(2, 7, 28, 2, lfDp);
-      px.r(3, 8, 26, 1, _goldDk);
-      _heartCrest(px, 16, 0, t, goldFrame: true);
+      px.r(6, 3, 14, 2, lfDk);
+      px.r(4, 5, 18, 2, lf);
+      px.r(2, 6, 22, 2, lfDp);
+      px.r(3, 7, 20, 1, _goldDk);
+      _heartCrest(px, 13, 0, t, goldFrame: true);
       if (t.winter) {
-        _snowCap(px, 5, 4, 8);
-        _snowCap(px, 19, 4, 8);
+        _snowCap(px, 5, 4, 6);
+        _snowCap(px, 15, 4, 6);
       }
       px.outline(_k);
-      _gem(px, 16, 1, t);
+      _gem(px, 13, 1, t);
       if (t.dark) {
-        for (final (lx, ly) in const [(8, 9), (16, 9), (24, 9)]) {
+        for (final (lx, ly) in const [(7, 8), (13, 8), (19, 8)]) {
           _fairyLight(px, lx, ly, t);
         }
       }
   }
-  _groundShadow(px, 4, 25, 24);
+  _groundShadow(px, 4, 20, 18);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// 2. KALPLİ BANK (`heartBench`): ön/arka 32×28 (ax=16,ay=27), yan 18×40
+// 2. KALPLİ BANK (`heartBench`): ön/arka 26×22 (ax=13,ay=21), yan 16×31
 // ═══════════════════════════════════════════════════════════════════════════
 
 const _heartMask = [
-  '.XX..XX.',
-  'XXXXXXXX',
-  'XXXXXXXX',
-  '.XXXXXX.',
-  '..XXXX..',
-  '...XX...',
+  '.X..X.',
+  'XXXXXX',
+  'XXXXXX',
+  '.XXXX.',
+  '..XX..',
 ];
 
 void _paintHeartBench(GPx px, int dir, int lv, GardenTime t) {
@@ -1124,540 +1016,500 @@ void _paintHeartBench(GPx px, int dir, int lv, GardenTime t) {
 }
 
 void _heartBenchFront(GPx px, int lv, GardenTime t) {
-  // Orijinal alan: x = 3..28, y = 10..27 (ayak y = 26..27).
+  // Temel alan: x = 3..22, y = 8..21 (ayak y = 20..21).
   final heartCol = t.season == GardenSeason.spring ? _rose : _red;
   final heartHi = t.season == GardenSeason.spring ? _roseHi : _redHi;
   final heartDk = t.season == GardenSeason.spring ? _roseDk : _redDk;
-  final (stHi, stLt, stMd, stDk, _) = _stone(t);
-  final (lfHi, lf, lfDk, lfDp) = _foliage(t);
-  final (flHi, fl, _) = _bloom(t);
-
-  switch (lv) {
-    case 1:
-      // L1: Bugünkü kalpli bank.
-      for (final x in const [6, 24]) {
-        px.r(x, 22, 2, 5, _woodDk);
-      }
-      px.r(4, 21, 24, 2, _wood);
-      px.r(4, 21, 24, 1, _woodLt);
-      px.r(6, 12, 2, 9, _wood);
-      px.r(24, 12, 2, 9, _wood);
-      px.r(6, 12, 20, 1, _woodLt);
-      px.r(8, 13, 16, 7, _cream);
-      px.r(8, 19, 16, 1, _creamMid);
-      for (var y = 0; y < _heartMask.length; y++) {
-        for (var x = 0; x < 8; x++) {
-          if (_heartMask[y][x] == 'X') px.p(12 + x, 13 + y, heartCol);
-        }
-      }
-      px.p(13, 14, heartHi);
-      if (t.winter) {
-        _snowCap(px, 6, 11, 20);
-        px.r(5, 20, 9, 1, _snow);
-        px.r(19, 20, 7, 1, _snow);
-      } else if (t.season == GardenSeason.autumn) {
-        px.p(9, 20, _aut);
-        px.p(21, 20, _autRed);
-      }
-      px.outline(_k);
-
-    case 2:
-      // L2: Boyalı krem & gül-ahşap yüksek oymalı kalp taçlı bank + pembe minder.
-      for (final x in const [5, 24]) {
-        px.r(x, 21, 3, 6, _creamMid);
-        px.r(x, 21, 1, 6, _creamHi);
-        px.r(x + 2, 21, 1, 6, _creamDk);
-      }
-      // Yükselen oymalı sırtlık (y = 9..20).
-      px.r(11, 9, 10, 2, _creamHi);
-      px.r(7, 11, 18, 10, _cream);
-      px.r(7, 11, 18, 1, _creamHi);
-      px.r(7, 19, 18, 1, _creamDk);
-      // Yan krem direkler ve pembe topuzlar.
-      for (final x in const [5, 25]) {
-        px.r(x, 11, 2, 10, _creamMid);
-        px.r(x, 11, 1, 10, _creamHi);
-        px.r(x, 10, 2, 1, _rose);
-        px.p(x, 10, _roseHi);
-      }
-      // Büyük gölgeli kalp + tepede minik altın nokta.
-      for (var y = 0; y < _heartMask.length; y++) {
-        for (var x = 0; x < 8; x++) {
-          if (_heartMask[y][x] == 'X') {
-            px.p(12 + x, 12 + y, x > 5 ? heartDk : heartCol);
-          }
-        }
-      }
-      px.p(13, 13, heartHi);
-      px.p(14, 13, heartHi);
-      px.r(15, 9, 2, 1, _brassHi);
-      // Oturak ve yumuşak pembe minder.
-      px.r(4, 21, 24, 2, _creamMid);
-      px.r(6, 19, 20, 2, _rose);
-      px.r(6, 19, 20, 1, _roseHi);
-      px.r(6, 21, 20, 1, _roseDk);
-      // Kıvrık kolçaklar.
-      px.r(3, 17, 3, 2, _creamHi);
-      px.r(3, 18, 2, 4, _creamMid);
-      px.r(26, 17, 3, 2, _cream);
-      px.r(27, 18, 2, 4, _creamDk);
-
-      if (t.winter) {
-        _snowCap(px, 11, 9, 10);
-        _snowCap(px, 7, 19, 18);
-      }
-      px.outline(_k);
-
-    case 3:
-      // L3: Çift loblu gerçek kalp biçimli sırtlık + taş ayaklar + iki yan çiçeklik!
-      _flowerPot(px, 1, 23, t);
-      _flowerPot(px, 27, 23, t);
-      for (final x in const [5, 23]) {
-        px.r(x, 20, 4, 7, stMd);
-        px.r(x, 20, 1, 7, stHi);
-        px.r(x + 3, 20, 1, 7, stDk);
-        px.r(x - 1, 25, 6, 2, stDk);
-      }
-      // Çift loblu kalp-siluet sırtlık (y = 8..19)!
-      px.r(9, 8, 5, 2, _woodHi);
-      px.r(18, 8, 5, 2, _woodHi);
-      px.r(7, 10, 18, 9, _wood);
-      px.r(8, 10, 16, 8, _cream);
-      // Kalp lobları dolgusu.
-      px.r(10, 9, 4, 2, _creamHi);
-      px.r(18, 9, 4, 2, _creamHi);
-      // İçte büyük parlak kalp.
-      for (var y = 0; y < _heartMask.length; y++) {
-        for (var x = 0; x < 8; x++) {
-          if (_heartMask[y][x] == 'X') {
-            px.p(12 + x, 11 + y, x > 5 ? heartDk : heartCol);
-          }
-        }
-      }
-      px.r(13, 12, 2, 1, heartHi);
-      // Yakut minder ve yan yastıklar.
-      px.r(5, 20, 22, 3, stLt);
-      px.r(7, 18, 18, 3, _red);
-      px.r(7, 18, 18, 1, _redHi);
-      px.r(7, 20, 18, 1, _redDk);
-      px.r(7, 16, 3, 3, _rose);
-      px.p(7, 16, _roseHi);
-      px.r(22, 16, 3, 3, _rose);
-      px.p(22, 16, _roseHi);
-
-      if (t.winter) {
-        _snowCap(px, 9, 8, 5);
-        _snowCap(px, 18, 8, 5);
-        _snowCap(px, 10, 18, 12);
-      }
-      px.outline(_k);
-
-    case 4:
-      // L4: Ferforje & güllü DEV KALP KEMERİ + iki asılı fener + kadife koltuk!
-      // Dev kalp kemeri (y = 3..24, x = 2..29).
-      // Sol ve sağ kemer lobları:
-      px.line(4, 14, 4, 25, _iron);
-      px.line(5, 14, 5, 25, _ironHi);
-      px.line(26, 14, 26, 25, _ironHi);
-      px.line(27, 14, 27, 25, _ironDk);
-      // Üst çift loblu kalp kemeri.
-      px.r(7, 3, 6, 2, _ironHi);
-      px.r(19, 3, 6, 2, _ironHi);
-      px.r(4, 5, 4, 9, _iron);
-      px.r(24, 5, 4, 9, _iron);
-      px.r(12, 5, 3, 2, _iron);
-      px.r(17, 5, 3, 2, _iron);
-      px.r(15, 6, 2, 3, _ironHi); // kalp çentiği!
-      // Güllü sarmaşıklar kemer boyunca.
-      for (final (vx, vy) in const [
-        (4, 7),
-        (7, 3),
-        (11, 4),
-        (20, 4),
-        (24, 3),
-        (26, 7),
-        (3, 12),
-        (27, 12),
-      ]) {
-        px.r(vx, vy, 2, 2, lf);
-        px.p(vx, vy, lfHi);
-        px.p(vx + 1, vy + 1, fl);
-      }
-      // İki asılı fener kemerin içinden sarkar.
-      _lanternBody(px, 7, 7, t, gold: false);
-      _lanternBody(px, 22, 7, t, gold: false);
-
-      // İçte kadife kalpli koltuk.
-      px.r(8, 13, 16, 7, _cream);
-      for (var y = 0; y < _heartMask.length; y++) {
-        for (var x = 0; x < 8; x++) {
-          if (_heartMask[y][x] == 'X') px.p(12 + x, 13 + y, heartCol);
-        }
-      }
-      px.p(13, 14, heartHi);
-      px.r(6, 20, 20, 3, _rose);
-      px.r(6, 20, 20, 1, _roseHi);
-      px.r(6, 22, 20, 1, _roseDk);
-      px.r(5, 23, 22, 1, _ironDk);
-      px.r(3, 25, 5, 2, _ironDk);
-      px.r(24, 25, 5, 2, _ironDk);
-
-      if (t.winter) {
-        _snowCap(px, 7, 3, 6);
-        _snowCap(px, 19, 3, 6);
-        _snowCap(px, 8, 20, 16);
-      }
-      px.outline(_k);
-      _lanternLight(px, 7, 7, t);
-      _lanternLight(px, 22, 7, t);
-
-    default:
-      // L5: Efsanevi MERMER & ALTIN KALP ÇARDAK TAHTI (tam pay: y=0..27)!
-      // Mermer basamaklı kaide.
-      px.r(2, 25, 28, 2, _mrbMid);
-      px.r(2, 25, 16, 1, _mrbHi);
-      px.r(20, 25, 10, 2, _mrbDk);
-      // Mermer sütunlar & ipek perdeler.
-      for (final x in const [3, 26]) {
-        px.r(x, 9, 3, 16, _mrb);
-        px.r(x, 9, 1, 16, _mrbHi);
-        px.r(x + 2, 9, 1, 16, _mrbDk);
-        px.r(x, 9, 3, 1, _gold);
-        px.r(x, 24, 3, 1, _goldDk);
-      }
-      px.r(1, 10, 2, 13, _rose);
-      px.r(1, 10, 1, 12, _roseHi);
-      px.r(2, 16, 2, 1, _gold);
-      px.r(29, 10, 2, 13, _roseDk);
-      px.r(28, 16, 2, 1, _gold);
-
-      // Üst dev kalp biçimli güllü-altın kubbe (y = 2..11, net çift lob çentiği)!
-      px.ellipse(10.5, 6.2, 5.8, 3.6, lf);
-      px.ellipse(21.5, 6.2, 5.8, 3.6, lf);
-      px.ellipse(9.5, 5.2, 4.2, 2.3, lfHi);
-      px.ellipse(22.5, 7.0, 4.4, 2.4, lfDk);
-      px.r(14, 7, 4, 3, lfDk);
-      // Altın kalp kemer şeridi.
-      px.r(6, 9, 20, 1, _gold);
-      px.r(6, 9, 10, 1, _goldHi);
-      px.r(14, 8, 4, 2, _goldHi);
-      // Güller kubbede.
-      for (final (rx, ry) in const [
-        (7, 5),
-        (11, 4),
-        (20, 4),
-        (24, 5),
-        (5, 8),
-        (26, 8),
-      ]) {
-        px.p(rx, ry, flHi);
-        px.p(rx + 1, ry, fl);
-      }
-      // Tepe altın kalp tacı (y = 0..4).
-      _heartCrest(px, 16, 0, t, goldFrame: true);
-
-      // İçeride altın çerçeveli kraliyet kalp sırtlığı ve yakut koltuk.
-      px.r(7, 13, 18, 7, _mrb);
-      px.r(7, 13, 18, 1, _gold);
-      for (var y = 0; y < _heartMask.length; y++) {
-        for (var x = 0; x < 8; x++) {
-          if (_heartMask[y][x] == 'X') px.p(12 + x, 14 + y, _red);
-        }
-      }
-      px.p(13, 15, _redHi);
-      px.r(6, 20, 20, 4, _red);
-      px.r(6, 20, 20, 1, _redHi);
-      px.r(6, 22, 20, 1, _redDk);
-      px.r(6, 23, 20, 1, _gold);
-      px.r(8, 17, 3, 3, _roseHi);
-      px.r(21, 17, 3, 3, _roseHi);
-
-      if (t.winter) {
-        _snowCap(px, 7, 3, 7);
-        _snowCap(px, 18, 3, 7);
-      }
-      px.outline(_k);
-      _gem(px, 16, 1, t);
-      _gem(px, 15, 16, t, wide: true);
-      for (final (lx, ly, r) in const [
-        (6, 10, false),
-        (10, 11, true),
-        (16, 10, false),
-        (22, 11, true),
-        (26, 10, false),
-      ]) {
-        _fairyLight(px, lx, ly, t, rose: r);
-      }
-  }
-  _groundShadow(px, 4, 27, 24);
-}
-
-void _heartBenchSide(GPx px, int lv, GardenTime t) {
-  // Sağ yan (18×40, ax=9, ay=39): sırtlık solda, oturak sağa bakar.
-  final (stHi, stLt, stMd, stDk, _) = _stone(t);
-  final (lfHi, lf, lfDk, lfDp) = _foliage(t);
-  final (flHi, fl, _) = _bloom(t);
-  final heartCol = t.season == GardenSeason.spring ? _rose : _red;
-
-  switch (lv) {
-    case 1:
-      // L1: Ahşap kalpli bank yandan.
-      px.r(5, 13, 2, 22, _wood);
-      px.r(5, 13, 1, 22, _woodLt);
-      px.r(6, 15, 1, 18, _cream);
-      px.r(6, 21, 1, 6, heartCol);
-      px.r(7, 19, 5, 17, _wood);
-      px.r(7, 19, 2, 17, _woodLt);
-      px.r(7, 35, 5, 2, _woodDk);
-      px.r(5, 34, 2, 5, _woodDk);
-      px.r(11, 35, 2, 4, _woodDk);
-      if (t.winter) {
-        px.r(5, 13, 2, 18, _snow);
-        px.r(7, 20, 4, 13, _snow);
-      }
-      px.outline(_k);
-
-    case 2:
-      // L2: Yüksek oymalı krem sırtlık + pembe minder.
-      px.r(4, 12, 3, 23, _cream);
-      px.r(4, 12, 1, 23, _creamHi);
-      px.r(3, 19, 1, 8, _creamHi); // orta taç yükseltisi
-      px.r(6, 20, 1, 7, heartCol);
-      px.r(7, 18, 6, 17, _rose);
-      px.r(7, 18, 2, 17, _roseHi);
-      px.r(12, 18, 1, 17, _roseDk);
-      px.r(5, 33, 9, 2, _creamHi);
-      px.r(5, 35, 2, 4, _creamMid);
-      px.r(11, 35, 2, 4, _creamDk);
-      px.p(4, 11, _roseHi);
-      px.p(4, 32, _roseHi);
-      if (t.winter) px.r(7, 19, 5, 13, _snow);
-      px.outline(_k);
-
-    case 3:
-      // L3: Taş ayaklı kalp-siluet sırtlık + yakut minder + saksılar.
-      _flowerPot(px, 10, 15, t);
-      px.r(4, 12, 3, 23, _wood);
-      px.r(3, 17, 1, 12, _woodHi);
-      px.r(6, 20, 1, 8, heartCol);
-      px.r(7, 19, 7, 16, _red);
-      px.r(7, 19, 2, 16, _redHi);
-      px.r(13, 19, 1, 16, _redDk);
-      px.r(7, 30, 3, 4, _rose);
-      px.r(4, 32, 10, 2, stHi);
-      px.r(4, 34, 3, 5, stMd);
-      px.r(11, 34, 3, 5, stDk);
-      _flowerPot(px, 13, 35, t);
-      if (t.winter) px.r(7, 20, 5, 10, _snow);
-      px.outline(_k);
-
-    case 4:
-      // L4: Ferforje & güllü kemer bank yandan + asılı fener.
-      // Kemer üstten sağa-sola kıvrılır.
-      px.r(3, 6, 2, 32, _iron);
-      px.r(3, 6, 1, 32, _ironHi);
-      px.r(5, 4, 9, 2, _ironHi);
-      px.r(13, 6, 2, 24, _iron);
-      for (final (vx, vy) in const [
-        (3, 9),
-        (8, 4),
-        (13, 10),
-        (3, 22),
-        (13, 22)
-      ]) {
-        px.r(vx, vy, 2, 2, lf);
-        px.p(vx, vy, flHi);
-      }
-      _lanternBody(px, 9, 8, t, gold: false);
-      // İçte koltuk.
-      px.r(5, 15, 2, 19, _cream);
-      px.r(6, 21, 1, 6, heartCol);
-      px.r(7, 18, 7, 16, _rose);
-      px.r(7, 18, 2, 16, _roseHi);
-      px.r(5, 34, 9, 2, _ironHi);
-      px.r(5, 36, 2, 3, _iron);
-      px.r(12, 36, 2, 3, _ironDk);
-      if (t.winter) {
-        _snowCap(px, 5, 4, 9);
-        px.r(7, 20, 5, 11, _snow);
-      }
-      px.outline(_k);
-      _lanternLight(px, 9, 8, t);
-
-    default:
-      // L5: Grand Mermer & Altın Kalp Çardak Tahtı yandan (y=0..39).
-      px.r(3, 37, 12, 2, _mrbMid);
-      px.r(3, 37, 6, 1, _mrbHi);
-      px.r(3, 16, 2, 21, _mrb);
-      px.r(3, 16, 1, 21, _mrbHi);
-      px.r(13, 17, 2, 20, _mrbDk);
-      // İçte kraliyet koltuğu (net açık kemer altında sağa bakar!).
-      px.r(5, 20, 2, 16, _mrb);
-      px.r(6, 24, 1, 6, _red);
-      px.r(7, 21, 6, 14, _red);
-      px.r(7, 21, 2, 14, _redHi);
-      px.r(7, 35, 6, 2, _gold);
-      px.r(7, 22, 3, 3, _roseHi);
-      // Yan ipek perde.
-      px.r(13, 22, 2, 13, _rose);
-      px.r(13, 28, 2, 1, _gold);
-      // Üst eğimli kalp-çardak güllü kubbesi (y=4..22).
-      for (var y = 4; y <= 21; y++) {
-        final taper = y <= 6 ? (6 - y) : (y >= 19 ? (y - 19) : 0);
-        final x0 = 1 + taper, x1 = 15 - taper;
-        for (var x = x0; x <= x1; x++) {
-          Color col = x < 8
-              ? (((x * 3 + y * 5) % 4 == 0) ? lfHi : lf)
-              : (((x * 2 + y * 3) % 4 == 0) ? lfDp : lfDk);
-          if (x == 8) col = lfHi;
-          if (t.winter && y >= 5 && y <= 19 && x >= x0 + 1 && x <= x1 - 1) {
-            col = x < 9 ? _white : _snowSh;
-          }
-          px.p(x, y, col);
-        }
-      }
-      px.r(2, 21, 14, 2, _gold);
-      px.r(2, 21, 8, 1, _goldHi);
-      px.r(14, 6, 2, 16, _gold);
-      px.r(14, 6, 1, 16, _goldHi);
-      for (final (rx, ry) in const [(4, 8), (10, 11), (5, 16), (11, 17)]) {
-        px.p(rx, ry, flHi);
-        px.p(rx + 1, ry, fl);
-      }
-      _heartCrest(px, 8, 0, t, goldFrame: true);
-      px.outline(_k);
-      _gem(px, 8, 1, t);
-      for (final (lx, ly, r) in const [
-        (15, 9, false),
-        (15, 15, true),
-        (15, 20, false),
-        (8, 23, true),
-        (12, 23, false),
-      ]) {
-        _fairyLight(px, lx, ly, t, rose: r);
-      }
-      if (t.dark) {
-        px.c.glow(11.0, 23.0, 6.0, 6.0, const Color(0xFFFFD688), 0.28,
-            steps: 2);
-      }
-  }
-  _groundShadow(px, 4, 39, 10);
-}
-
-void _heartBenchBack(GPx px, int lv, GardenTime t) {
-  // Arka görünüm (32×28): sırtlık arkası, oturak görünmez.
   final (stHi, stLt, stMd, stDk, _) = _stone(t);
   final (lfHi, lf, lfDk, _) = _foliage(t);
   final (flHi, fl, _) = _bloom(t);
 
   switch (lv) {
     case 1:
-      for (final x in const [6, 24]) {
-        px.r(x, 12, 2, 15, _woodDk);
-        px.r(x, 12, 1, 15, _wood);
+      // L1: Kompakt ahşap kalpli bank.
+      for (final x in const [5, 19]) {
+        px.r(x, 17, 2, 4, _woodDk);
       }
-      px.r(6, 12, 20, 1, _woodLt);
-      px.r(8, 13, 16, 8, _creamMid);
-      px.r(8, 20, 16, 2, _woodDk);
-      // Arkada ahşap destek kayıtları.
-      px.r(15, 13, 2, 8, _woodDk);
-      px.r(8, 16, 16, 1, _woodDk);
-      if (t.winter) _snowCap(px, 6, 11, 20);
+      px.r(4, 16, 18, 2, _wood);
+      px.r(4, 16, 18, 1, _woodLt);
+      px.r(5, 10, 2, 6, _wood);
+      px.r(19, 10, 2, 6, _wood);
+      px.r(5, 10, 16, 1, _woodLt);
+      px.r(7, 11, 12, 5, _cream);
+      px.r(7, 15, 12, 1, _creamMid);
+      for (var y = 0; y < _heartMask.length; y++) {
+        for (var x = 0; x < 6; x++) {
+          if (_heartMask[y][x] == 'X') px.p(10 + x, 11 + y, heartCol);
+        }
+      }
+      px.p(11, 12, heartHi);
+      if (t.winter) {
+        _snowCap(px, 5, 9, 16);
+        px.r(4, 15, 7, 1, _snow);
+        px.r(15, 15, 6, 1, _snow);
+      } else if (t.season == GardenSeason.autumn) {
+        px.p(8, 15, _aut);
+        px.p(17, 15, _autRed);
+      }
       px.outline(_k);
 
     case 2:
-      px.r(11, 9, 10, 2, _creamMid);
-      px.r(7, 11, 18, 11, _creamMid);
-      px.r(7, 11, 18, 1, _cream);
-      px.r(15, 11, 2, 11, _creamDk);
-      px.r(7, 16, 18, 1, _creamDk);
-      for (final x in const [5, 25]) {
-        px.r(x, 11, 2, 16, _creamDk);
-        px.r(x, 10, 2, 1, _roseDk);
+      // L2: Boyalı krem & gül-ahşap yüksek oymalı kalp taçlı bank + pembe minder.
+      for (final x in const [5, 18]) {
+        px.r(x, 16, 3, 5, _creamMid);
+        px.r(x, 16, 1, 5, _creamHi);
+        px.r(x + 2, 16, 1, 5, _creamDk);
       }
-      if (t.winter) _snowCap(px, 11, 9, 10);
+      px.r(9, 7, 8, 2, _creamHi);
+      px.r(6, 9, 14, 7, _cream);
+      px.r(6, 9, 14, 1, _creamHi);
+      px.r(6, 15, 14, 1, _creamDk);
+      for (final x in const [4, 20]) {
+        px.r(x, 9, 2, 8, _creamMid);
+        px.r(x, 9, 1, 8, _creamHi);
+        px.r(x, 8, 2, 1, _rose);
+        px.p(x, 8, _roseHi);
+      }
+      for (var y = 0; y < _heartMask.length; y++) {
+        for (var x = 0; x < 6; x++) {
+          if (_heartMask[y][x] == 'X') {
+            px.p(10 + x, 10 + y, x > 4 ? heartDk : heartCol);
+          }
+        }
+      }
+      px.p(11, 11, heartHi);
+      px.r(12, 7, 2, 1, _brassHi);
+      px.r(4, 16, 18, 2, _creamMid);
+      px.r(6, 15, 14, 2, _rose);
+      px.r(6, 15, 14, 1, _roseHi);
+      px.r(6, 16, 14, 1, _roseDk);
+      px.r(3, 13, 2, 2, _creamHi);
+      px.r(3, 14, 2, 3, _creamMid);
+      px.r(21, 13, 2, 2, _cream);
+      px.r(21, 14, 2, 3, _creamDk);
+
+      if (t.winter) {
+        _snowCap(px, 9, 7, 8);
+        _snowCap(px, 6, 15, 14);
+      }
       px.outline(_k);
 
     case 3:
-      _flowerPot(px, 1, 23, t);
-      _flowerPot(px, 27, 23, t);
-      for (final x in const [5, 23]) {
-        px.r(x, 19, 4, 8, stMd);
-        px.r(x + 3, 19, 1, 8, stDk);
+      // L3: Çift loblu kalp biçimli sırtlık + taş ayaklar + iki yan çiçeklik.
+      _flowerPot(px, 1, 17, t);
+      _flowerPot(px, 21, 17, t);
+      for (final x in const [5, 18]) {
+        px.r(x, 16, 3, 5, stMd);
+        px.r(x, 16, 1, 5, stHi);
+        px.r(x + 2, 16, 1, 5, stDk);
+        px.r(x - 1, 19, 5, 2, stDk);
       }
-      px.r(9, 8, 5, 2, _wood);
-      px.r(18, 8, 5, 2, _wood);
-      px.r(7, 10, 18, 12, _woodDk);
-      px.r(9, 11, 14, 8, _wood);
-      px.r(15, 10, 2, 11, _woodDp);
+      px.r(8, 6, 4, 2, _woodHi);
+      px.r(14, 6, 4, 2, _woodHi);
+      px.r(6, 8, 14, 8, _wood);
+      px.r(7, 8, 12, 7, _cream);
+      px.r(9, 7, 3, 2, _creamHi);
+      px.r(14, 7, 3, 2, _creamHi);
+      for (var y = 0; y < _heartMask.length; y++) {
+        for (var x = 0; x < 6; x++) {
+          if (_heartMask[y][x] == 'X') {
+            px.p(10 + x, 9 + y, x > 4 ? heartDk : heartCol);
+          }
+        }
+      }
+      px.p(11, 10, heartHi);
+      px.r(5, 16, 16, 2, stLt);
+      px.r(6, 14, 14, 3, _red);
+      px.r(6, 14, 14, 1, _redHi);
+      px.r(6, 16, 14, 1, _redDk);
+      px.r(6, 12, 3, 3, _rose);
+      px.p(6, 12, _roseHi);
+      px.r(17, 12, 3, 3, _rose);
+      px.p(17, 12, _roseHi);
+
       if (t.winter) {
-        _snowCap(px, 9, 8, 5);
-        _snowCap(px, 18, 8, 5);
+        _snowCap(px, 8, 6, 4);
+        _snowCap(px, 14, 6, 4);
+        _snowCap(px, 9, 14, 8);
       }
       px.outline(_k);
 
     case 4:
-      px.r(4, 14, 2, 12, _iron);
-      px.r(26, 14, 2, 12, _ironDk);
-      px.r(7, 3, 6, 2, _ironHi);
-      px.r(19, 3, 6, 2, _ironHi);
-      px.r(4, 5, 4, 9, _iron);
-      px.r(24, 5, 4, 9, _ironDk);
-      px.r(12, 5, 3, 2, _iron);
-      px.r(17, 5, 3, 2, _iron);
-      px.r(15, 6, 2, 3, _ironDk);
-      for (final (vx, vy) in const [(5, 6), (25, 6), (10, 4), (20, 4)]) {
-        px.r(vx, vy, 2, 2, lfDk);
-        px.p(vx, vy, fl);
+      // L4: Ferforje & güllü KALP KEMERİ + iki asılı fener + kadife koltuk.
+      px.line(4, 11, 4, 19, _iron);
+      px.line(5, 11, 5, 19, _ironHi);
+      px.line(20, 11, 20, 19, _ironHi);
+      px.line(21, 11, 21, 19, _ironDk);
+      px.r(6, 2, 5, 2, _ironHi);
+      px.r(15, 2, 5, 2, _ironHi);
+      px.r(4, 4, 3, 7, _iron);
+      px.r(19, 4, 3, 7, _iron);
+      px.r(10, 4, 2, 2, _iron);
+      px.r(14, 4, 2, 2, _iron);
+      px.r(12, 5, 2, 2, _ironHi);
+      for (final (vx, vy) in const [
+        (4, 6),
+        (6, 2),
+        (16, 2),
+        (20, 6),
+        (3, 10),
+        (21, 10),
+      ]) {
+        px.r(vx, vy, 2, 2, lf);
+        px.p(vx, vy, lfHi);
+        px.p(vx + 1, vy + 1, fl);
       }
-      _lanternBody(px, 7, 7, t, gold: false);
-      _lanternBody(px, 22, 7, t, gold: false);
-      px.r(8, 13, 16, 10, _creamDk);
-      px.r(15, 13, 2, 10, _ironDk);
-      px.r(5, 22, 22, 2, _ironDk);
+      _lanternBody(px, 6, 5, t, gold: false);
+      _lanternBody(px, 17, 5, t, gold: false);
+
+      px.r(7, 10, 12, 6, _cream);
+      for (var y = 0; y < _heartMask.length; y++) {
+        for (var x = 0; x < 6; x++) {
+          if (_heartMask[y][x] == 'X') px.p(10 + x, 11 + y, heartCol);
+        }
+      }
+      px.p(11, 12, heartHi);
+      px.r(6, 16, 14, 2, _rose);
+      px.r(6, 16, 14, 1, _roseHi);
+      px.r(6, 17, 14, 1, _roseDk);
+      px.r(5, 18, 16, 1, _ironDk);
+      px.r(3, 19, 4, 2, _ironDk);
+      px.r(19, 19, 4, 2, _ironDk);
+
       if (t.winter) {
-        _snowCap(px, 7, 3, 6);
-        _snowCap(px, 19, 3, 6);
+        _snowCap(px, 6, 2, 5);
+        _snowCap(px, 15, 2, 5);
+        _snowCap(px, 7, 16, 12);
       }
       px.outline(_k);
-      _lanternLight(px, 7, 7, t);
-      _lanternLight(px, 22, 7, t);
+      _lanternLight(px, 6, 5, t);
+      _lanternLight(px, 17, 5, t);
 
     default:
-      px.r(2, 25, 28, 2, _mrbDk);
-      for (final x in const [3, 26]) {
-        px.r(x, 9, 3, 16, _mrbMid);
-        px.r(x, 9, 1, 16, _mrb);
-        px.r(x, 9, 3, 1, _goldDk);
+      // L5: MERMER & ALTIN KALP ÇARDAK TAHTI (26×22).
+      px.r(2, 19, 22, 2, _mrbMid);
+      px.r(2, 19, 12, 1, _mrbHi);
+      px.r(16, 19, 8, 2, _mrbDk);
+      for (final x in const [3, 21]) {
+        px.r(x, 8, 2, 11, _mrb);
+        px.r(x, 8, 1, 11, _mrbHi);
+        px.r(x + 1, 8, 1, 11, _mrbDk);
+        px.r(x, 8, 2, 1, _gold);
+        px.r(x, 18, 2, 1, _goldDk);
       }
-      px.r(1, 10, 2, 13, _roseDk);
-      px.r(29, 10, 2, 13, _roseDp);
-      px.r(6, 12, 20, 13, _mrbMid);
-      for (var x = 8; x <= 23; x += 3) {
-        px.r(x, 12, 1, 12, _goldDk);
-      }
-      px.ellipse(11, 6.5, 6.2, 3.8, lfDk);
-      px.ellipse(21, 6.5, 6.2, 3.8, lfDk);
-      px.ellipse(11, 5.5, 4.4, 2.4, lf);
-      px.r(6, 9, 20, 1, _goldDk);
-      for (final (rx, ry) in const [(8, 5), (22, 5), (15, 15)]) {
+      px.r(1, 9, 2, 9, _rose);
+      px.r(1, 9, 1, 8, _roseHi);
+      px.r(2, 13, 2, 1, _gold);
+      px.r(23, 9, 2, 9, _roseDk);
+      px.r(22, 13, 2, 1, _gold);
+
+      // Çift loblu güllü kalp kubbesi (y = 2..9).
+      px.ellipse(8.5, 5.5, 4.6, 3.0, lf);
+      px.ellipse(17.5, 5.5, 4.6, 3.0, lf);
+      px.ellipse(7.8, 4.7, 3.2, 1.9, lfHi);
+      px.ellipse(18.2, 6.2, 3.4, 2.0, lfDk);
+      px.r(11, 6, 4, 3, lfDk);
+      px.r(5, 8, 16, 1, _gold);
+      px.r(5, 8, 8, 1, _goldHi);
+      px.r(11, 7, 4, 2, _goldHi);
+      for (final (rx, ry) in const [(6, 4), (10, 4), (16, 4), (19, 5)]) {
         px.p(rx, ry, flHi);
         px.p(rx + 1, ry, fl);
       }
-      _heartCrest(px, 16, 0, t, goldFrame: true);
+      _heartCrest(px, 13, 0, t, goldFrame: true);
+
+      // İçte altın çerçeveli kraliyet kalp sırtlığı ve yakut koltuk.
+      px.r(6, 10, 14, 6, _mrb);
+      px.r(6, 10, 14, 1, _gold);
+      for (var y = 0; y < _heartMask.length; y++) {
+        for (var x = 0; x < 6; x++) {
+          if (_heartMask[y][x] == 'X') px.p(10 + x, 11 + y, _red);
+        }
+      }
+      px.p(11, 12, _redHi);
+      px.r(5, 16, 16, 3, _red);
+      px.r(5, 16, 16, 1, _redHi);
+      px.r(5, 17, 16, 1, _redDk);
+      px.r(5, 18, 16, 1, _gold);
+      px.r(7, 14, 3, 2, _roseHi);
+      px.r(16, 14, 3, 2, _roseHi);
+
       if (t.winter) {
-        _snowCap(px, 7, 3, 7);
-        _snowCap(px, 18, 3, 7);
+        _snowCap(px, 6, 3, 5);
+        _snowCap(px, 15, 3, 5);
       }
       px.outline(_k);
-      _gem(px, 16, 1, t);
-      if (t.dark) {
-        _fairyLight(px, 8, 10, t);
-        _fairyLight(px, 16, 10, t, rose: true);
-        _fairyLight(px, 24, 10, t);
+      _gem(px, 13, 1, t);
+      _gem(px, 12, 13, t, wide: true);
+      for (final (lx, ly, r) in const [
+        (5, 9, false),
+        (9, 10, true),
+        (13, 9, false),
+        (17, 10, true),
+        (21, 9, false),
+      ]) {
+        _fairyLight(px, lx, ly, t, rose: r);
       }
   }
-  _groundShadow(px, 4, 27, 24);
+  _groundShadow(px, 4, 21, 18);
+}
+
+void _heartBenchSide(GPx px, int lv, GardenTime t) {
+  // Sağ yan (16×31, ax=8, ay=30): sırtlık solda, oturak sağa bakar.
+  final (stHi, stLt, stMd, stDk, _) = _stone(t);
+  final (lfHi, lf, lfDk, lfDp) = _foliage(t);
+  final (flHi, fl, _) = _bloom(t);
+  final heartCol = t.season == GardenSeason.spring ? _rose : _red;
+
+  switch (lv) {
+    case 1:
+      px.r(4, 11, 2, 16, _wood);
+      px.r(4, 11, 1, 16, _woodLt);
+      px.r(5, 12, 1, 14, _cream);
+      px.r(5, 17, 1, 5, heartCol);
+      px.r(6, 15, 4, 13, _wood);
+      px.r(6, 15, 2, 13, _woodLt);
+      px.r(6, 27, 4, 1, _woodDk);
+      px.r(4, 26, 2, 4, _woodDk);
+      px.r(9, 27, 2, 3, _woodDk);
+      if (t.winter) {
+        px.r(4, 11, 2, 13, _snow);
+        px.r(6, 16, 3, 10, _snow);
+      }
+      px.outline(_k);
+
+    case 2:
+      px.r(4, 10, 2, 17, _cream);
+      px.r(4, 10, 1, 17, _creamHi);
+      px.r(3, 15, 1, 7, _creamHi);
+      px.r(5, 16, 1, 5, heartCol);
+      px.r(6, 14, 5, 13, _rose);
+      px.r(6, 14, 2, 13, _roseHi);
+      px.r(10, 14, 1, 13, _roseDk);
+      px.r(4, 26, 8, 2, _creamHi);
+      px.r(4, 28, 2, 2, _creamMid);
+      px.r(9, 28, 2, 2, _creamDk);
+      px.p(4, 9, _roseHi);
+      px.p(4, 25, _roseHi);
+      if (t.winter) px.r(6, 15, 4, 10, _snow);
+      px.outline(_k);
+
+    case 3:
+      _flowerPot(px, 8, 11, t);
+      px.r(4, 10, 2, 17, _wood);
+      px.r(3, 14, 1, 9, _woodHi);
+      px.r(5, 16, 1, 6, heartCol);
+      px.r(6, 15, 6, 12, _red);
+      px.r(6, 15, 2, 12, _redHi);
+      px.r(11, 15, 1, 12, _redDk);
+      px.r(6, 23, 3, 3, _rose);
+      px.r(4, 25, 8, 2, stHi);
+      px.r(4, 27, 2, 3, stMd);
+      px.r(9, 27, 3, 3, stDk);
+      _flowerPot(px, 11, 26, t);
+      if (t.winter) px.r(6, 16, 4, 8, _snow);
+      px.outline(_k);
+
+    case 4:
+      px.r(3, 5, 2, 24, _iron);
+      px.r(3, 5, 1, 24, _ironHi);
+      px.r(5, 3, 7, 2, _ironHi);
+      px.r(11, 5, 2, 18, _iron);
+      for (final (vx, vy) in const [
+        (3, 7),
+        (7, 3),
+        (11, 8),
+        (3, 17),
+        (11, 17)
+      ]) {
+        px.r(vx, vy, 2, 2, lf);
+        px.p(vx, vy, flHi);
+      }
+      _lanternBody(px, 7, 6, t, gold: false);
+      px.r(5, 12, 2, 14, _cream);
+      px.r(6, 16, 1, 5, heartCol);
+      px.r(7, 14, 5, 12, _rose);
+      px.r(7, 14, 2, 12, _roseHi);
+      px.r(4, 26, 8, 2, _ironHi);
+      px.r(4, 28, 2, 2, _iron);
+      px.r(10, 28, 2, 2, _ironDk);
+      if (t.winter) {
+        _snowCap(px, 5, 3, 7);
+        px.r(7, 16, 4, 8, _snow);
+      }
+      px.outline(_k);
+      _lanternLight(px, 7, 6, t);
+
+    default:
+      // L5: Mermer & Altın Kalp Çardak Tahtı yandan (16×31).
+      px.r(3, 28, 10, 2, _mrbMid);
+      px.r(3, 28, 5, 1, _mrbHi);
+      px.r(3, 13, 2, 16, _mrb);
+      px.r(3, 13, 1, 16, _mrbHi);
+      px.r(11, 14, 2, 15, _mrbDk);
+      px.r(5, 16, 2, 12, _mrb);
+      px.r(6, 19, 1, 5, _red);
+      px.r(7, 17, 4, 11, _red);
+      px.r(7, 17, 2, 11, _redHi);
+      px.r(7, 27, 4, 1, _gold);
+      px.r(7, 18, 2, 2, _roseHi);
+      px.r(11, 18, 2, 9, _rose);
+      px.r(11, 22, 2, 1, _gold);
+      // Üst güllü kalp-çardak kubbesi (y=4..17).
+      for (var y = 4; y <= 17; y++) {
+        final taper = y <= 6 ? (6 - y) : (y >= 15 ? (y - 15) : 0);
+        final x0 = 1 + taper, x1 = 13 - taper;
+        for (var x = x0; x <= x1; x++) {
+          Color col = x < 7
+              ? (((x * 3 + y * 5) % 4 == 0) ? lfHi : lf)
+              : (((x * 2 + y * 3) % 4 == 0) ? lfDp : lfDk);
+          if (x == 7) col = lfHi;
+          if (t.winter && y >= 5 && y <= 15 && x >= x0 + 1 && x <= x1 - 1) {
+            col = x < 8 ? _white : _snowSh;
+          }
+          px.p(x, y, col);
+        }
+      }
+      px.r(2, 17, 12, 2, _gold);
+      px.r(2, 17, 6, 1, _goldHi);
+      px.r(12, 6, 2, 12, _gold);
+      px.r(12, 6, 1, 12, _goldHi);
+      for (final (rx, ry) in const [(4, 7), (9, 9), (4, 13), (10, 14)]) {
+        px.p(rx, ry, flHi);
+        px.p(rx + 1, ry, fl);
+      }
+      _heartCrest(px, 7, 0, t, goldFrame: true);
+      px.outline(_k);
+      _gem(px, 7, 1, t);
+      for (final (lx, ly, r) in const [
+        (13, 8, false),
+        (13, 12, true),
+        (13, 16, false),
+        (7, 19, true),
+        (10, 19, false),
+      ]) {
+        _fairyLight(px, lx, ly, t, rose: r);
+      }
+      if (t.dark) {
+        px.c.glow(9.0, 19.0, 5.5, 5.5, const Color(0xFFFFD688), 0.28, steps: 2);
+      }
+  }
+  _groundShadow(px, 3, 30, 10);
+}
+
+void _heartBenchBack(GPx px, int lv, GardenTime t) {
+  // Arka görünüm (26×22): sırtlık arkası, oturak görünmez.
+  final (_, _, stMd, stDk, _) = _stone(t);
+  final (_, lf, lfDk, _) = _foliage(t);
+  final (flHi, fl, _) = _bloom(t);
+
+  switch (lv) {
+    case 1:
+      for (final x in const [5, 19]) {
+        px.r(x, 10, 2, 11, _woodDk);
+        px.r(x, 10, 1, 11, _wood);
+      }
+      px.r(5, 10, 16, 1, _woodLt);
+      px.r(7, 11, 12, 6, _creamMid);
+      px.r(7, 16, 12, 2, _woodDk);
+      px.r(12, 11, 2, 6, _woodDk);
+      px.r(7, 13, 12, 1, _woodDk);
+      if (t.winter) _snowCap(px, 5, 9, 16);
+      px.outline(_k);
+
+    case 2:
+      px.r(9, 7, 8, 2, _creamMid);
+      px.r(6, 9, 14, 9, _creamMid);
+      px.r(6, 9, 14, 1, _cream);
+      px.r(12, 9, 2, 9, _creamDk);
+      px.r(6, 13, 14, 1, _creamDk);
+      for (final x in const [4, 20]) {
+        px.r(x, 9, 2, 12, _creamDk);
+        px.r(x, 8, 2, 1, _roseDk);
+      }
+      if (t.winter) _snowCap(px, 9, 7, 8);
+      px.outline(_k);
+
+    case 3:
+      _flowerPot(px, 1, 17, t);
+      _flowerPot(px, 21, 17, t);
+      for (final x in const [5, 18]) {
+        px.r(x, 15, 3, 6, stMd);
+        px.r(x + 2, 15, 1, 6, stDk);
+      }
+      px.r(8, 6, 4, 2, _wood);
+      px.r(14, 6, 4, 2, _wood);
+      px.r(6, 8, 14, 10, _woodDk);
+      px.r(8, 9, 10, 6, _wood);
+      px.r(12, 8, 2, 9, _woodDp);
+      if (t.winter) {
+        _snowCap(px, 8, 6, 4);
+        _snowCap(px, 14, 6, 4);
+      }
+      px.outline(_k);
+
+    case 4:
+      px.r(4, 11, 2, 9, _iron);
+      px.r(20, 11, 2, 9, _ironDk);
+      px.r(6, 2, 5, 2, _ironHi);
+      px.r(15, 2, 5, 2, _ironHi);
+      px.r(4, 4, 3, 7, _iron);
+      px.r(19, 4, 3, 7, _ironDk);
+      px.r(10, 4, 2, 2, _iron);
+      px.r(14, 4, 2, 2, _iron);
+      px.r(12, 5, 2, 2, _ironDk);
+      for (final (vx, vy) in const [(5, 5), (19, 5), (9, 3), (15, 3)]) {
+        px.r(vx, vy, 2, 2, lfDk);
+        px.p(vx, vy, fl);
+      }
+      _lanternBody(px, 6, 5, t, gold: false);
+      _lanternBody(px, 17, 5, t, gold: false);
+      px.r(7, 10, 12, 8, _creamDk);
+      px.r(12, 10, 2, 8, _ironDk);
+      px.r(5, 18, 16, 1, _ironDk);
+      if (t.winter) {
+        _snowCap(px, 6, 2, 5);
+        _snowCap(px, 15, 2, 5);
+      }
+      px.outline(_k);
+      _lanternLight(px, 6, 5, t);
+      _lanternLight(px, 17, 5, t);
+
+    default:
+      px.r(2, 19, 22, 2, _mrbDk);
+      for (final x in const [3, 21]) {
+        px.r(x, 8, 2, 11, _mrbMid);
+        px.r(x, 8, 1, 11, _mrb);
+        px.r(x, 8, 2, 1, _goldDk);
+      }
+      px.r(1, 9, 2, 9, _roseDk);
+      px.r(23, 9, 2, 9, _roseDp);
+      px.r(5, 10, 16, 9, _mrbMid);
+      for (var x = 7; x <= 18; x += 3) {
+        px.r(x, 10, 1, 9, _goldDk);
+      }
+      px.ellipse(9.0, 5.5, 4.8, 3.0, lfDk);
+      px.ellipse(17.0, 5.5, 4.8, 3.0, lfDk);
+      px.ellipse(9.0, 4.8, 3.4, 2.0, lf);
+      px.r(5, 8, 16, 1, _goldDk);
+      for (final (rx, ry) in const [(7, 4), (17, 4), (12, 12)]) {
+        px.p(rx, ry, flHi);
+        px.p(rx + 1, ry, fl);
+      }
+      _heartCrest(px, 13, 0, t, goldFrame: true);
+      if (t.winter) {
+        _snowCap(px, 6, 3, 5);
+        _snowCap(px, 15, 3, 5);
+      }
+      px.outline(_k);
+      _gem(px, 13, 1, t);
+      if (t.dark) {
+        _fairyLight(px, 7, 9, t);
+        _fairyLight(px, 13, 9, t, rose: true);
+        _fairyLight(px, 19, 9, t);
+      }
+  }
+  _groundShadow(px, 4, 21, 18);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

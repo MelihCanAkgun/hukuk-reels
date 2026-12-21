@@ -14,7 +14,7 @@
 //               "charm": 1, "ready_at": ms}],   // ready_at > now: boş yuva,
 //                                               // yeni sipariş o an gelir
 //   "farm_gold_today": 20,                // bugün çiftlikten gelen altın
-//   "gold_cap": 300,                      // kFarmGoldDailyCap
+//   "gold_cap": 1000,                     // kFarmGoldDailyCap
 //   "xp": 12,                             // siparişlerden toplam aşk puanı
 //   "gold": 2010,                         // kumbara bakiyesi
 //   // işleme özgü: "gained": {"wheat": 4} (hasat), "paid": 14 (sipariş/

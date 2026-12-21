@@ -112,16 +112,17 @@ test('earn: clamp, daily cap, rollover, idempotency, daily gift', async () => {
   setNow(BASE);
   const {call, earn} = await setup();
   assert.equal((await earn('block', 99999)).data.granted, 150); // olay üst sınırı
-  assert.equal((await earn('subway', 999)).data.granted, 250); // günlük 400'e kalan
+  for (let i=0; i<4; i++) assert.equal((await earn('subway', 999)).data.granted, 400);
+  assert.equal((await earn('subway', 999)).data.granted, 250); // günlük 2000'e kalan
   const r = await earn('subway', 50);
-  assert.deepEqual([r.data.granted, r.data.earned_today, r.data.gold], [0, 400, 400]);
+  assert.deepEqual([r.data.granted, r.data.earned_today, r.data.gold], [0, 2000, 2000]);
   // Öteki oyuncunun sınırı ayrı, ama kumbara ortak.
   const p2 = await earn('tower', 100, 1);
-  assert.deepEqual([p2.data.granted, p2.data.earned_today, p2.data.gold], [100, 100, 500]);
+  assert.deepEqual([p2.data.granted, p2.data.earned_today, p2.data.gold], [100, 100, 2100]);
   // Günlük hediye sınır dışı, günde bir kez.
   assert.equal((await earn('daily', 15)).data.granted, 15);
   assert.equal((await earn('daily', 15)).data.granted, 0);
-  assert.equal((await call('/wallet')).data.earned_today, 400);
+  assert.equal((await call('/wallet')).data.earned_today, 2000);
   // Ertesi gün (Istanbul) sınır yenilenir, hediye de.
   setNow(BASE + 24 * H);
   assert.equal((await earn('subway', 300)).data.granted, 300);
@@ -129,6 +130,16 @@ test('earn: clamp, daily cap, rollover, idempotency, daily gift', async () => {
   assert.equal((await call('/wallet')).data.earned_today, 300);
   // Gün dönümü Istanbul saatiyle: 20:59 UTC hâlâ aynı gün, 21:00 UTC ertesi gün.
   assert.notEqual(istanbulDay(Date.UTC(2026, 11, 9, 20, 59)), istanbulDay(Date.UTC(2026, 11, 9, 21, 0)));
+});
+
+test('kazanç kimliği ödüllerden ve diğer oyuncudan bağımsız, eski tekrarlar güvenli', async () => {
+  const {db,earn} = await setup();
+  db.exec("INSERT INTO wallet_ledger(player,delta,reason,day,at,ref) VALUES(1,7,'earn:block','',0,'legacy-id')");
+  assert.equal((await earn('block',10,0,'legacy-id')).data.granted,7);
+  const results = await Promise.all([0,0,1].map(id => earn('tower',20,id,'glevel-10')));
+  assert.deepEqual(results.map(r => r.data.granted),[20,20,20]);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM wallet_ledger WHERE ref='glevel-10'").get().n,0);
+  assert.equal(db.prepare('SELECT SUM(delta) n FROM wallet_ledger').get().n,47);
 });
 
 test('earn: idempotency id, validation and test identity', async () => {
@@ -141,7 +152,7 @@ test('earn: idempotency id, validation and test identity', async () => {
   assert.equal(b.data.gold, 40); // iki kez eklenmedi
   assert.equal(db.prepare('SELECT COUNT(*) c FROM wallet_ledger').get().c, 1);
   // Sınırdan dolayı 0 verilen istek ertesi gün aynı kimlikle para vermez.
-  await earn('subway', 400);
+  for (let i=0; i<5; i++) await earn('subway', 400);
   const z = await earn('subway', 50, 0, 'zero-id-0001');
   assert.equal(z.data.granted, 0);
   setNow(BASE + 30 * H);

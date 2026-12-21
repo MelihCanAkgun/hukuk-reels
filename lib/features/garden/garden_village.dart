@@ -282,12 +282,10 @@ List<GardenItem> _buildVegetableField(int bedCount, int fieldRows, int extraY) {
     GardenItem('field-hedge-s2', 'hedge', 77, southHedgeY, variant: 0),
     GardenItem('field-hedge-s3', 'hedge', 102, southHedgeY, variant: 1),
     GardenItem('field-hedge-s4', 'hedge', 127, southHedgeY, variant: 0),
-    // Tarla yardımcıları: korkuluk, el arabası, kasalar, balkabakları.
+    // Tarla yardımcıları: korkuluk, el arabası, kasalar.
     const GardenItem('field-scarecrow', 'scarecrow', 42, 192),
     GardenItem('barrow', 'barrow', 184, 278 + extraY),
     const GardenItem('field-crates', 'crates', 184, 146),
-    GardenItem('field-pumpkins-1', 'pumpkins', 66, southHedgeY + 11),
-    GardenItem('field-pumpkins-2', 'pumpkins', 112, southHedgeY + 11),
   ];
 }
 

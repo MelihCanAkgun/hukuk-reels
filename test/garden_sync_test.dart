@@ -141,7 +141,7 @@ void main() {
     expect(const GardenMove('old', 1, 2, 3).toJson().containsKey('dir'), false);
     const bench = GardenItem('bench-1', 'bench', 0, 0);
     final it = applyMoves([bench], sync.moves).single.moved(5, 6);
-    expect((it.dir, it.spec.fw, it.spec.fh), (1, 6, 20));
+    expect((it.dir, it.spec.fw, it.spec.fh), (1, 5, 16));
     transport.remoteMove(const GardenMove('bench-1', 44, 50, 1001, dir: 3));
     await sync.refresh();
     expect(applyMoves([bench], sync.moves).single.dir, 3);

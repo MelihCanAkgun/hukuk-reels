@@ -232,8 +232,10 @@ void main() {
           usedKinds.add(it.kind);
         }
 
-        // Katalogdaki her tür en az bir kez kullanılır.
-        final missingKinds = kGardenKinds.keys.toSet().difference(usedKinds);
+        // Eski dekor kayıtları okunabilir, yeni köyde balkabağı yok.
+        expect(usedKinds, isNot(contains('pumpkins')));
+        final missingKinds = kGardenKinds.keys.toSet().difference(usedKinds)
+          ..remove('pumpkins');
         expect(missingKinds, isEmpty,
             reason: 'Kullanılmayan türler: $missingKinds');
 

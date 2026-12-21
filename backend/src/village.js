@@ -184,8 +184,6 @@ export const VILLAGE_ITEMS = {
   'field-hedge-s3': ['hedge', 1],
   'field-hedge-s4': ['hedge', 0],
   'field-lamp': ['lamp', 0],
-  'field-pumpkins-1': ['pumpkins', 0],
-  'field-pumpkins-2': ['pumpkins', 0],
   'field-rail-fence': ['picketFence', 1],
   'field-scarecrow': ['scarecrow', 0],
   'front-arch': ['gardenArch', 0],

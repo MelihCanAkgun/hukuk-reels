@@ -7,6 +7,8 @@ import 'dart:ui';
 
 import '../../core/utils/pixel_canvas.dart';
 import 'garden_look_art_farm.dart' show kFarmLookKinds, paintFarmBase;
+import 'garden_look.dart' show kTierHeadroom;
+import 'garden_look_art_seats.dart' show paintSeatsLook;
 import 'garden_px.dart';
 import 'garden_shop_kinds.dart';
 import 'garden_time.dart';
@@ -44,6 +46,11 @@ Color _lt(Color c, [double k = .35]) =>
 PixelCanvas paintShopDecor(String kind, int variant, GardenTime t) {
   if (kFarmLookKinds.contains(kind)) return paintFarmBase(kind, t);
   final k = kShopOnlyKinds[kind]!;
+  if (kind == 'heartBench') {
+    final (top, side) = kTierHeadroom[kind]!;
+    return PixelCanvas(k.w, k.h)
+      ..blit(paintSeatsLook(kind, variant, 0, 1, t)!, -side, -top);
+  }
   final px = GPx.size(k.w, k.h, t.soft);
   switch (kind) {
     case 'catTree':
@@ -74,8 +81,6 @@ PixelCanvas paintShopDecor(String kind, int variant, GardenTime t) {
       _hammock(px, t);
     case 'windmill':
       _windmill(px, t);
-    case 'heartBench':
-      _heartBench(px, t);
     case 'heartFlowerBed':
       _heartFlowerBed(px, t);
     case 'bunting':
@@ -649,52 +654,6 @@ void _windmill(GPx px, GardenTime t) {
     px.p(27, 51, _green);
     px.ellipse(6, 53, 2.4, 1.5, const Color(0xFFE0C060));
     px.r(4, 53, 5, 1, const Color(0xFFC0A040));
-  }
-}
-
-const _heart = [
-  '.XX..XX.',
-  'XXXXXXXX',
-  'XXXXXXXX',
-  '.XXXXXX.',
-  '..XXXX..',
-  '...XX...',
-];
-
-void _heartBench(GPx px, GardenTime t) {
-  const paint = Color(0xFFF4E8D8);
-  final heart = _is(t, GardenSeason.spring) ? _pink : _red;
-  // Ayaklar ve oturak.
-  for (final x in [3, 21]) {
-    px.r(x, 12, 2, 5, _woodDk);
-  }
-  px.r(1, 11, 24, 2, _wood);
-  px.r(1, 11, 24, 1, _woodLt);
-  // Sırtlık.
-  px.r(3, 2, 2, 9, _wood);
-  px.r(21, 2, 2, 9, _wood);
-  px.r(3, 2, 20, 1, _woodLt);
-  px.r(5, 3, 16, 7, paint);
-  px.r(5, 9, 16, 1, _dk(paint, .12));
-  for (var y = 0; y < _heart.length; y++) {
-    for (var x = 0; x < 8; x++) {
-      if (_heart[y][x] == 'X') px.p(9 + x, 3 + y, heart);
-    }
-  }
-  px.p(10, 4, _lt(heart));
-  if (t.winter) {
-    _snowCap(px, 3, 1, 20);
-    px.r(2, 10, 9, 1, _snow);
-    px.r(16, 10, 7, 1, _snow);
-    if (t.christmas) {
-      for (var x = 4; x < 22; x += 2) {
-        px.p(x, 2, x % 4 == 0 ? const Color(0xFF2F8A3A) : _red);
-      }
-    }
-  } else if (_is(t, GardenSeason.autumn)) {
-    px.p(6, 10, _leafO);
-    px.p(18, 10, _leafR);
-    px.p(14, 16, _leafY);
   }
 }
 

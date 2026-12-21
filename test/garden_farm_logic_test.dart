@@ -27,9 +27,9 @@ void main() {
     }
   });
   const plot = GardenItem('shop-1', 'cropPlot', 100, 100);
-  const well = GardenItem('well', 'well', 156, 100);
+  const well = GardenItem('well', 'well', 148, 100);
   const shed = GardenItem('woodshed-shed', 'toolShed', 10, 10);
-  const adopted = GardenItem('shop-2', 'well', 164, 100);
+  const adopted = GardenItem('shop-2', 'well', 160, 100);
   const inv = InventoryItem(
       id: 2,
       kind: 'well',
@@ -54,13 +54,13 @@ void main() {
     final items = [
       well,
       adopted,
-      const GardenItem('field', 'scarecrow', 100, 52),
-      const GardenItem('orchard', 'apiary', 144, 100)
+      const GardenItem('field', 'scarecrow', 100, 60),
+      const GardenItem('orchard', 'apiary', 140, 100)
     ];
     expect(
         nearAuras(plot, items, farmLevelOf), ['well', 'scarecrow', 'apiary']);
     expect(
-        nearAuras(plot, [well.moved(156, 101), adopted], farmLevelOf), isEmpty);
+        nearAuras(plot, [well.moved(148, 101), adopted], farmLevelOf), isEmpty);
     expect(nearAuras(plot, [adopted], (_) => 2), ['well']);
   });
   test('Yalnız yerleşimdeki en yüksek kulübe', () {

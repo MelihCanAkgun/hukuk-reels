@@ -511,3 +511,70 @@ List<GardenItem> gardenChainEnds(GardenItem anchor, List<GardenItem> items) {
     ghost.moved(row.first.x - dx, row.first.y - dy)
   ];
 }
+
+/// Çantadan kaldırılan eşya, parmak kalkınca da elde kalır. Yalnız onay
+/// kayda gider. Başarısız kayıt aynı konumdan yeniden denenebilir.
+class GardenPlacement {
+  GardenPlacement(this.edit, this._place, {this.level = 1});
+
+  final GardenEditController edit;
+  final Future<bool> Function(GardenItem) _place;
+
+  /// Çantadaki kaydın görünen seviyesi (yükseltilmiş eşya çantaya kalkınca
+  /// seviyesini korur; önizleme ve etki halkası bu seviyeden çizilir).
+  final int level;
+  bool busy = false;
+
+  GardenItem get item => edit.dragging!.moved(edit.ghostX, edit.ghostY);
+
+  Future<bool> confirm() async {
+    if (busy || !edit.ghostValid || !edit.isDragging) return false;
+    busy = true;
+    try {
+      final ok = await _place(item);
+      if (ok) edit.endDrag();
+      return ok;
+    } finally {
+      busy = false;
+    }
+  }
+}
+
+/// Ayak izleriyle hizala. Görünüşün üst ve yan çizim payı aralık eklemez.
+List<GardenItem> gardenChainCandidates(
+    GardenItem anchor, List<GardenItem> items) {
+  final ghost = GardenItem('shop-ghost', anchor.kind, anchor.x, anchor.y,
+      variant: anchor.variant, dir: anchor.dir);
+  if (anchor.kind != 'picketFence' && anchor.kind != 'hedge') {
+    // Adım ızgaraya (2 birim) yuvarlanır: tek ölçülü yapılar (kümes fh 11)
+    // tek koordinata düşüp sonraki sürüklemede kaymasın.
+    int step(int f) =>
+        (f + 2 + kEditGridSnap - 1) ~/ kEditGridSnap * kEditGridSnap;
+    final dx = step(anchor.spec.fw), dy = step(anchor.spec.fh);
+    return [
+      for (final sign in [1, -1]) ghost.moved(anchor.x + sign * dx, anchor.y),
+      for (final sign in [1, -1]) ghost.moved(anchor.x, anchor.y + sign * dy),
+    ];
+  }
+  final row = gardenRow(anchor, items);
+  final forward = row.last.uid == anchor.uid;
+  final fp = anchor.footprint;
+  final horizontal = ghost.turned(0), vertical = ghost.turned(1);
+  final w = horizontal.spec.fw, h = vertical.spec.fh;
+  // Dönüşü yeni parçanın serbest ucuna bağla.
+  final x = forward
+      ? fp.right - vertical.spec.fw + vertical.spec.fw ~/ 2
+      : fp.left + vertical.spec.fw ~/ 2;
+  final y = forward ? anchor.y : fp.top + horizontal.spec.fh - 1;
+  return [
+    // Uçlar çapanın yönünü korur (arkası dönük sıra arkası dönük sürer).
+    ...gardenChainEnds(anchor, items),
+    if (anchor.dir.isOdd) ...[
+      horizontal.moved(fp.right + w ~/ 2, y),
+      horizontal.moved(fp.left - w + w ~/ 2, y),
+    ] else ...[
+      vertical.moved(x, fp.bottom + h - 1),
+      vertical.moved(x, fp.top - 1),
+    ]
+  ];
+}

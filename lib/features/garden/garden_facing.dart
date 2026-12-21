@@ -48,8 +48,8 @@ class FacingSide {
 /// yan dönünce kapı/ön yüz yana geçer, kalkan duvarı izleyiciye bakar.
 const Map<String, FacingSide> kFacingSides = {
   // ── Oturma / dinlenme ──
-  'bench': FacingSide(12, 28, fw: 6, fh: 20),
-  'heartBench': FacingSide(12, 30, fw: 6, fh: 20),
+  'bench': FacingSide(10, 22, fw: 5, fh: 16),
+  'heartBench': FacingSide(10, 23, fw: 5, fh: 16),
   'swing': FacingSide(14, 36, fw: 8, fh: 22),
   'hammock': FacingSide(12, 44, fw: 4, fh: 36),
   'picnic': FacingSide(14, 32, fw: 10, fh: 28),
@@ -61,7 +61,7 @@ const Map<String, FacingSide> kFacingSides = {
   'sled': FacingSide(10, 22, fw: 6, fh: 14),
   // ── Kare tabanlı yapılar (ölçü aynı, kalkan yüzü görünür) ──
   'catHouse': FacingSide(32, 27, fw: 28, fh: 10),
-  'toolShed': FacingSide(32, 32, fw: 30, fh: 12),
+  'toolShed': FacingSide(38, 36, fw: 32, fh: 13),
   'birdhouse': FacingSide(10, 26, fw: 4, fh: 3),
   'mailbox': FacingSide(9, 16, fw: 4, fh: 3),
   'apiary': FacingSide(12, 16, fw: 11, fh: 5),
