@@ -1628,11 +1628,13 @@ class _GardenScreenState extends State<GardenScreen>
       if (!mounted) return;
       _knownLevel = _progress.progress.value.level;
       _progress.progress.addListener(_onProgress);
-      if (_lands.value.isNotEmpty) {
-        unawaited(showGuide(context, 'lands_bought'));
-      } else if (_knownLevel >= 2) {
+      // Partner arazi almış olsa da tanıtım (tabelalar, sıra) bu oyuncuya
+      // ayrıca gösterilir; alınacak arazi kalmadıysa gerek yok.
+      final owned = _lands.value;
+      if (_knownLevel >= 2 && owned.length < kGardenLands.length) {
         unawaited(showGuide(context, 'lands'));
       }
+      if (owned.isNotEmpty) unawaited(showGuide(context, 'lands_bought'));
     }));
     WalletStore.instance.inventory.addListener(_onInventory);
     WalletStore.instance.gold.addListener(_onGold);
