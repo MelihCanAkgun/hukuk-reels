@@ -1,3 +1,4 @@
+import {checkLand, collectorMul, itemLand, ownedLands, positionSQL} from './lands.js';
 import {FARM_KIND_UNLOCK, FARM_BUILDINGS, farmKindLimit} from './farm_rules.js';
 import {gardenContext, placementSQL} from './progress.js';
 // Ortak kumbara, market, çanta ve bitki sulama. Bakiye wallet_ledger'daki
@@ -159,7 +160,7 @@ async function earnedToday(env, player, day) {
 }
 const itemJson = r => ({id: r.id, kind: r.kind, variant: r.variant, price: r.price, bought_by: r.bought_by, at: r.at,
   placed_uid: r.placed_uid, level: r.level || 1, upgrade_until: r.upgrade_until || null,
-  upgrade_by: r.upgrade_until ? (r.upgrade_by || null) : null, collected_at: r.collected_at || null,
+  upgrade_by: r.upgrade_until ? (r.upgrade_by || null) : null, collected_at: r.collected_at ?? null,
   ...(r.stash_dir ? {stash_dir: r.stash_dir} : {}),
   ...(r.free ? {free: true} : {})});
 const INV_COLS = 'id, kind, variant, price, bought_by, at, placed_uid, level, upgrade_until, upgrade_by, collected_at, free, stash_dir';
@@ -198,20 +199,20 @@ export function investedIn(price, level) {
 
 // ---- Üreticiler (CoC toplayıcıları gibi) ----
 /** tür -> [kaynak, 1. düzeyde saatte altın] (istemcideki kProducers ile aynı). */
-export const PRODUCERS = {apiary: ['honey', 2], fruitTree: ['fruit', 2], cherry: ['fruit', 3]};
+export const PRODUCERS = {hiveTree: ['honey', 2], apiary: ['honey', 2], fruitTree: ['fruit', 2], cherry: ['fruit', 3]};
 /** Depo en çok bu kadar saatlik üretimi tutar; sonra dolu bekler. */
 export const STORE_HOURS = 8;
 /** Üreticilerden günlük toplam (ikiniz ortak; oyun kazancından ayrı). */
 export const COLLECT_DAILY_CAP = 60;
 /** Saatte altın: her düzey yarım kat ekler (1x, 1.5x, 2x). */
-export const produceRate = (kind, level) =>
-  PRODUCERS[kind] ? PRODUCERS[kind][1] * (1 + (Math.max(1, level) - 1) * 0.5) : 0;
-export const storeCap = (kind, level) => Math.round(produceRate(kind, level) * STORE_HOURS);
+export const produceRate = (kind, level, perk) =>
+  PRODUCERS[kind] ? PRODUCERS[kind][1] * (1 + (Math.max(1, level) - 1) * 0.5) * collectorMul(kind, perk) : 0;
+export const storeCap = (kind, level, perk) => Math.round(produceRate(kind, level, perk) * STORE_HOURS);
 /** since..now arasında biriken (tam altın, depo sınırında). */
-export function storedAmount(kind, level, since, now) {
-  const r = produceRate(kind, level);
-  if (!r || !since || now <= since) return 0;
-  return Math.min(storeCap(kind, level), Math.floor((now - since) / HOUR * r));
+export function storedAmount(kind, level, since, now, perk) {
+  const r = produceRate(kind, level, perk);
+  if (!r || since == null || now <= since) return 0;
+  return Math.min(storeCap(kind, level, perk), Math.floor((now - since) * r / HOUR));
 }
 const shownLevel = (row, now) =>
   (row.upgrade_until && row.upgrade_until > now ? (row.level || 1) - 1 : (row.level || 1));
@@ -372,6 +373,7 @@ async function adopt(env, player, data) {
   const [kind, variant] = village;
   if (NOT_ADOPTABLE.has(kind)) fail('Bu eşya çantaya alınamaz.', 409);
   if (!validCoord(x) || !validCoord(y)) fail('Geçersiz konum.');
+  await checkLand(env.DB, x, y);
   const item = SHOP_ITEMS.find(i => i[0] === kind && (i[2] === null || i[2] === variant)) ||
     SHOP_ITEMS.find(i => i[0] === kind);
   if (!item) fail('Bu eşya çantaya alınamaz.', 409);
@@ -387,8 +389,9 @@ async function adopt(env, player, data) {
       await batch(env, [
         env.DB.prepare('INSERT INTO garden_adopted(uid, inv_id, at) VALUES (?, ?, ?)').bind(uid, next, at),
         env.DB.prepare(`INSERT INTO inventory(id, kind, variant, price, bought_by, at, placed_uid, level, collected_at, free)
-          VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, 1)`)
-          .bind(next, kind, variant, item[1], player.id, at, shopUid, PRODUCERS[kind] ? at : null),
+          VALUES (?, ?, ?, ?, ?, ?, ?, 1, COALESCE((SELECT collected_at FROM inventory WHERE placed_uid=?),?), 1)`)
+          .bind(next, kind, variant, item[1], player.id, at, shopUid, uid, PRODUCERS[kind] ? at : null),
+        env.DB.prepare('DELETE FROM inventory WHERE placed_uid=? AND free=1 AND level=1').bind(uid),
         env.DB.prepare(`INSERT OR REPLACE INTO garden_moves(uid, x, y, at, by_player, kind, variant, dir)
           VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, (SELECT dir FROM garden_moves WHERE uid = ?)))`)
           .bind(shopUid, x, y, at, player.id, kind, variant, dir, uid),
@@ -418,7 +421,7 @@ async function upgrade(env, player, data) {
   const row = await env.DB.prepare('SELECT * FROM inventory WHERE id = ?').bind(id).first();
   if (!row) fail('Eşya bulunamadı.', 404);
   checkSelection(row, data);
-  if (!UPGRADABLE.has(row.kind)) fail('Bu eşya yükseltilemez.', 409);
+  if ((row.placed_uid && !row.placed_uid.startsWith('shop-')) || !UPGRADABLE.has(row.kind)) fail('Bu eşya yükseltilemez.', 409);
   const now = Date.now(), level = row.level || 1;
   if (row.upgrade_until && row.upgrade_until > now) fail('Bu eşya zaten yükseltiliyor.', 409);
   if (level >= MAX_LEVEL) fail('Bu eşya en yüksek seviyede.', 409);
@@ -493,24 +496,26 @@ async function collect(env, player, data) {
     if (!p || !isGrown(row.kind, JSON.parse(p.waterings), now)) fail('Ağaç büyüyünce meyve verir.', 409);
   }
   const level = shownLevel(row, now);
-  const stored = storedAmount(row.kind, level, row.collected_at, now);
+  const {position, perk} = await itemLand(env.DB, row.placed_uid);
+  const stored = storedAmount(row.kind, level, row.collected_at, now, perk);
   if (stored < 1) fail('Henüz birikmedi.', 409);
   const day = istanbulDay(now), today = await collectedToday(env, day);
   const amount = Math.min(stored, Math.max(0, COLLECT_DAILY_CAP - today));
   if (amount < 1) fail('Bugünkü hasat sınırı doldu. Yarın yine gel.', 409);
   // Sınır yüzünden alınamayan kısım depoda kalır: collected_at yalnız alınan kadar ilerler.
   const next = amount === stored ? now
-    : Math.round(now - (stored - amount) / produceRate(row.kind, level) * HOUR);
+    : Math.round(now - (stored - amount) / produceRate(row.kind, level, perk) * HOUR);
   const ref = `col-${id}-${row.at}-${row.collected_at}`;
   // Günlük sınır SQL'de de denetlenir: iki partner aynı anda iki ayrı
   // üreticiden toplasa bile gün toplamı sınırı aşmaz.
   const [led, upd] = await batch(env, [
     env.DB.prepare(`INSERT OR IGNORE INTO wallet_ledger(player, delta, reason, day, at, ref)
       SELECT ?1, ?2, ?3, ?4, ?5, ?6
-      WHERE EXISTS (SELECT 1 FROM inventory WHERE id = ?7 AND collected_at = ?8 AND placed_uid IS NOT NULL)
+      WHERE EXISTS (SELECT 1 FROM inventory WHERE id = ?7 AND collected_at = ?8 AND placed_uid = ?10)
+      AND ${positionSQL} IS ?12
       AND (SELECT COALESCE(SUM(delta), 0) FROM wallet_ledger WHERE day = ?4 AND reason LIKE 'collect:%') + ?2 <= ?9
       RETURNING id`).bind(player.id, amount, 'collect:' + row.kind, day, now, ref, id, row.collected_at,
-      COLLECT_DAILY_CAP),
+      COLLECT_DAILY_CAP, row.placed_uid, row.placed_uid, position),
     env.DB.prepare(`UPDATE inventory SET collected_at = ?
       WHERE id = ? AND collected_at = ? AND EXISTS (SELECT 1 FROM wallet_ledger WHERE ref = ? AND at = ?)
       RETURNING ${INV_COLS}`).bind(next, id, row.collected_at, ref, now),
@@ -537,6 +542,7 @@ async function place(env, player, data) {
   const {id, x, y} = data || {};
   if (!Number.isSafeInteger(id)) fail('Geçersiz eşya.');
   if (!validCoord(x) || !validCoord(y)) fail('Geçersiz konum.');
+  await checkLand(env.DB, x, y);
   const uid = 'shop-' + id;
   const meta = await env.DB.prepare('SELECT reset_at FROM garden_meta WHERE id = 1').first();
   const at = Math.max(Date.now(), (meta ? meta.reset_at : 0) + 1);
@@ -596,6 +602,7 @@ export async function walletRoute(env, player, url, method, data) {
       gold: await gold(env),
       earned_today: await earnedToday(env, player.id, istanbulDay(Date.now())),
       collected_today: await collectedToday(env, istanbulDay(Date.now())),
+      lands: await ownedLands(env.DB),
       inventory: inventory.map(itemJson),
       history,
     };

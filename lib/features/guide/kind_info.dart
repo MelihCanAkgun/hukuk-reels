@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../farm/farm_rules.dart';
 import '../garden/garden_growth.dart';
+import '../garden/garden_lands.dart';
 import '../garden/garden_progress.dart';
 import '../garden/garden_shop_kinds.dart';
 import '../shop/collectors.dart';
@@ -10,8 +11,9 @@ import '../shop/upgrades.dart';
 import 'guide_overlay.dart';
 import 'guides.dart';
 
-Future<void> showKindInfo(BuildContext context, String kind, {int level = 1}) =>
-    showGuideInfo(context, kindInfo(kind, level: level));
+Future<void> showKindInfo(BuildContext context, String kind,
+        {int level = 1, LandPerk? perk}) =>
+    showGuideInfo(context, kindInfo(kind, level: level, perk: perk));
 
 class KindInfoButton extends StatelessWidget {
   const KindInfoButton({super.key, required this.onTap});
@@ -54,8 +56,7 @@ const _tips = {
   'catHouse': 'Kedinizin yuvası. İçerideyse kapısını tıklat!',
   'snowman': 'Dokun da biraz kar savuralım!',
   'fruitTree': 'Meyveler birikince dokun, altına dönüşsünler!',
-  'hiveTree':
-      'Dallarında arılar yaşıyor. Bal toplamak için bahçeye arı kutusu koy.',
+  'hiveTree': 'Bal biriktirmeye başlaması için ağacı Çiçekli Yamaç’a taşı.',
   'bench': 'İki kişilik bir mola için ağacın altına koy.',
   'well': 'Yakınına ektiğin tohumlar kendiliğinden sulanır.',
   'barrow': 'Tarlanın yanına koy, hasat köşen tamamlansın.',
@@ -127,7 +128,7 @@ const _tips = {
   'kiddiePool': 'Şemsiyenin yanına bir yaz köşesi kur.',
 };
 
-GuideSpec kindInfo(String kind, {int level = 1}) {
+GuideSpec kindInfo(String kind, {int level = 1, LandPerk? perk}) {
   final l = level.clamp(1, kMaxItemLevel);
   final tip = kind == 'scarecrow'
       ? '${_tips[kind]} $l. seviyede koruduğu her tarladan ${scarecrowBonus(l)} ürün fazla toplarsın.'
@@ -137,12 +138,12 @@ GuideSpec kindInfo(String kind, {int level = 1}) {
     details.add('Seviye $l · Etki yarıçapı ${auraRadius(kind, l)} birim.');
   }
   if (kProducers.containsKey(kind)) {
-    final rate = produceRate(kind, l)
+    final rate = produceRate(kind, l, perk: perk)
         .toString()
         .replaceFirst(RegExp(r'\.0$'), '')
         .replaceAll('.', ',');
     details.add(
-        'Saatte $rate altın birikir, depoda en çok ${storeCap(kind, l)} altın tutulur.');
+        'Saatte $rate altın birikir, depoda en çok ${storeCap(kind, l, perk: perk)} altın tutulur.');
   }
   if (kind == 'barn') {
     details.add(level <= 0
@@ -192,3 +193,38 @@ GuideSpec kindInfo(String kind, {int level = 1}) {
         if (details.isNotEmpty) GuidePage(details.join(' '), point: true),
       ]);
 }
+
+GuideSpec landInfo(GardenLand land) {
+  final tip = switch (land.perk) {
+    LandPerk.meadow =>
+      'Kümesini buraya taşı. Her üretimde fazladan bir yumurta alırsın.',
+    LandPerk.fertile =>
+      'Tarlalarını Verimli Ova’ya taşı. Uzun süren ekinlerde daha çok zaman kazanırsın.',
+    LandPerk.creek =>
+      'Tarlalarını dereye taşı. Kuyunu başka tarlaların yanında kullanabilirsin.',
+    LandPerk.sunny =>
+      'Sık kullandığın üretim yapılarını tepeye taşı. Taş fırınla başlayabilirsin.',
+    LandPerk.orchard =>
+      'Meyve ve kiraz ağaçlarını buraya dik. Daha çok altın da depolarlar.',
+    LandPerk.blossom =>
+      'Tarlalarda çiçekli ekinler yetiştir. Arı kutularını ve kovanlı ağaçları da buraya taşı.',
+  };
+  return GuideSpec(
+      id: 'land_${land.id}',
+      title: land.label,
+      pages: [GuidePage(land.blurb), GuidePage(tip, point: true)]);
+}
+
+Future<void> showLandInfo(BuildContext context, GardenLand land) =>
+    showGuideInfo(context, landInfo(land));
+
+String? landBadge(GardenLand? land, String kind) => switch (land?.perk) {
+      LandPerk.meadow when kind == 'chickenCoop' => 'Çayır +1 yumurta',
+      LandPerk.creek when kind == kCropPlot => 'Dere · Sulu',
+      LandPerk.fertile when kind == kCropPlot => 'Ova +%20',
+      LandPerk.sunny when kLandSunnyKinds.contains(kind) => 'Tepe +%15',
+      LandPerk.blossom when kind == kCropPlot => 'Yamaç · Çiçek +1',
+      LandPerk.blossom when kLandBlossomKinds.contains(kind) => 'Bal +%25',
+      LandPerk.orchard when kLandOrchardKinds.contains(kind) => 'Altın +%25',
+      _ => land?.label,
+    };

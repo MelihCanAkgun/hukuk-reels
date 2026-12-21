@@ -14,7 +14,8 @@
 // Ödül: her seviyeye bir kez 15 + 5×L altın (ikinize ortak, wallet_ledger'da
 // ref 'glevel-<L>' tekil olduğu için iki kez verilmez). Seviye 2..30 toplamı
 // 2755 altın. Puan düşse bile (eşya çantaya alınırsa) alınan ödül geri alınmaz.
-import {istanbulDay} from './wallet.js';
+import {LANDS, landBuyBlocker, ownedLands} from './lands.js';
+import {batch, istanbulDay} from './wallet.js';
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), {status}); };
 
@@ -109,7 +110,7 @@ function summary({charm, xp}, claimed) {
 /** `/garden/progress` (GET), `/garden/progress/claim` (POST {level}). */
 export async function progressRoute(env, player, path, method, data) {
   if (player.id === 0) {
-    if (path === '/garden/progress' && method === 'GET') return {...summary({charm: 0, xp: 0}, []), garden_push: false};
+    if (path === '/garden/progress' && method === 'GET') return {...summary({charm: 0, xp: 0}, []), lands: [], garden_push: false};
     if (method === 'POST') fail('Bu bölüm yalnız kayıtlı oyunculara açıktır.', 403);
     fail('Bulunamadı.', 404);
   }
@@ -117,7 +118,34 @@ export async function progressRoute(env, player, path, method, data) {
   if (!player.active) fail('Önce oyuncu adını kaydet.', 403);
 
   if (path === '/garden/progress' && method === 'GET')
-    return {...summary(await gardenContext(env), await claimedLevels(env)), garden_push: !!player.garden_push};
+    return {...summary(await gardenContext(env), await claimedLevels(env)), lands: await ownedLands(env.DB), garden_push: !!player.garden_push};
+
+  if (path === '/garden/land/buy' && method === 'POST') {
+    const land = LANDS.find(l => l.id === data?.id);
+    if (!land) fail('Geçersiz arazi.');
+    const db = env.DB, now = Date.now(), garden = await gardenContext(env, now);
+    const error = landBuyBlocker(land, {owned: new Set(await ownedLands(db)),
+      gardenLevel: garden.level, gold: await gold(env)});
+    if (error) fail(error, 409);
+    // Komşuluk kalıcı. Değişebilen puan ve bakiye yazma anında da denetlenir.
+    const [paid, , , [balance], rows] = await batch(env, [
+      db.prepare(`INSERT OR IGNORE INTO wallet_ledger(player,delta,reason,day,at,ref)
+        SELECT ?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM garden_lands WHERE id=?)
+        AND (SELECT COALESCE(SUM(delta),0) FROM wallet_ledger)>=?
+        AND (SELECT xp FROM farm_meta WHERE id=1)>=? AND ${placementSQL}=? RETURNING id`)
+        .bind(player.id, -land.price, 'land:'+land.id, istanbulDay(now), now, 'land-'+land.id,
+          land.id, land.price, garden.xp, garden.snapshot),
+      db.prepare('INSERT INTO garden_lands(id,bought_at,bought_by) SELECT ?,?,? WHERE changes()=1')
+        .bind(land.id, now, String(player.id)),
+      db.prepare('UPDATE garden_meta SET rev=rev+1 WHERE id=1 AND changes()=1'),
+      db.prepare('SELECT COALESCE(SUM(delta),0) AS gold FROM wallet_ledger'),
+      db.prepare('SELECT id FROM garden_lands ORDER BY bought_at,id'),
+    ]);
+    const lands = rows.map(r => r.id);
+    if (!paid.length) fail(landBuyBlocker(land, {owned: new Set(lands), gardenLevel: garden.level,
+      gold: balance.gold}) ?? 'Bahçe değişti. Tekrar dene.', 409);
+    return {gold: balance.gold, lands};
+  }
 
   if (path === '/garden/progress/claim' && method === 'POST') {
     const level = data && data.level;

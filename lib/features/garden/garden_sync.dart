@@ -758,10 +758,19 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
       }
       if (r['error'] != null) {
         final status = r['status'];
-        if (status is int && status == 400) {
+        if (status == 400 || status == 409) {
           // Sunucu kalıcı olarak reddetti: kuyruğu tıkamasın.
           if (_pending[move.uid]?.at == move.at) {
             _pending.remove(move.uid);
+            if (status == 409) {
+              // Kilitli araziye iyimser taşıma, eski sunucu konumunu
+              // zaman damgasıyla ezmesin. Sürüm değişmese de tam konumu çek.
+              _moves.remove(move.uid);
+              _rev = null;
+              _epoch++;
+              needRefresh = true;
+              _notify();
+            }
             await _persist();
           }
           continue;

@@ -316,6 +316,29 @@ void main() {
     expect(await s.upgrade(id), contains('Bağlantı'));
   });
 
+  test('Köy toplayıcısı sahiplenilmeden üretir, sahiplenince tek kayıt kalır',
+      () async {
+    final (s, t, _) = await _make();
+    const uid = 'orchard-apiary-1';
+    t.inv.add({
+      'id': 7,
+      'kind': 'apiary',
+      'placed_uid': uid,
+      'free': true,
+      'collected_at': 1
+    });
+    t.now = 42;
+    await s.refresh();
+    final virtual = s.inventory.value.single;
+    expect(virtual.id, isNegative);
+    expect(await s.collect(virtual.id), (6, null));
+    expect(s.inventory.value.single.collectedAt, 42);
+    final (key, error) = await s.adopt(uid, 'apiary', 0, 700, 345);
+    expect(error, isNull);
+    expect(s.inventory.value.single.placedUid, key);
+    expect(s.inventory.value.single.id, isPositive);
+  });
+
   test('üretici: birikim hesabı ve toplama', () async {
     const h = 3600 * 1000;
     expect(storedAmount('apiary', 1, 0 + h, 4 * h), 6);

@@ -3,6 +3,7 @@
 // temizleyen ortak kumbaraya biraz altın kazandırır. Yeri istemci seçer
 // (bahçe yerleşimini o bilir); sunucu sıklığı ve sayıyı sınırlar.
 
+import {checkLand, WORLD_W} from './lands.js';
 import {batch, bumpRev, istanbulDay} from './wallet.js';
 
 /** tür -> temizleme ödülü (istemcideki kObstacleRewards ile aynı). */
@@ -14,7 +15,7 @@ export const OBSTACLE_MAX = 5;
 export const OBSTACLE_EVERY_MS = 6 * 3600 * 1000;
 
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), {status}); };
-// Köyün içi (genişlik 464; yükseklik hediye sırasıyla uzar).
+// Köyün yüksekliği hediye sırasıyla uzar.
 const validCoord = (v, max) => Number.isSafeInteger(v) && v >= 0 && v <= max;
 
 export async function listObstacles(env) {
@@ -27,7 +28,8 @@ export async function spawnObstacle(env, player, data) {
   const {kind, variant, x, y} = data || {};
   if (!Object.hasOwn(OBSTACLE_REWARD, kind)) fail('Geçersiz engel.');
   if (!Number.isSafeInteger(variant) || variant < 0 || variant >= OBSTACLE_VARIANTS) fail('Geçersiz engel.');
-  if (!validCoord(x, 640) || !validCoord(y, 4096)) fail('Geçersiz konum.');
+  if (!validCoord(x, WORLD_W - 1) || !validCoord(y, 4096)) fail('Geçersiz konum.');
+  await checkLand(env.DB, x, y);
   const now = Date.now();
   const row = await env.DB.prepare(`INSERT INTO garden_obstacles(kind, variant, x, y, spawned_at)
     SELECT ?1, ?2, ?3, ?4, ?5

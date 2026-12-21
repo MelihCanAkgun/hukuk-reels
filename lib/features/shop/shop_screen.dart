@@ -4,6 +4,7 @@ import '../farm/farm_icon.dart';
 import '../guide/guide_overlay.dart';
 import '../farm/farm_rules.dart';
 import '../farm/farm_texts.dart';
+import '../garden/garden_lands.dart';
 import '../garden/garden_progress_api.dart';
 import '../garden/garden_facing.dart';
 import 'collectors.dart';
@@ -330,6 +331,7 @@ class _ShopScreenState extends State<ShopScreen> {
     return switch (k) {
       'reward' when v == 'glevel' => 'Bahçe seviyesi ödülü',
       'earn' => _games[v] ?? 'Oyun',
+      'land' => '${kGardenLandById[v]?.label ?? 'Arazi'} alındı',
       'buy' => '${gardenKind(v)?.label ?? v} alındı',
       'sell' => '${gardenKind(v)?.label ?? v} satıldı',
       'upgrade' => '${gardenKind(v)?.label} yükseltildi',

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hukuk_reels/features/garden/garden_lands.dart';
+import 'package:hukuk_reels/features/guide/kind_info.dart';
 import 'package:hukuk_reels/features/garden/garden_upgrade_preview.dart';
 import 'package:hukuk_reels/features/garden/garden_upgrades_panel.dart';
 
@@ -8,6 +10,22 @@ Widget _host(Widget child) => MaterialApp(
     );
 
 void main() {
+  testWidgets('Yamaçtaki arı kutusunun rehberi ve önizlemesi bonusu içerir',
+      (t) async {
+    await t.pumpWidget(_host(const GardenUpgradePreview(
+      name: 'Arı kutusu',
+      kind: 'apiary',
+      from: 1,
+      perk: LandPerk.blossom,
+    )));
+    expect(find.text('Saatte altın 2,5 → 3,75', findRichText: true),
+        findsOneWidget);
+    expect(find.text('Depo 20 → 30', findRichText: true), findsOneWidget);
+    final info = kindInfo('apiary', perk: LandPerk.blossom).pages.last.text;
+    expect(info, contains('Saatte 2,5'));
+    expect(info, contains('20 altın'));
+  });
+
   testWidgets('Korkuluk menzil ve hasat artışını gösterir', (t) async {
     await t.pumpWidget(_host(const GardenUpgradePreview(
       name: 'Korkuluk',

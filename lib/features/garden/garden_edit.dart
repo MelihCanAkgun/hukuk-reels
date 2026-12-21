@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'garden_facing.dart';
 import 'garden_items.dart';
+import 'garden_lands.dart';
 
 /// Uzun basma süresi, sürükleme eşiği, kenar kaydırma marjı ve ızgara adımı.
 const Duration kEditLongPress = Duration(milliseconds: 380);
@@ -130,15 +131,26 @@ bool canPlaceGardenItem(
   List<GardenItem> items, {
   bool winter = true,
   bool anyKind = false,
+  Set<String> owned = const {},
 }) {
   final spec = item.spec;
   if (!spec.movable && !anyKind) return false;
   final fp = item.moved(nx, ny).footprint;
+  final worldW = village.w == kLandBaseW ? kLandWorldW : village.w;
   if (fp.left < kEditBorderMargin ||
       fp.top < kEditBorderMargin ||
-      fp.left + fp.width > village.w - kEditBorderMargin ||
+      fp.left + fp.width > worldW - kEditBorderMargin ||
       fp.top + fp.height > village.h - kEditBorderMargin) {
     return false;
+  }
+  if (fp.right > kLandBaseW || nx >= kLandBaseW) {
+    final footLand = landAt(nx, ny);
+    for (final land in kGardenLands) {
+      if (!owned.contains(land.id) &&
+          (footLand == land || rectsOverlap(fp, land.rect(village.h)))) {
+        return false;
+      }
+    }
   }
   if (rectsOverlap(fp, village.cottageRect)) return false;
   if (rectsOverlap(fp, village.pondRect)) return false;
@@ -222,6 +234,7 @@ class _ItemGlide {
 /// tutunma, geçerlilik, geri kayma (0.25 sn), uzak oyuncu kayması (0.6 sn)
 /// ve bırakma sıçraması.
 class GardenEditController {
+  Set<String> owned = const {};
   GardenItem? _dragging;
   List<GardenItem> _followers = const [];
   double _grabDx = 0, _grabDy = 0;
@@ -258,7 +271,7 @@ class GardenEditController {
     if (lead == null) return false;
     if (_followers.isEmpty) {
       return canPlaceGardenItem(lead, _ghostX, _ghostY, village, items,
-          winter: winter);
+          owned: owned, winter: winter);
     }
     final group = {lead.uid, for (final f in _followers) f.uid};
     final rest = [
@@ -267,12 +280,12 @@ class GardenEditController {
     ];
     final dx = ghostDx, dy = ghostDy;
     if (!canPlaceGardenItem(lead, _ghostX, _ghostY, village, rest,
-        winter: winter)) {
+        owned: owned, winter: winter)) {
       return false;
     }
     for (final f in _followers) {
       if (!canPlaceGardenItem(f, f.x + dx, f.y + dy, village, rest,
-          winter: winter)) {
+          owned: owned, winter: winter)) {
         return false;
       }
     }
@@ -457,13 +470,13 @@ class GardenEditController {
 /// Mevcut yönü atlayarak ilk sığan yönü bulur.
 GardenItem? nextFittingFacing(
     GardenItem it, GardenVillage village, List<GardenItem> items,
-    {required bool winter}) {
+    {required bool winter, Set<String> owned = const {}}) {
   var dir = it.dir;
   for (var n = 1; n < facingCycle(it.kind).length; n++) {
     dir = nextFacing(it.kind, dir);
     final candidate = it.turned(dir);
     if (canPlaceGardenItem(candidate, it.x, it.y, village, items,
-        winter: winter)) {
+        owned: owned, winter: winter)) {
       return candidate;
     }
   }

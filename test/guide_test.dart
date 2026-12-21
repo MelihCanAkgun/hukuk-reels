@@ -177,9 +177,11 @@ void main() {
     });
   }
 
-  test('katalogda 10 rehber var ve sayfalar 1-3 aralığında', () {
+  test('katalogda 12 rehber var ve sayfalar 1-3 aralığında', () {
     const expectedIds = [
       'garden_welcome',
+      'lands',
+      'lands_bought',
       'market',
       'upgrade',
       'farm_plot',

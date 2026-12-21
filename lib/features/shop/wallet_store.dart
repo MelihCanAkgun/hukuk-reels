@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/services/social_bridge.dart';
 import '../garden/garden_items.dart' show GardenMove;
+import '../garden/garden_land_store.dart';
 import '../garden/garden_sync.dart';
 import 'shop_contract.dart';
 
@@ -274,6 +275,7 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
     try {
       final m = jsonDecode(raw);
       if (m is! Map) return;
+      LandStore.instance.merge(m['lands']);
       _srvGold = (m['gold'] as num?)?.toInt() ?? 0;
       _srvToday = (m['today'] as num?)?.toInt() ?? 0;
       _day = (m['day'] as String?) ?? '';
@@ -307,6 +309,7 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
     if (p == null || _disposed) return Future.value();
     final payload = jsonEncode({
       'gold': _srvGold,
+      'lands': LandStore.instance.owned.value.toList(),
       'today': _srvToday,
       'day': _day,
       'dailyDay': _dailyDay,
@@ -345,14 +348,19 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
     if (j is! Map) return null;
     final id = j['id'], kind = j['kind'];
     if (id is! num || kind is! String) return null;
+    // Üreten köy eşyası da yükseltilmeden önce sahiplenilmeli.
+    // Ekran, henüz sahiplenilmemiş kayıtları negatif kimlikten tanır.
+    final uid = j['placed_uid'] as String?;
+    final village =
+        uid != null && !uid.startsWith('shop-') && j['collected_at'] != null;
     return InventoryItem(
-      id: id.toInt(),
+      id: village ? -id.toInt().abs() : id.toInt(),
       kind: kind,
       variant: (j['variant'] as num?)?.toInt() ?? 0,
       price: (j['price'] as num?)?.toInt() ?? 0,
       boughtBy: (j['bought_by'] as num?)?.toInt() ?? 0,
       at: (j['at'] as num?)?.toInt() ?? 0,
-      placedUid: j['placed_uid'] as String?,
+      placedUid: uid,
       stashDir: (j['stash_dir'] as num?)?.toInt() ?? 0,
       level: (j['level'] as num?)?.toInt() ?? 1,
       upgradeUntil: (j['upgrade_until'] as num?)?.toInt(),
@@ -534,7 +542,7 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
       await _ensureLoaded();
       final it = _inv.value.where((i) => i.id == inventoryId).firstOrNull;
       if (it == null) return (0, 'Eşya bulunamadı.');
-      final r = await _transport.collect(inventoryId);
+      final r = await _transport.collect(inventoryId.abs());
       if (r['connected'] == false) {
         return (0, 'Bağlantı yok. İnternet bağlantını kontrol et.');
       }
@@ -642,7 +650,10 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
       final newUid = r['uid'] as String?;
       if (next == null || newUid == null) return (null, 'Eşya alınamadı.');
       _epoch++;
-      _inv.value = [..._inv.value.where((i) => i.id != next.id), next];
+      _inv.value = [
+        ..._inv.value.where((i) => i.id != next.id && i.placedUid != uid),
+        next
+      ];
       _applyGold(r);
       await _persist();
       // Yeni eşya köy kopyasıyla aynı anda yer değiştirir; ardından çekme.
@@ -700,6 +711,7 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
         if (epoch == _epoch) break;
         if (attempt >= 2) return;
       }
+      LandStore.instance.merge(r['lands']);
       _srvGold = (r['gold'] as num?)?.toInt() ?? _srvGold;
       _srvToday = (r['earned_today'] as num?)?.toInt() ?? _srvToday;
       _inv.value = [

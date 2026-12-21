@@ -153,6 +153,20 @@ const List<GuidePage> _kNotificationsPages = [
 
 /// Tüm rehberlerin listesi.
 const List<GuideSpec> kAllGuides = [
+  GuideSpec(id: 'lands', title: 'Doğuda yeni araziler', pages: [
+    GuidePage(
+        'Haritanın doğusunda altı satılık arazi var. Her birinin ayrı bir avantajı var!',
+        point: true),
+    GuidePage(
+        'Tabelaya dokunup fiyatı ve avantajı gör. Uzak parsellere ulaşmak için önce bitişik araziyi alın.'),
+  ]),
+  GuideSpec(id: 'lands_bought', title: 'Bahçeniz büyüdü!', pages: [
+    GuidePage(
+        'Yeni arazi ikinizin de! Bir eşyaya basılı tutup buraya taşı ya da çantadan yenisini koy.',
+        point: true),
+    GuidePage(
+        'Avantajı görmek için eşyaya dokun. Mesela Verimli Ova’da ekinler daha hızlı büyür.'),
+  ]),
   GuideSpec(
     id: 'garden_welcome',
     title: 'Aşk Bahçesi',

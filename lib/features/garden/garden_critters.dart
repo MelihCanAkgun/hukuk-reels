@@ -7,6 +7,7 @@
 import 'dart:math';
 
 import 'garden_world.dart';
+import 'garden_lands.dart';
 
 enum CritterKind {
   duck,
@@ -861,7 +862,11 @@ class GardenCritters {
     }
     b.frame = (b.phase * 9).floor() % 2;
     if (b.state == 0) {
-      final pts = _flowers.isNotEmpty ? _flowers : l.wander;
+      // Kelebekler doğudaki açık çayırlara da uğrasın.
+      final pts =
+          _flowers.isNotEmpty && (l.w <= kLandBaseW || rng.nextInt(4) != 0)
+              ? _flowers
+              : l.wander;
       if (pts.isEmpty) return;
       final p = pts[rng.nextInt(pts.length)];
       b

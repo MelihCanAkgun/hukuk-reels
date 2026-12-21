@@ -1,4 +1,5 @@
 // Ortak çiftlik. Siparişler bitmiş yapı düzeylerine göre hazırlanır.
+import {itemLand, positionSQL} from './lands.js';
 import {batch, istanbulDay} from './wallet.js';
 import {gardenContext, contextSQL, readGarden, placementSQL} from './progress.js';
 import {FARM_RECIPES, FARM_BUILDINGS, RECIPE_BY_ID, GOOD_VALUE, jobMs, jobYield,
@@ -140,21 +141,22 @@ async function start(env, player, {uid, recipe, near}, now, garden) {
   const r = FARM_RECIPES.find(r => r.id === recipe && r.building === row.kind);
   if (!r) fail('Geçersiz tarif.', 400);
   if (garden.level < r.unlock) fail(`Bahçe seviyesi ${r.unlock} gerekli.`);
-  const watered = r.isCrop && near.includes('well');
+  const {position, perk} = await itemLand(env.DB, uid);
+  const watered = r.isCrop && (perk === 'creek' || near.includes('well'));
   const ready = now + jobMs(r, {buildingLevel: row.level, gardenLevel: garden.level,
-    shedLevel: highest(garden, 'toolShed', 1), watered});
+    shedLevel: highest(garden, 'toolShed', 1), watered, perk});
   const guard = r.isCrop ? await nearbyScarecrow(env.DB, uid, now) : null;
   const scarecrowLevel = guard?.level ?? 0;
   const amount = jobYield(r, {buildingLevel: row.level, nearScarecrow: scarecrowLevel > 0, scarecrowLevel,
-    nearApiary: near.includes('apiary')});
+    perk, nearApiary: near.includes('apiary')});
   const db = env.DB, inputs = JSON.stringify(r.inputs);
   const insert = db.prepare(`INSERT OR IGNORE INTO farm_jobs(uid,recipe,started_at,ready_at,watered,yield,by_player,notified)
     SELECT ?,?,?,?,?,?,?,0 FROM inventory WHERE id=? AND placed_uid=? AND kind=? AND level=?
     AND COALESCE(upgrade_until,0)<=? AND ${r.isCrop
       ? '(SELECT COALESCE(SUM(delta),0) FROM wallet_ledger)>=?' : covered} AND ${placementSQL}=?
-    ${guard ? 'AND ' + guardSQL + '=?' : ''} RETURNING uid`)
+    AND ${positionSQL} IS ? ${guard ? 'AND ' + guardSQL + '=?' : ''} RETURNING uid`)
     .bind(uid, recipe, now, ready, +watered, amount, player.id, row.id, uid, row.kind, row.level,
-      now, r.isCrop ? r.seedGold : inputs, garden.snapshot, ...(guard ? [now, uid, guard.snapshot] : []));
+      now, r.isCrop ? r.seedGold : inputs, garden.snapshot, uid, position, ...(guard ? [now, uid, guard.snapshot] : []));
   const job = await paired(env, insert, ok => r.isCrop
     ? db.prepare(`INSERT INTO wallet_ledger(player,delta,reason,day,at,ref)
       SELECT ?,?,'farm:seed',?,?,? WHERE ${ok}`)
@@ -163,6 +165,7 @@ async function start(env, player, {uid, recipe, near}, now, garden) {
   if (!job) {
     if (await db.prepare('SELECT uid FROM farm_jobs WHERE uid=?').bind(uid).first()) fail('Yapı meşgul.');
     if ((await gardenContext(env, now)).snapshot !== garden.snapshot) fail('Bahçe değişti. Tekrar dene.');
+    if ((await itemLand(db, uid)).position !== position) fail('Yapı taşındı. Tekrar dene.');
     if (guard && (await nearbyScarecrow(db, uid, now)).snapshot !== guard.snapshot)
       fail('Tarla ya da korkuluk taşındı. Tekrar dene.');
     fail(r.isCrop ? 'Yeterli altın yok.'  : 'Malzeme yetmiyor.');

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../guide/kind_info.dart';
 import '../garden/garden_shop_kinds.dart';
+import '../garden/garden_lands.dart';
 import '../guide/guide_overlay.dart';
 import 'farm_icon.dart';
 import 'farm_rules.dart';
@@ -12,10 +13,13 @@ const _ink = Color(0xff402816), _leaf = Color(0xff386431);
 // Üç panonun ortak çerçevesi. Kısa ekranda başlık da içerikle kayar.
 Future<void> farmSheet(
     BuildContext context, String icon, String title, WidgetBuilder body,
-    {String? infoKind, int level = 1}) {
+    {bool refreshFarm = true,
+    void Function(BuildContext)? onInfo,
+    String? infoKind,
+    int level = 1}) {
   final store = FarmStore.instance;
   // Her açılışta tazele: eşin yaptığı hasat/teslim hemen görünsün.
-  unawaited(store.refresh());
+  if (refreshFarm) unawaited(store.refresh());
   return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -60,6 +64,8 @@ Future<void> farmSheet(
                                       style: const TextStyle(
                                           fontSize: 21,
                                           fontWeight: FontWeight.bold))),
+                              if (onInfo != null)
+                                KindInfoButton(onTap: () => onInfo(ctx)),
                               if (infoKind != null)
                                 KindInfoButton(
                                     onTap: () => showKindInfo(ctx, infoKind,
@@ -158,6 +164,7 @@ Future<void> showFarmBuildingSheet(BuildContext context,
     required int shedLevel,
     required List<String> near,
     int scarecrowLevel = 1,
+    GardenLand? land,
     bool upgrading = false}) {
   final store = FarmStore.instance;
   final crop = kind == kCropPlot;
@@ -206,11 +213,13 @@ Future<void> showFarmBuildingSheet(BuildContext context,
                   ? 'Malzeme yok'
                   : null;
       final duration = jobMs(r,
+          perk: land?.perk,
           buildingLevel: level,
           gardenLevel: gardenLevel,
           shedLevel: shedLevel,
           watered: near.contains('well'));
       final amount = jobYield(r,
+          perk: land?.perk,
           buildingLevel: level,
           scarecrowLevel: scarecrowLevel,
           nearScarecrow: near.contains('scarecrow'),
@@ -305,6 +314,14 @@ Future<void> showFarmBuildingSheet(BuildContext context,
     }
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (land != null)
+        Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+                onPressed: () => showLandInfo(ctx, land),
+                child: Text(landBadge(land, kind)!,
+                    style: const TextStyle(
+                        color: _leaf, fontWeight: FontWeight.bold)))),
       if (upgrading)
         const Text('Yükseltme sürüyor, bitince üretebilirsin',
             style: TextStyle(color: Color(0xff963a19))),

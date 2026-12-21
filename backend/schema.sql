@@ -376,3 +376,10 @@ CREATE TABLE IF NOT EXISTS garden_pending (
 CREATE INDEX IF NOT EXISTS garden_jobs_due ON farm_jobs(ready_at) WHERE notified=0;
 CREATE INDEX IF NOT EXISTS garden_upgrades_due ON inventory(upgrade_until)
  WHERE upgrade_until IS NOT NULL AND upgrade_notified IS NOT upgrade_until;
+
+-- İki oyuncunun ortak, kalıcı arazileri.
+CREATE TABLE IF NOT EXISTS garden_lands (
+ id TEXT PRIMARY KEY,
+ bought_at INTEGER NOT NULL,
+ bought_by TEXT
+);

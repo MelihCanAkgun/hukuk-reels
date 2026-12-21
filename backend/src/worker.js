@@ -227,7 +227,7 @@ export async function route(request, env, ctx) {
     return json(await weeklyRoute(env, ctx, player, path, request.method, data, deliver));
   }
   // Bahçe Seviyesi (progress.js): misafir boş özet görür, POST 403.
-  if (path === '/garden/progress' || path.startsWith('/garden/progress/')) {
+  if (path === '/garden/land/buy' || path === '/garden/progress' || path.startsWith('/garden/progress/')) {
     const data = request.method === 'POST' ? await body(request) : undefined;
     return json(await progressRoute(env, player, path, request.method, data));
   }

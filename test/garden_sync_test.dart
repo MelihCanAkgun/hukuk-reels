@@ -522,6 +522,25 @@ void main() {
     expect(sync.moves, isEmpty);
   });
 
+  test('Kilitli arazi reddi kuyruğu açar ve sunucu konumunu geri getirir',
+      () async {
+    final transport = _FakeGardenTransport()
+      ..remoteMove(const GardenMove('tree-1', 80, 70, 1000));
+    final sync =
+        GardenSync.forTesting(transport: transport, prefs: await freshPrefs());
+    addTearDown(sync.dispose);
+    await sync.refresh();
+    transport.errorStatus = 409;
+    await sync.save(const GardenMove('tree-1', 500, 70, 2000));
+    expect(sync.pendingCount, 0);
+    transport.errorStatus = null;
+    await pumpEventQueue();
+    await sync.refresh();
+    expect(sync.moves['tree-1']?.x, 80);
+    await sync.save(const GardenMove('tree-2', 90, 70, 3000));
+    expect(transport.serverMoves['tree-2']?.x, 90);
+  });
+
   test('400 drops invalid pending move; concurrent newer move is preserved',
       () async {
     final prefs = await freshPrefs();

@@ -19,6 +19,8 @@ import 'garden_decor_any.dart';
 import 'garden_decor_growth.dart';
 import 'garden_extras.dart';
 import 'garden_items.dart';
+import 'garden_land_art.dart';
+import 'garden_lands.dart';
 import 'garden_look.dart';
 import 'garden_props.dart';
 import 'garden_shop_kinds.dart';
@@ -49,18 +51,29 @@ class GardenLayout {
   GardenLayout(
     this.gifts, {
     this.top = 14,
+    this.owned = const {},
     Map<String, GardenMove> moves = const {},
     GardenVillage? village,
   }) : village = village ?? buildVillage(beds: max(6, ((gifts + 2) ~/ 3) * 3)) {
     horizon = top + 46;
     ground = horizon + 12;
-    w = this.village.w;
+    w = this.village.w == kLandBaseW ? kLandWorldW : this.village.w;
     h = ground + this.village.h;
     items = applyMoves(this.village.items, moves);
     _index();
   }
 
   static const bedW = 28, bedH = 12;
+
+  final Set<String> owned;
+  Rect signRect(GardenLand land) {
+    final r = land.rect(village.h);
+    return Rect.fromCenter(
+        center:
+            Offset(r.left + r.width / 2, ground + r.top + r.height ~/ 2 + 0.0),
+        width: kLandSignW.toDouble(),
+        height: kLandSignH.toDouble());
+  }
 
   final int top, gifts;
   final GardenVillage village;
@@ -74,8 +87,9 @@ class GardenLayout {
   late final List<Point<int>> birdSpots;
 
   /// Aynı köy planı üstüne yeni taşımaları uygular.
-  GardenLayout withMoves(Map<String, GardenMove> moves) =>
-      GardenLayout(gifts, top: top, moves: moves, village: village);
+  GardenLayout withMoves(Map<String, GardenMove> moves, {Set<String>? lands}) =>
+      GardenLayout(gifts,
+          top: top, moves: moves, village: village, owned: lands ?? owned);
 
   void _index() {
     final byUid = <String, GardenItem>{};
@@ -293,7 +307,7 @@ class GardenLayout {
 
   /// [vx],[vy] köy koordinatı yürümek/konmak için boş mu?
   bool isVillageSpotFree(int vx, int vy, {int pad = 2}) {
-    if (vx < 10 || vx > village.w - 10 || vy < 10 || vy > village.h - 10) {
+    if (vx < 10 || vx > w - 10 || vy < 10 || vy > village.h - 10) {
       return false;
     }
     final cr = village.cottageRect;
@@ -375,8 +389,8 @@ class GardenLayout {
       (-12, -12),
     ];
     final free = <Point<int>>[];
-    const cols = 6, rows = 6;
-    final usableW = max(1, village.w - 24);
+    const cols = 10, rows = 6;
+    final usableW = max(1, w - 24);
     final usableH = max(1, village.h - 24);
     for (var r = 0; r < rows; r++) {
       for (var c = 0; c < cols; c++) {
@@ -479,6 +493,9 @@ List<GardenLightString> _fenceStrings(GardenLayout l) {
   if (rightStart + 18 < l.w) {
     list.add(_string(
         rightStart, min(l.w - 6, rightStart + 50), l.horizon + 5, 7, 1.8, 3));
+  }
+  for (var x = kLandBaseW + 6; x < l.w - 54; x += 80) {
+    list.add(_string(x, x + 50, l.horizon + 5, 7, 1.8, 3));
   }
   final leftEnd = l.village.cottageX - 8;
   final leftStart = max(6, leftEnd - 50);
@@ -635,7 +652,18 @@ PixelCanvas paintGardenBackground(GardenLayout l, GardenTime t) {
   // Çit arkası dar şerit + köy zemini (paintTerrain).
   px.r(0, l.horizon + 2, l.w, l.ground - l.horizon - 2,
       _groundColors(t.season).$1);
-  paintTerrain(px, l.village, t, oy: l.ground);
+  paintTerrain(px, l.village, t, oy: l.ground, worldW: l.w);
+  if (l.w == kLandWorldW) {
+    for (final land in kGardenLands) {
+      final r = land.rect(l.village.h);
+      final seed = r.left * 31 + r.top;
+
+      paintLandGround(px, land, r, t, oy: l.ground, seed: seed);
+      if (!l.owned.contains(land.id)) {
+        paintLandLocked(px, land, r, t, oy: l.ground, seed: seed);
+      }
+    }
+  }
   _fence(px, l, t);
   _pond(px, l, t);
   px.blit(paintCottage(t), l.village.cottageX, l.ground - 33);
@@ -1198,6 +1226,13 @@ class GardenArt {
     };
     final plaque = paintPlaque(t).toImage();
     final props = <String, Future<ui.Image>>{
+      for (final land in kGardenLands)
+        for (final ready in [true, false])
+          'land:${land.id}:$ready': () {
+            final px = GPx.size(kLandSignW, kLandSignH, t.shade);
+            paintLandSign(px, land, t, affordable: ready);
+            return px.c.toImage();
+          }(),
       'title': paintTitleBoard(t).toImage(),
       for (var f = 0; f < 2; f++) 'bee$f': paintBee(f).toImage(),
       for (var f = 0; f < 5; f++) 'bird$f': paintBird(f, t).toImage(),

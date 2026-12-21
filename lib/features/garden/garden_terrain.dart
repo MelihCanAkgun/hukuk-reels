@@ -131,9 +131,10 @@ const List<int> _bayer4 = [
 
 /// Köyün zeminini (çim, bölgeler, yollar) [px]'e çizer. Köyün y = 0 satırı
 /// tuvalde [oy] satırına denk gelir; x kaydırması yoktur. Tuvalin genişliği
-/// [GardenVillage.w]'dir. Gölet, yataklar, eşyalar ve gökyüzü BURADA çizilmez.
-void paintTerrain(GPx px, GardenVillage v, GardenTime t, {required int oy}) {
-  final w = v.w;
+/// varsayılan olarak [GardenVillage.w]'dir. Gölet, yataklar, eşyalar ve gökyüzü BURADA çizilmez.
+void paintTerrain(GPx px, GardenVillage v, GardenTime t,
+    {required int oy, int? worldW}) {
+  final w = worldW ?? v.w;
   final h = v.h;
   if (w <= 0 || h <= 0) return;
 

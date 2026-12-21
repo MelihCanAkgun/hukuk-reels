@@ -2,6 +2,8 @@
 // sayılar ve saf işlevler. Orkestra şefinin dosyası; ajanlar DEĞİŞTİRMEZ.
 // Açıklamalar Dart dosyasında.
 
+import {FERTILE_MUL, SUNNY_MUL, SUNNY_KINDS} from './lands.js';
+
 const MIN = 60 * 1000;
 
 /** [id, ad, değer] */
@@ -69,20 +71,22 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // Dart'ın double.round() (sıfırdan uzağa) ile aynı; değerler hep pozitif.
 const round = v => Math.floor(v + 0.5);
 
-export function jobMs(r, {buildingLevel, gardenLevel, shedLevel, watered = false}) {
+export function jobMs(r, {buildingLevel, gardenLevel, shedLevel, watered = false, perk}) {
   let mul = 1 - SHED_PER_LEVEL * clamp(shedLevel, 0, 5);
   mul *= 1 - BLESS_PER_LEVEL * clamp(gardenLevel - 1, 0, 29);
   if (!r.isCrop) mul *= 1 - BUILDING_PER_LEVEL * clamp(buildingLevel - 1, 0, 4);
-  if (r.isCrop && watered) mul *= WATER_MUL;
+  if (r.isCrop && (watered || perk === 'creek')) mul *= WATER_MUL;
+  if (r.isCrop && perk === 'fertile') mul *= FERTILE_MUL;
+  if (perk === 'sunny' && SUNNY_KINDS.has(r.building)) mul *= SUNNY_MUL;
   return Math.max(MIN_JOB_MS, round(r.minutes * MIN * mul));
 }
 export const wateredReadyAt = (readyAt, now) => (readyAt <= now ? readyAt : now + round((readyAt - now) * WATER_MUL));
 
 export const scarecrowBonus = level => Math.ceil(clamp(level, 1, 5) / 2);
-export function jobYield(r, {buildingLevel, nearScarecrow = false, scarecrowLevel = 1, nearApiary = false}) {
-  if (!r.isCrop) return r.out;
+export function jobYield(r, {buildingLevel, nearScarecrow = false, scarecrowLevel = 1, nearApiary = false, perk}) {
+  if (!r.isCrop) return r.out + (perk === 'meadow' && r.building === 'chickenCoop' ? 1 : 0);
   return r.out + Math.trunc(clamp(buildingLevel, 1, 5) / 2) + (nearScarecrow ? scarecrowBonus(scarecrowLevel) : 0)
-    + (nearApiary && r.flowering ? 1 : 0);
+    + (nearApiary && r.flowering ? 1 : 0) + (perk === 'blossom' && r.flowering ? 1 : 0);
 }
 
 export const FARM_AURAS = {well: [48, 12], scarecrow: [40, 16], apiary: [40, 10]};

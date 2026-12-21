@@ -551,3 +551,107 @@ test('sipariş yenilenirken yerleşim değişirse yeni seviye ve yanıt saati ku
   assert.deepEqual([s.orders.length,s.now],[3,BASE+50]);
   assert.equal(db.prepare('SELECT count(*) n FROM farm_orders').get().n,3);
 });
+
+test('Arazi alımı ortak, tek ödemeli, seviyeye ve komşuya bağlı', async () => {
+  const {db, call, fund, beforeBatch} = await setup();
+  const buy = (id, opts) => call('/garden/land/buy', {id}, opts);
+  assert.equal((await buy('meadow',{token:testToken})).status,403);
+  assert.equal((await buy('unknown')).status,400);
+  assert.match((await buy('meadow')).data.error,/seviyesi/);
+  db.exec('UPDATE farm_meta SET xp=225');
+  assert.match((await buy('sunny')).data.error,/Çayır/);
+  assert.match((await buy('meadow')).data.error,/Altın/);
+  fund();
+  beforeBatch(db=>db.exec("INSERT INTO wallet_ledger(player,delta,reason,day,at) VALUES(1,-5000,'test','',0)"));
+  assert.equal((await buy('meadow')).status,409);
+  fund();
+  const both = await Promise.all([buy('meadow'), buy('meadow',{id:1})]);
+  assert.deepEqual(both.map(r=>r.status).sort(),[200,409]);
+  assert.deepEqual(both.find(r=>r.status===200).data,{gold:4600,lands:['meadow']});
+  assert.deepEqual({...db.prepare("SELECT reason,delta FROM wallet_ledger WHERE ref='land-meadow'").get()},
+    {reason:'land:meadow',delta:-400});
+  assert.equal(db.prepare('SELECT rev FROM garden_meta').get().rev,1);
+  assert.equal((await buy('sunny')).data.gold,3200);
+  for (const path of ['/garden/progress','/wallet'])
+    assert.deepEqual((await call(path,undefined,{id:1})).data.lands,['meadow','sunny']);
+});
+
+test('Tarla ve kümes yalnız sahipli arazinin iş başlangıcındaki avantajını alır', async () => {
+  for (const [id,x,y,recipe,amount,watered,mul] of [
+    [null,500,170,'wheat',3,false,1],['fertile',500,170,'wheat',3,false,0.8],
+    ['creek',500,350,'wheat',3,true,0.75],['blossom',650,350,'tomato',4,false,1],
+    ['meadow',500,80,'egg',3,false,1],['sunny',650,80,'egg',2,false,0.85]]) {
+    const {db, place, fund, post} = await setup();
+    const r = rules.RECIPE_BY_ID[recipe];
+    place(r.building);
+    fund();
+    db.exec("UPDATE farm_meta SET xp=225; INSERT INTO farm_goods(good,qty) VALUES('wheat',2)");
+    if (id) db.prepare('INSERT INTO garden_lands(id,bought_at) VALUES(?,1)').run(id);
+    db.prepare("INSERT INTO garden_moves(uid,x,y,at,by_player) VALUES('shop-1',?,?,1,1)").run(x,y);
+    const job = (await post('start',{uid,recipe,near:[]})).jobs[0];
+    assert.equal(job.yield,amount);
+    assert.equal(job.watered,watered);
+    assert.equal(job.ready_at-BASE,Math.round(rules.jobMs(r,{gardenLevel:8,buildingLevel:1,shedLevel:1})*mul));
+  }
+});
+
+test('Kilitli araziye taşıma ve kovanlı ağacın balı', async () => {
+  const {db,call} = await setup();
+  const move = () => call('/garden/move',{uid:'hive-tree',x:650,y:350,at:BASE});
+  assert.equal((await move()).status,409);
+  db.exec("INSERT INTO garden_lands(id,bought_at) VALUES('blossom',1)");
+  assert.equal((await move()).status,200);
+  const [tree] = (await call('/wallet')).data.inventory;
+  setNow(BASE+8*3600000);
+  assert.equal((await call('/shop/collect',{id:tree.id})).data.amount,20);
+  assert.equal((await call('/garden/reset',{})).status,200);
+  assert.deepEqual((await call('/wallet')).data.inventory,[]);
+  assert.deepEqual((await call('/garden/progress')).data.lands,['blossom']);
+});
+
+test('Köy ağacı meyve bahçesinde üretir, sahiplenince birikimi korunur', async () => {
+  const {db,call} = await setup();
+  db.exec("INSERT INTO garden_lands(id,bought_at) VALUES('orchard',1)");
+  const tree = {uid:'orchard-tree-r0c0',x:700,y:200,at:BASE};
+  assert.equal((await call('/garden/move',tree)).data.applied,true);
+  assert.equal((await call('/garden/move',tree)).data.applied,false);
+  const [original] = (await call('/wallet')).data.inventory;
+  assert.equal(original.collected_at,BASE);
+  setNow(BASE+2*3600000);
+  const {data} = await call('/shop/adopt',tree);
+  assert.equal(data.item.collected_at,BASE);
+  assert.equal((await call('/wallet')).data.inventory.length,1);
+  assert.equal((await call('/shop/collect',{id:data.item.id})).data.amount,5);
+  assert.equal((await call('/shop/stash',{uid:data.uid})).status,200);
+});
+
+test('Yer değiştirirken eski arazi avantajıyla iş başlatılamaz', async () => {
+  const {db,call,place,fund,beforeBatch} = await setup();
+  place('cropPlot');
+  fund();
+  db.exec("INSERT INTO garden_lands(id,bought_at) VALUES('fertile',1); INSERT INTO garden_moves(uid,x,y,at,by_player) VALUES('shop-1',500,200,1,1)");
+  beforeBatch(db=>db.exec("UPDATE garden_moves SET x=100 WHERE uid='shop-1'"));
+  assert.equal((await call('/farm/start',wheat)).status,409);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM farm_jobs').get().n,0);
+  assert.equal(db.prepare('SELECT SUM(delta) n FROM wallet_ledger').get().n,5000);
+});
+
+test('Kilitli arazi çanta, bina, toplayıcı, sahiplenme ve engel için kapalı', async () => {
+  const {db, call, place} = await setup();
+  const pos = {x:500,y:400};
+  place('cropPlot');
+  place('apiary',2);
+  db.exec('UPDATE inventory SET placed_uid=NULL');
+  for (const id of [1,2]) {
+    assert.equal((await call('/shop/place',{id,...pos})).status,409);
+    assert.equal((await call('/shop/place',{id,x:100,y:id*80})).status,200);
+    assert.equal((await call('/garden/move',{uid:'shop-'+id,...pos,at:BASE+1})).status,409);
+  }
+  assert.equal((await call('/shop/adopt',{uid:'orchard-apiary-1',...pos})).status,409);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM garden_moves WHERE x=100').get().n,2);
+  const spawn = x => call('/garden/obstacle/spawn',{kind:'weeds',variant:0,x,y:400});
+  assert.equal((await spawn(500)).status,409);
+  assert.equal((await spawn(784)).status,400);
+  db.exec("INSERT INTO garden_lands(id,bought_at) VALUES('creek',1),('blossom',2)");
+  assert.equal((await spawn(700)).status,200);
+});

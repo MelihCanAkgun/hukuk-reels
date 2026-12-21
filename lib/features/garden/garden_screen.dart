@@ -3,7 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:flutter/foundation.dart' show mapEquals, setEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -29,6 +29,9 @@ import '../shop/gold_pill.dart';
 import '../shop/shop_catalog.dart';
 import 'garden_decor_badges.dart';
 import 'garden_level_chip.dart';
+import 'garden_lands.dart';
+import 'garden_land_store.dart';
+import 'garden_land_sheet.dart';
 import 'garden_level_sheet.dart';
 import 'garden_progress_api.dart';
 import 'garden_upgrade_groups.dart';
@@ -166,7 +169,24 @@ class _GardenScreenState extends State<GardenScreen>
       duck: false,
     ),
   );
-  late GardenLayout _layout = GardenLayout(_gifts.length, moves: _syncMoves);
+  final _lands = LandStore.instance.owned;
+  late GardenLayout _layout =
+      GardenLayout(_gifts.length, moves: _syncMoves, owned: _lands.value);
+  GardenLand? _land(GardenItem? it) {
+    if (it == null) return null;
+    final land = landAt(it.x, it.y);
+    return _layout.owned.contains(land?.id) ? land : null;
+  }
+
+  void _landBought(GardenLand land) {
+    if (!mounted) return;
+    final p = _layout.signRect(land).center;
+    _fx.burst(p.dx, p.dy, 18, const [Color(0xffffd86a), Colors.white],
+        spread: 18, up: 12);
+    _sfx('gift_sparkle', p.dx, p.dy);
+    _say('${land.label} artık sizin!');
+    unawaited(showGuide(context, 'lands_bought'));
+  }
 
   /// Taşımalar + market eşyalarının türü (yerel taşıma kaydı türü taşımaz;
   /// türü eşitlemenin parça listesinden tamamlanır).
@@ -353,7 +373,7 @@ class _GardenScreenState extends State<GardenScreen>
         return;
       }
       if (canPlaceGardenItem(it, it.x, it.y, _layout.village, _layout.items,
-              winter: _time.winter) &&
+              owned: _layout.owned, winter: _time.winter) &&
           !_coversPlaque(it)) {
         spot = it;
         best = d.toDouble();
@@ -531,7 +551,7 @@ class _GardenScreenState extends State<GardenScreen>
     return [
       for (final g in gardenChainCandidates(anchor, _layout.items))
         if (canPlaceGardenItem(g, g.x, g.y, _layout.village, _layout.items,
-                winter: _time.winter) &&
+                owned: _layout.owned, winter: _time.winter) &&
             !_coversPlaque(g))
           g
     ];
@@ -729,7 +749,8 @@ class _GardenScreenState extends State<GardenScreen>
         !(_plantStates[uid]?.grown(now) ?? false)) {
       return 0;
     }
-    return storedAmount(i.kind, i.shownLevel(now), i.collectedAt, now);
+    return storedAmount(i.kind, i.shownLevel(now), i.collectedAt, now,
+        perk: _land(_layout.itemByUid(uid))?.perk);
   }
 
   /// Baloncuk çıkacak kadar birikti mi (deponun dörtte biri, en az 2).
@@ -744,7 +765,12 @@ class _GardenScreenState extends State<GardenScreen>
     final n = _stored(uid);
     if (n < 2) return false;
     final i = _invByUid[uid]!;
-    return n >= max(2, storeCap(i.kind, i.shownLevel(_nowMs)) ~/ 4);
+    return n >=
+        max(
+            2,
+            storeCap(i.kind, i.shownLevel(_nowMs),
+                    perk: _land(_layout.itemByUid(uid))?.perk) ~/
+                4);
   }
 
   bool _collecting = false;
@@ -851,6 +877,7 @@ class _GardenScreenState extends State<GardenScreen>
 
   void _openFarm(GardenItem it) {
     showFarmBuildingSheet(context,
+        land: _land(it),
         uid: it.uid,
         kind: it.kind,
         level: _farmLevel(it),
@@ -1038,6 +1065,7 @@ class _GardenScreenState extends State<GardenScreen>
         invs.fold<int>(0, (a, x) => a + upgradeCost(x.price, x.level + 1));
     final dur = upgradeDuration(i.kind, i.price, to);
     return GardenUpgradePreview(
+      perk: _land(it)?.perk,
       name: it.spec.label,
       kind: it.kind,
       variant: it.variant,
@@ -1511,6 +1539,7 @@ class _GardenScreenState extends State<GardenScreen>
     final lv = _progress.progress.value.level;
     if (lv > _knownLevel) {
       _knownLevel = lv;
+      if (mounted && lv >= 2) unawaited(showGuide(context, 'lands'));
       if (mounted) unawaited(showGuide(context, 'level_up'));
     } else if (lv < _knownLevel) {
       _knownLevel = lv;
@@ -1568,6 +1597,8 @@ class _GardenScreenState extends State<GardenScreen>
         }
       }));
     });
+    _edit.owned = _layout.owned;
+    _lands.addListener(_onSyncChanged);
     _fx.relayout(_layout);
     _life.relayout(_layout);
     _critters.relayout(_layout);
@@ -1597,6 +1628,11 @@ class _GardenScreenState extends State<GardenScreen>
       if (!mounted) return;
       _knownLevel = _progress.progress.value.level;
       _progress.progress.addListener(_onProgress);
+      if (_lands.value.isNotEmpty) {
+        unawaited(showGuide(context, 'lands_bought'));
+      } else if (_knownLevel >= 2) {
+        unawaited(showGuide(context, 'lands'));
+      }
     }));
     WalletStore.instance.inventory.addListener(_onInventory);
     WalletStore.instance.gold.addListener(_onGold);
@@ -1671,6 +1707,7 @@ class _GardenScreenState extends State<GardenScreen>
     WalletStore.instance.inventory.removeListener(_onInventory);
     WalletStore.instance.gold.removeListener(_onGold);
     _upTimer?.cancel();
+    _lands.removeListener(_onSyncChanged);
     _sync.changes.removeListener(_onSyncChanged);
     GardenAlerts.instance.remove(_say);
     _farm.state.removeListener(_farmChanged);
@@ -1703,6 +1740,7 @@ class _GardenScreenState extends State<GardenScreen>
         _art = art;
         _spots = _buildSpots(_layout, art.time);
       });
+      if (layout != _layout) _rebakeBackground();
       _ensureSprites();
       if (old != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
@@ -1744,10 +1782,11 @@ class _GardenScreenState extends State<GardenScreen>
       _seenRev = sync.rev;
     }
     final prev = _layout;
-    final next = prev.withMoves(_syncMoves);
+    final next = prev.withMoves(_syncMoves, lands: _lands.value);
     final plantsBefore = Map.of(_growing);
     _refreshPlants(ensure: false);
-    var changed = next.items.length != prev.items.length ||
+    var changed = !setEquals(prev.owned, next.owned) ||
+        next.items.length != prev.items.length ||
         next.items.any((it) => prev.itemByUid(it.uid) == null) ||
         !_sameGrowing(plantsBefore, _growing);
     var catHopped = false;
@@ -1782,6 +1821,7 @@ class _GardenScreenState extends State<GardenScreen>
     }
     if (!changed) return;
     _layout = next;
+    _edit.owned = next.owned;
     if (_placement case final p? when !p.busy) {
       _lift(p.item, _screenToVillage(_dragScreen));
     }
@@ -2530,6 +2570,14 @@ class _GardenScreenState extends State<GardenScreen>
       // Başka bir nesneye dokunuldu: zincir biter (boş zemin bozmaz).
       if (_chainBreaks(p)) _chain = null;
     }
+    for (final land in kGardenLands) {
+      if (!_layout.owned.contains(land.id) &&
+          _layout.signRect(land).inflate(6).contains(p)) {
+        _chain = null;
+        unawaited(showLandSheet(context, land, () => _landBought(land)));
+        return;
+      }
+    }
     final l = _layout, cat = _cat;
     final farmNow = _farm.now();
     for (final job in _farm.state.value.jobs.values) {
@@ -2647,7 +2695,7 @@ class _GardenScreenState extends State<GardenScreen>
 
   void _rotate(GardenItem it) {
     final next = nextFittingFacing(it, _layout.village, _layout.items,
-        winter: _time.winter);
+        owned: _layout.owned, winter: _time.winter);
     if (next == null) {
       _fx.wob(it.uid);
       _say('Döndürecek yer yok');
@@ -2737,6 +2785,7 @@ class _GardenScreenState extends State<GardenScreen>
     final freeBuilders = max(0, kUpgradeBuilders - _busyBuilders);
     // Alt satır yalnız durum bilgisi (öğretici cümle yok; ipuçları bir kez
     // gösterilir).
+    final land = _land(it);
     final String? subtitle;
     if (upgrading) {
       subtitle =
@@ -2746,14 +2795,15 @@ class _GardenScreenState extends State<GardenScreen>
     } else if (inv != null && inv.placed && kProducers.containsKey(it.kind)) {
       final lv = inv.shownLevel(now);
       final honey = kProducers[it.kind]!.$1 == GardenResource.honey;
-      final rate = produceRate(it.kind, lv);
-      final rateText =
-          rate == rate.roundToDouble() ? '${rate.round()}' : '$rate';
+      final rate = produceRate(it.kind, lv, perk: land?.perk);
+      final rateText = rate == rate.roundToDouble()
+          ? '${rate.round()}'
+          : rate.toString().replaceAll('.', ',');
       subtitle = kGrowthSpecs.containsKey(it.kind) &&
               !inv.free &&
               !(_plantStates[uid]?.grown(now) ?? false)
           ? 'Büyüyor'
-          : '${honey ? 'Bal' : 'Meyve'} ${_stored(uid)}/${storeCap(it.kind, lv)}'
+          : '${honey ? 'Bal' : 'Meyve'} ${_stored(uid)}/${storeCap(it.kind, lv, perk: land?.perk)}'
               ' · saatte $rateText';
     } else if (look != null &&
         look.$1 < kMaxItemLevel &&
@@ -2766,11 +2816,16 @@ class _GardenScreenState extends State<GardenScreen>
       subtitle = null;
     }
     return GardenSelectBar(
-      onInfo: () => showKindInfo(context, it.kind, level: _shownLevel(it)),
+      onInfo: () => showKindInfo(context, it.kind,
+          level: _shownLevel(it), perk: land?.perk),
       onRotate:
           !rowOn && facingCycle(it.kind).length > 1 ? () => _rotate(it) : null,
       title: rowOn ? '${it.spec.label} sırası' : it.spec.label,
-      subtitle: subtitle,
+      subtitle: rowOn || land == null
+          ? subtitle
+          : [landBadge(land, it.kind), subtitle]
+              .whereType<String>()
+              .join(' · '),
       level: look?.$1,
       progress: look?.$2,
       onClose: () {
@@ -4151,6 +4206,16 @@ class _GardenPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final l = s._layout, fx = s._fx, edit = s._edit, props = art.props;
     _image(canvas, art.background, 0, 0);
+    for (final land in kGardenLands) {
+      if (l.owned.contains(land.id)) continue;
+      final ready = landBuyBlocker(land,
+              owned: l.owned,
+              gardenLevel: s._progress.progress.value.level,
+              gold: land.price) ==
+          null;
+      final r = l.signRect(land);
+      _image(canvas, props['land:${land.id}:$ready']!, r.left, r.top);
+    }
     final weather = s._weather;
     if (weather.rainbow > 0) {
       _drawRainbow(canvas, l, s._audio.view, weather.rainbow);

@@ -3,7 +3,9 @@
 // öncesindeki eski taşımalar yok sayılır. Ucuz yoklama için tek satırlık
 // sürüm numarası (rev) tutulur.
 
-import {batch, listPlants, waterPlant} from './wallet.js';
+import {checkLand, landAt, collectorMul} from './lands.js';
+import {VILLAGE_ITEMS} from './village.js';
+import {batch, listPlants, waterPlant, SHOP_ITEMS} from './wallet.js';
 import {listObstacles, spawnObstacle, clearObstacle} from './obstacles.js';
 
 const UID_RE = /^[a-z0-9-]{1,48}$/;
@@ -71,8 +73,9 @@ export async function gardenRoute(env, player, url, method, data) {
     // Çantaya alınmış (satırı silinmiş) market eşyasının gecikmiş taşıması onu geri getirmesin.
     if (at <= meta.reset_at) return {rev: meta.rev, applied: false};
 
+    await checkLand(env.DB, x, y);
     // Atomik LWW: yalnızca at > reset_at ve (yoksa ya da at > eski at) yazar.
-    const changed = await env.DB.prepare(`INSERT INTO garden_moves(uid, x, y, at, by_player, dir)
+    const move = env.DB.prepare(`INSERT INTO garden_moves(uid, x, y, at, by_player, dir)
       SELECT ?, ?, ?, ?, ?, ?
       WHERE ? > (SELECT reset_at FROM garden_meta WHERE id = 1)
       AND (? = 0 OR EXISTS (SELECT 1 FROM garden_moves WHERE uid = ?))
@@ -81,14 +84,26 @@ export async function gardenRoute(env, player, url, method, data) {
         dir = COALESCE(excluded.dir, garden_moves.dir)
       WHERE excluded.at > garden_moves.at
       RETURNING uid`)
-      .bind(uid, x, y, at, player.id, dir ?? null, at, uid.startsWith('shop-') ? 1 : 0, uid).first();
-    if (!changed) {
-      const cur = await readMeta(env);
-      return {rev: cur.rev, applied: false};
+      .bind(uid, x, y, at, player.id, dir ?? null, at, uid.startsWith('shop-') ? 1 : 0, uid);
+    const revision = () => env.DB.prepare('UPDATE garden_meta SET rev=rev+1 WHERE id=1 AND changes()=1 RETURNING rev');
+    const writes = [move, revision()];
+    // Köydeki toplayıcı ilk kez uygun araziye taşındığında birikime
+    // başlar. Kimliği sahiplenilene kadar aynı kalır.
+    const village = Object.hasOwn(VILLAGE_ITEMS, uid) && VILLAGE_ITEMS[uid];
+    if (village && collectorMul(village[0], landAt(x,y)?.perk) > 1) {
+      const [kind, variant] = village;
+      const price = SHOP_ITEMS.find(item => item[0] === kind)?.[1] ?? 0;
+      writes.push(env.DB.prepare(`INSERT OR IGNORE INTO inventory(kind,variant,price,bought_by,at,placed_uid,collected_at,free)
+        SELECT ?,?,?,?,?,uid,?,1 FROM garden_moves WHERE uid=? AND changes()=1
+        AND NOT EXISTS (SELECT 1 FROM garden_adopted WHERE uid=?)`)
+        .bind(kind, variant, price, player.id, now, now, uid, uid));
+      // Yeni envanter satırı ayrı bir değişiklik. Taşıyan oyuncunun
+      // GardenSync'i de kendi hareketi dışında kalan bu kaydı çeksin.
+      writes.push(revision());
     }
-    const next = await env.DB.prepare(
-      'UPDATE garden_meta SET rev = rev + 1 WHERE id = 1 RETURNING rev').first();
-    return {rev: next.rev, applied: true};
+    const [, [next], , [inventoryRev] = []] = await batch(env, writes);
+    if (!next) return {rev: (await readMeta(env)).rev, applied: false};
+    return {rev: inventoryRev?.rev ?? next.rev, applied: true};
   }
 
   if (path === '/garden/reset' && method === 'POST') {
@@ -99,12 +114,15 @@ export async function gardenRoute(env, player, url, method, data) {
     const out = await batch(env, [
       env.DB.prepare('DELETE FROM garden_moves'),
       env.DB.prepare('UPDATE garden_obstacles SET cleared_at = ? WHERE cleared_at IS NULL').bind(now),
+      // Köy kopyası başlangıç noktasına döner, ikinci bir çanta eşyası üretme.
+      env.DB.prepare(`DELETE FROM inventory WHERE free=1 AND level=1 AND placed_uid NOT LIKE 'shop-%'
+        AND kind IN ('apiary','hiveTree','cherry','fruitTree')`),
       // Bahçedeki market eşyaları çantaya döner (satın alınanlar kaybolmaz).
       env.DB.prepare('UPDATE inventory SET placed_uid = NULL WHERE placed_uid IS NOT NULL'),
       env.DB.prepare('UPDATE garden_meta SET reset_at = ?, rev = rev + 1 WHERE id = 1 RETURNING rev, reset_at')
         .bind(now),
     ]);
-    const next = out[3][0];
+    const next = out[4][0];
     return {rev: next.rev, reset_at: next.reset_at};
   }
 

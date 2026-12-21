@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import '../farm/farm_rules.dart';
 import '../shop/collectors.dart';
 import '../shop/upgrades.dart';
+import 'garden_lands.dart';
 import 'garden_look.dart';
 import 'garden_time.dart';
 
@@ -27,6 +28,7 @@ class GardenUpgradePreview extends StatelessWidget {
     super.key,
     required this.name,
     this.kind,
+    this.perk,
     this.variant = 0,
     this.dir = 0,
     this.time =
@@ -45,6 +47,7 @@ class GardenUpgradePreview extends StatelessWidget {
 
   /// Tür verilirse her iki seviye paintLook ile ayrı çizilir.
   final String? kind;
+  final LandPerk? perk;
   final int variant, dir;
   final GardenTime time;
 
@@ -86,13 +89,14 @@ class GardenUpgradePreview extends StatelessWidget {
     if (stats.isNotEmpty || k == null || !kProducers.containsKey(k)) {
       return stats;
     }
-    String rate(int l) => produceRate(k, l)
+    String rate(int l) => produceRate(k, l, perk: perk)
         .toString()
         .replaceFirst(RegExp(r'\.0$'), '')
         .replaceAll('.', ',');
     return [
       UpgradeStat('Saatte altın', rate(from), rate(to)),
-      UpgradeStat('Depo', '${storeCap(k, from)}', '${storeCap(k, to)}')
+      UpgradeStat('Depo', '${storeCap(k, from, perk: perk)}',
+          '${storeCap(k, to, perk: perk)}')
     ];
   }
 

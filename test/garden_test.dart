@@ -84,7 +84,8 @@ void main() {
   test('layout builds data-driven village, applies moves and derives spots',
       () {
     final base = GardenLayout(2);
-    expect(base.w, base.village.w);
+    expect(base.w, 784);
+    expect(base.village.w, 464);
     expect(base.h, base.ground + base.village.h);
     expect(base.beds.length, greaterThanOrEqualTo(6));
     expect(base.wander, isNotEmpty);

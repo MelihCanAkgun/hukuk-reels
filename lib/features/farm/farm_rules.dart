@@ -29,6 +29,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
+import '../garden/garden_lands.dart';
+
 const int _min = 60 * 1000;
 
 /// Bir ürün (ambarda tutulan mal).
@@ -198,12 +200,17 @@ int jobMs(
   required int buildingLevel,
   required int gardenLevel,
   required int shedLevel,
+  LandPerk? perk,
   bool watered = false,
 }) {
   var mul = 1 - kShedPerLevel * shedLevel.clamp(0, 5);
   mul *= 1 - kBlessPerLevel * (gardenLevel - 1).clamp(0, 29);
   if (!r.isCrop) mul *= 1 - kBuildingPerLevel * (buildingLevel - 1).clamp(0, 4);
-  if (r.isCrop && watered) mul *= kWaterMul;
+  if (r.isCrop && (watered || perk == LandPerk.creek)) mul *= kWaterMul;
+  if (r.isCrop && perk == LandPerk.fertile) mul *= kLandFertileMul;
+  if (perk == LandPerk.sunny && kLandSunnyKinds.contains(r.building)) {
+    mul *= kLandSunnyMul;
+  }
   return math.max(kMinJobMs, (r.minutes * _min * mul).round());
 }
 
@@ -220,13 +227,18 @@ int jobYield(
   required int buildingLevel,
   bool nearScarecrow = false,
   int scarecrowLevel = 1,
+  LandPerk? perk,
   bool nearApiary = false,
 }) {
-  if (!r.isCrop) return r.out;
+  if (!r.isCrop) {
+    return r.out +
+        (perk == LandPerk.meadow && r.building == 'chickenCoop' ? 1 : 0);
+  }
   return r.out +
       buildingLevel.clamp(1, 5) ~/ 2 +
       (nearScarecrow ? scarecrowBonus(scarecrowLevel) : 0) +
-      (nearApiary && r.flowering ? 1 : 0);
+      (nearApiary && r.flowering ? 1 : 0) +
+      (perk == LandPerk.blossom && r.flowering ? 1 : 0);
 }
 
 // ── Yakınlık (süsler işe yarar) ──

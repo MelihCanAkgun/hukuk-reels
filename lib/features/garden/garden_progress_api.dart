@@ -13,6 +13,7 @@ import '../../core/services/social_bridge.dart';
 import '../farm/farm_state.dart';
 import '../shop/shop_contract.dart' show InventoryItem;
 import '../shop/wallet_store.dart';
+import 'garden_land_store.dart';
 import 'garden_progress.dart';
 
 /// Sunucu iletişim katmanı (testlerde sahte taşıyıcı verilebilir). Yanıtlar
@@ -178,6 +179,7 @@ class GardenProgressStore {
     try {
       final r = await _transport.get();
       if (r['connected'] == false || r['error'] != null) return;
+      LandStore.instance.merge(r['lands']);
       _serverCharm = (r['charm'] as num?)?.toInt() ?? _serverCharm;
       _serverFarmXp = (r['farm_xp'] as num?)?.toInt() ?? _serverFarmXp;
       recompute();
@@ -207,6 +209,7 @@ class GardenProgressStore {
         return (granted: 0, error: '${r['error']}');
       }
       final granted = (r['granted'] as num?)?.toInt() ?? 0;
+      LandStore.instance.merge(r['lands']);
       _serverCharm = (r['charm'] as num?)?.toInt() ?? _serverCharm;
       _serverFarmXp = (r['farm_xp'] as num?)?.toInt() ?? _serverFarmXp;
       _publish(
