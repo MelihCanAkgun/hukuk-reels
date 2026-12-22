@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../core/widgets/pressable.dart';
+import '../shop/gold_coin.dart';
 import 'garden_level_chip.dart' show PixelHeartBadge;
 import 'garden_progress.dart';
 import 'garden_progress_api.dart' show GardenProgress;
@@ -62,21 +63,22 @@ class GardenLevelSheet extends StatefulWidget {
 }
 
 class _GardenLevelSheetState extends State<GardenLevelSheet> {
-  late final ScrollController _scroll;
+  ScrollController? _scroll;
 
-  @override
-  void initState() {
-    super.initState();
-    // Liste ilk alınabilir ödülün (yoksa şimdiki seviyenin) bir satır üstünden açılır.
+  /// Liste ilk alınabilir ödülün (yoksa şimdiki seviyenin) bir satır üstünden
+  /// açılır; son seviyelerde listenin sonunu aşmaz ([room]: görünen boy).
+  ScrollController _scrollFor(double room) {
+    if (_scroll case final c?) return c;
     final p = widget.progress;
     final focus = p.claimable.isNotEmpty ? p.claimable.first : p.level;
-    _scroll = ScrollController(
-        initialScrollOffset: math.max(0, (focus - 3) * _rowH).toDouble());
+    final end = math.max(0.0, (kGardenMaxLevel - 1) * _rowH - room);
+    return _scroll = ScrollController(
+        initialScrollOffset: ((focus - 3) * _rowH).clamp(0.0, end).toDouble());
   }
 
   @override
   void dispose() {
-    _scroll.dispose();
+    _scroll?.dispose();
     super.dispose();
   }
 
@@ -119,19 +121,20 @@ class _GardenLevelSheetState extends State<GardenLevelSheet> {
                   const _Tips(),
                   const Divider(height: 1, thickness: 1, color: _barBg),
                   Flexible(
-                    child: ListView.builder(
-                      controller: _scroll,
-                      padding: EdgeInsets.zero,
-                      shrinkWrap: true,
-                      itemExtent: _rowH,
-                      itemCount: kGardenMaxLevel - 1,
-                      itemBuilder: (context, i) => _LevelRow(
-                        level: i + 2,
-                        progress: p,
-                        claiming: widget.claimingLevel,
-                        onClaim: widget.onClaim,
-                      ),
-                    ),
+                    child: LayoutBuilder(
+                        builder: (context, box) => ListView.builder(
+                              controller: _scrollFor(box.maxHeight),
+                              padding: EdgeInsets.zero,
+                              shrinkWrap: true,
+                              itemExtent: _rowH,
+                              itemCount: kGardenMaxLevel - 1,
+                              itemBuilder: (context, i) => _LevelRow(
+                                level: i + 2,
+                                progress: p,
+                                claiming: widget.claimingLevel,
+                                onClaim: widget.onClaim,
+                              ),
+                            )),
                   ),
                 ],
               ),
@@ -314,7 +317,12 @@ class _LevelRow extends StatelessWidget {
                     ),
                   ),
                 )
-              : Text('Al +$reward', style: _text(11, weight: FontWeight.w700)),
+              : Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text('Al +$reward',
+                      style: _text(11, weight: FontWeight.w700)),
+                  const SizedBox(width: 3),
+                  const GoldCoin(px: 1.2),
+                ]),
         ),
       );
     } else {
@@ -326,6 +334,8 @@ class _LevelRow extends StatelessWidget {
           const SizedBox(width: 2),
           Text('${gardenThresholdOf(level)} puan · +$reward',
               style: _text(10, color: _muted)),
+          const SizedBox(width: 3),
+          const GoldCoin(px: 1.1),
         ],
       );
     }

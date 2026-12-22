@@ -109,4 +109,29 @@ void main() {
     expect((await broken).error, 'Bağlantı kurulamadı.');
     expect(store.busy.value, isNull);
   });
+
+  test('çiftlik yanıtı uçarken yapılan alışın bakiyesini geri almaz', () async {
+    final t = _Transport();
+    final store = FarmStore.forTesting(transport: t, now: () => 1000);
+    final wallet = WalletStore.instance;
+    // Çekme alıştan önce okundu, yanıtı alıştan sonra geldi.
+    final get = store.refresh();
+    wallet.noteServerGold({'gold': 40});
+    t.pending[0].complete(_state(5000, goods: {'egg': 1}, gold: 100));
+    await get;
+    expect(wallet.gold.value, 40);
+    expect(store.state.value.have('egg'), 1);
+    // Araya bir şey girmediyse bakiye çiftlikten güncellenir.
+    final next = store.refresh();
+    t.pending[1].complete(_state(6000, gold: 70));
+    await next;
+    expect(wallet.gold.value, 70);
+    // Tohum ekilirken satış döndü: ekim yanıtı ve geçmiş kaydı da ezmez.
+    final plant = store.start('shop-1', 'wheat');
+    wallet.noteServerGold({'gold': 95});
+    t.pending[2].complete({..._state(7000, gold: 69), 'spent': 1});
+    expect((await plant).error, isNull);
+    await pumpEventQueue();
+    expect(wallet.gold.value, 95);
+  });
 }

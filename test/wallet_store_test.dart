@@ -8,10 +8,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// Sunucuyu taklit eden sahte taşıyıcı: ortak bakiye, idempotent kazanç.
 class _FakeWallet implements WalletTransport {
-  @override
-  Future<Map<String, dynamic>> craft(String kind) async =>
-      const {'connected': false};
-
   int gold = 0, today = 0, nextId = 1;
   bool online = true;
   int? errorStatus;
@@ -68,7 +64,23 @@ class _FakeWallet implements WalletTransport {
         }
     ];
     inv.addAll(items);
+    await beforeReply?.call();
     return {'gold': gold, 'item': items.first, 'items': items};
+  }
+
+  /// Sunucu yazdıktan sonra, yanıt istemciye varmadan önce çalışır.
+  Future<void> Function()? beforeReply;
+  bool loseReply = false;
+
+  @override
+  Future<Map<String, dynamic>> craft(String kind) async {
+    if (!online) return _down;
+    gold -= 10;
+    final row = {'id': nextId++, 'kind': kind, 'variant': 0, 'price': 90};
+    inv.add(row);
+    await beforeReply?.call();
+    if (loseReply) return _down;
+    return {'gold': gold, 'item': row, 'spent': 10, 'wood': 8};
   }
 
   @override
@@ -428,5 +440,33 @@ void main() {
     expect(s.earnedToday.value, 0);
     expect(await s.earn(EarnSource.subway, 100), 100);
     expect(await s.earn(EarnSource.daily, 15), 15);
+  });
+
+  test('alış ve marangoz yanıtından önce çanta tazelenirse eşya iki kez girmez',
+      () async {
+    final (s, t, _) = await _make();
+    t.gold = 500;
+    await s.refresh();
+    // Sunucu işledi, ama yanıt yoldayken başka bir tazeleme çantayı getirdi.
+    t.beforeReply = s.refresh;
+    expect(await s.buy(gnome), isTrue);
+    expect(s.inventory.value.map((i) => i.id), [1]);
+    final (item, error) = await s.craft('logBench');
+    expect(error, isNull);
+    expect(s.inventory.value.map((i) => i.id), [1, item!.id]);
+  });
+
+  test('marangoz yanıtı yolda kaybolursa yapılan eşya çantada görünür',
+      () async {
+    final (s, t, _) = await _make();
+    t.gold = 500;
+    await s.refresh();
+    t.loseReply = true;
+    final (item, error) = await s.craft('logBench');
+    expect(item, isNull);
+    expect(error, isNotNull);
+    await pumpEventQueue();
+    expect(s.inventory.value.single.kind, 'logBench');
+    expect(s.gold.value, 490);
   });
 }

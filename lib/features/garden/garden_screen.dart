@@ -452,6 +452,7 @@ class _GardenScreenState extends State<GardenScreen>
       });
 
   void _lift(GardenItem it, Offset finger) {
+    _glide = Offset.zero;
     _edit.startDrag(it, finger, _layout.village, _layout.items,
         winter: _time.winter);
   }
@@ -767,6 +768,8 @@ class _GardenScreenState extends State<GardenScreen>
   }
 
   late final GardenCat _cat = GardenCat(_layout, rng: _rng);
+  @visibleForTesting
+  GardenCat get debugCat => _cat;
   final _edit = GardenEditController();
 
   GardenArt? _art;
@@ -1245,7 +1248,7 @@ class _GardenScreenState extends State<GardenScreen>
     _stroke = _newStroke(tool, recipe: recipe);
     _strokeGesture = true;
     _suppressTap = true;
-    _fling = Offset.zero;
+    _fling = _glide = Offset.zero;
     _snapT = -1;
     _lpTimer?.cancel();
     if (_hint) _hint = false;
@@ -2883,9 +2886,18 @@ class _GardenScreenState extends State<GardenScreen>
         next.items.any((it) => prev.itemByUid(it.uid) == null) ||
         !_sameGrowing(plantsBefore, _growing);
     var catHopped = false;
+    final renamed = _adoptedNow(prev, next);
     for (final it in next.items) {
       final old = prev.itemByUid(it.uid);
-      if (old == null) continue;
+      if (old == null) {
+        // Yeni konan eşya kedinin üstüne geldiyse kedi içinde kalmasın.
+        if (!it.uid.startsWith('obs-') &&
+            !renamed.containsValue(it.uid) &&
+            _cat.hopAside(next.itemWorldFootprint(it))) {
+          catHopped = true;
+        }
+        continue;
+      }
       if (old.x == it.x &&
           old.y == it.y &&
           old.dir == it.dir &&
@@ -2914,19 +2926,34 @@ class _GardenScreenState extends State<GardenScreen>
     }
     if (!changed) return;
     _layout = next;
+    if (renamed.isNotEmpty) {
+      if (renamed[_sel] case final uid?) _sel = uid;
+      _selRow = {for (final uid in _selRow) renamed[uid] ?? uid};
+    }
     // Seçili eşya kesildi ya da ortak kaldırdı: çubuk ve düğmeler geri gelsin.
     if (_sel case final sel? when next.itemByUid(sel) == null) {
       _sel = null;
       _selRow = const {};
       _trayArm = null;
+    } else if (_selRow.any((uid) => next.itemByUid(uid) == null)) {
+      final left = {
+        for (final uid in _selRow)
+          if (next.itemByUid(uid) != null) uid
+      };
+      _selRow = left.length > 1 ? left : const {};
     }
     _edit.owned = next.owned;
-    if (_placement case final p? when !p.busy) {
-      if (p.moving && next.itemByUid(p.item.uid) == null) {
-        // Öteki oyuncu taşınan eşyayı kaldırdı.
+    if (_edit.dragging case final lead? when !(_placement?.busy ?? false)) {
+      final fromBag = _placement != null && !_placement!.moving;
+      if (!fromBag &&
+          [lead, ..._edit.followers]
+              .any((it) => next.itemByUid(it.uid) == null)) {
+        // Öteki oyuncu elde tutulan eşyayı (ya da sıranın bir parçasını)
+        // kaldırdı: bırakınca kaydedilip geri gelmesin.
         _edit.cancelDrag();
         _placement = null;
         _pressPointer = null;
+        _gPointers = 0;
       } else {
         _edit.revalidate(next.village, next.items, winter: _time.winter);
       }
@@ -2945,6 +2972,27 @@ class _GardenScreenState extends State<GardenScreen>
     }
     setState(() {});
     _rebakeBackground();
+  }
+
+  /// Köy eşyası çantaya alınınca yerine aynı yerde yeni kimlikli kopyası gelir
+  /// (eski kimlik → yenisi); seçim onunla sürer.
+  static Map<String, String> _adoptedNow(GardenLayout prev, GardenLayout next) {
+    final out = <String, String>{};
+    for (final it in next.items) {
+      if (!it.uid.startsWith('shop-') || prev.itemByUid(it.uid) != null) {
+        continue;
+      }
+      for (final old in prev.itemsOfKind(it.kind)) {
+        if (!old.uid.startsWith('shop-') &&
+            old.variant == it.variant &&
+            old.x == it.x &&
+            old.y == it.y &&
+            next.itemByUid(old.uid) == null) {
+          out[old.uid] = it.uid;
+        }
+      }
+    }
+    return out;
   }
 
   static bool _sameGrowing(
@@ -3155,7 +3203,10 @@ class _GardenScreenState extends State<GardenScreen>
       }
       _pan = _clamp(Offset(size.width / 2 - cx * _u, -topY * _u), _u);
     } else {
-      // Ekran döndü: ortadaki nokta ortada kalır.
+      // Ekran döndü: ortadaki nokta ortada kalır. Eski boya göre süren
+      // yakınlaşma ve kaydırma yeni sınırların dışına götürmesin.
+      _fling = _glide = Offset.zero;
+      _snapT = -1;
       _u = _crisp(_u.clamp(_minU, _maxU));
       _pan = _clamp(Offset(size.width / 2, size.height / 2) - center * _u, _u);
     }
@@ -3352,7 +3403,8 @@ class _GardenScreenState extends State<GardenScreen>
     final hit = _findMovableAt(at);
     // Olgun ya da susuz tarladan başlayan sürükleme kamerayı değil aracı
     // hareket ettirir; basılı tutmak yine taşır.
-    if (_chain == null) {
+    // Çapası kaldırılmış zincirin hayaleti yoktur, aracı da engellemez.
+    if (_chain == null || _chainGhosts().isEmpty) {
       if (_farmTarget(hit, at) case final it?) _strokeArm = _toolFor(it);
     }
     _pressOnSel = hit != null &&
@@ -3502,7 +3554,8 @@ class _GardenScreenState extends State<GardenScreen>
     );
     if (!started) return false;
     _suppressTap = true;
-    _fling = Offset.zero;
+    // Seçilirken başlayan kaydırma da durur; yoksa bırakınca sürerdi.
+    _fling = _glide = Offset.zero;
     _snapT = -1;
     _audio.play(
       'heart_pop',
@@ -3519,7 +3572,7 @@ class _GardenScreenState extends State<GardenScreen>
   GardenItem? _obstacleAt(Offset world) {
     GardenItem? best;
     for (final it in _layout.items) {
-      if (!it.uid.startsWith('obs-')) continue;
+      if (!it.uid.startsWith('obs-') || _clearing.contains(it.uid)) continue;
       final r = _layout.itemRect(it).inflate(3);
       if (r.contains(world)) best = it;
     }
@@ -3652,7 +3705,8 @@ class _GardenScreenState extends State<GardenScreen>
   GardenItem? _findMovableAt(Offset world) {
     final hits = <(GardenItem, double, Offset)>[];
     for (final it in _layout.items) {
-      if (!it.spec.movable) continue;
+      // Kesilen eşya yanıt gelene dek görünmez; seçilmez, taşınmaz.
+      if (!it.spec.movable || _clearing.contains(it.uid)) continue;
       if (!_time.winter && it.kind == 'snowman') continue;
       final vf = _edit.visualVillageFoot(it);
       final s = lookBox(it.kind, it.dir);

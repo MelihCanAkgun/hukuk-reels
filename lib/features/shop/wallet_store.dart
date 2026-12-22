@@ -468,6 +468,10 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
     _publish();
   }
 
+  /// Bakiyeyi ya da çantayı değiştiren her yanıtta artar ([noteServerGold]
+  /// çağıran, isteği uçarken araya giren işlemi bununla görür).
+  int get revision => _epoch;
+
   /// Çiftlik gibi başka uçlardan gelen güncel bakiyeyi işler (geçmişe
   /// yazmaz; kazancı geçmişe işlemek için [noteServerGain]).
   void noteServerGold(Map<String, dynamic> r) => _applyGold(r);
@@ -505,11 +509,15 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
       await _prepare();
       final r = await _transport.craft(kind);
       if (r['connected'] == false) return (null, 'Bağlantı yok.');
-      if (r['error'] != null) return (null, '${r['error']}');
+      if (r['error'] != null) {
+        // Yanıt yolda kaybolduysa eşya yapılmış olabilir: çanta doğruyu göstersin.
+        unawaited(refresh());
+        return (null, '${r['error']}');
+      }
       final item = _itemFromJson(r['item']);
       if (item == null) return (null, 'Yapılamadı. Tekrar dene.');
       _epoch++;
-      _inv.value = [..._inv.value, item];
+      _addItems([item]);
       _applyGold(r);
       final spent = (r['spent'] as num?)?.toInt() ?? 0;
       if (spent > 0) _addHistory(-spent, 'craft:$kind');
@@ -518,6 +526,16 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
     } catch (_) {
       return (null, 'Bağlantı yok.');
     }
+  }
+
+  /// Yanıt yoldayken bitmiş bir tazeleme eşyayı zaten getirmiş olabilir.
+  void _addItems(List<InventoryItem> items) {
+    final ids = {for (final i in items) i.id};
+    _inv.value = [
+      for (final i in _inv.value)
+        if (!ids.contains(i.id)) i,
+      ...items,
+    ];
   }
 
   void _addHistory(int delta, String reason) {
@@ -541,7 +559,7 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
       ];
       if (bought.isEmpty) return false;
       _epoch++;
-      _inv.value = [..._inv.value, ...bought];
+      _addItems(bought);
       _applyGold(r);
       _addHistory(-bought.fold<int>(0, (a, i) => a + i.price),
           'buy:${bought.first.kind}');
@@ -671,7 +689,7 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
               : i
       ];
       await _persist();
-      await GardenSync.instance.refresh();
+      await GardenSync.instance.refreshAfterWrite();
       return true;
     } catch (_) {
       return false;
@@ -730,7 +748,7 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
               : i
       ];
       await _persist();
-      await GardenSync.instance.refresh();
+      await GardenSync.instance.refreshAfterWrite();
       return true;
     } catch (_) {
       return false;

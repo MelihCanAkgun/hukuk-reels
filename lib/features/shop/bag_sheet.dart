@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/widgets/pixel_text.dart';
+import '../farm/farm_sheet_kit.dart' show farmToast;
 import '../garden/garden_growth.dart';
 import '../garden/garden_shop_kinds.dart';
 import 'gold_amount.dart';
@@ -156,6 +157,48 @@ class _BagRow extends StatelessWidget {
     // fidandır.
     final growth = kGrowthSpecs[item.kind];
     final grows = growth != null && (!item.free || item.sapling);
+    final name = Text(
+        grows
+            ? '${gardenKind(item.kind)?.label ?? item.kind} '
+                '${growth.stages >= 4 ? 'fidanı' : 'tohumu'}'
+            : gardenKind(item.kind)?.label ?? item.kind,
+        style: const TextStyle(
+            fontFamily: _font,
+            fontFamilyFallback: ['Inter'],
+            fontSize: 16,
+            fontWeight: FontWeight.w700,
+            color: _ink));
+    final place =
+        onPlace == null ? null : woodButton('KOY', onPlace!, primary: true);
+    final sell =
+        woodButton(back > 0 ? 'SAT ${formatGold(back)}' : 'KALDIR', () async {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(
+          title: Text(back > 0 ? 'Satılsın mı?' : 'Kaldırılsın mı?'),
+          content: GoldText(back > 0
+              ? '${formatGold(back)} altın geri alırsın.'
+              : 'Altın vermez, geri gelmez.'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(d, false),
+                child: const Text('Vazgeç')),
+            FilledButton(
+                onPressed: () => Navigator.pop(d, true),
+                child: Text(back > 0 ? 'Sat' : 'Kaldır')),
+          ],
+        ),
+      );
+      if (ok != true) return;
+      final sold = await WalletStore.instance.sell(item.id);
+      if (!sold && context.mounted) {
+        farmToast(
+            context,
+            back > 0
+                ? 'Satılamadı. Tekrar dene.'
+                : 'Kaldırılamadı. Tekrar dene.');
+      }
+    }, coin: back > 0);
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(8),
@@ -205,47 +248,33 @@ class _BagRow extends StatelessWidget {
         ]),
         const SizedBox(width: 10),
         Expanded(
-          child: Text(
-              grows
-                  ? '${gardenKind(item.kind)?.label ?? item.kind} '
-                      '${growth.stages >= 4 ? 'fidanı' : 'tohumu'}'
-                  : gardenKind(item.kind)?.label ?? item.kind,
-              style: const TextStyle(
-                  fontFamily: _font,
-                  fontFamilyFallback: ['Inter'],
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: _ink)),
-        ),
-        if (onPlace != null) ...[
-          SizedBox(
-              width: 82, child: woodButton('KOY', onPlace!, primary: true)),
-          const SizedBox(width: 6),
-        ],
-        SizedBox(
-          width: 82,
-          child: woodButton(back > 0 ? 'SAT ${formatGold(back)}' : 'KALDIR',
-              () async {
-            final ok = await showDialog<bool>(
-              context: context,
-              builder: (d) => AlertDialog(
-                title: Text(back > 0 ? 'Satılsın mı?' : 'Kaldırılsın mı?'),
-                content: GoldText(back > 0
-                    ? '${formatGold(back)} altın geri alırsın.'
-                    : 'Altın vermez, geri gelmez.'),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(d, false),
-                      child: const Text('Vazgeç')),
-                  FilledButton(
-                      onPressed: () => Navigator.pop(d, true),
-                      child: Text(back > 0 ? 'Sat' : 'Kaldır')),
-                ],
-              ),
-            );
-            if (ok == true) await WalletStore.instance.sell(item.id);
-          }, coin: back > 0),
-        ),
+            child: LayoutBuilder(
+                // Dar ekranda ya da büyük yazıda ad üstte, düğmeler altında:
+                // ad harf harf bölünmesin.
+                builder: (_, box) => box.maxWidth - (place == null ? 88 : 176) <
+                        MediaQuery.textScalerOf(context).scale(80)
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                            name,
+                            const SizedBox(height: 6),
+                            Row(children: [
+                              if (place != null) ...[
+                                Expanded(child: place),
+                                const SizedBox(width: 6),
+                              ],
+                              Expanded(child: sell),
+                            ])
+                          ])
+                    : Row(children: [
+                        Expanded(child: name),
+                        if (place != null) ...[
+                          const SizedBox(width: 6),
+                          SizedBox(width: 82, child: place),
+                        ],
+                        const SizedBox(width: 6),
+                        SizedBox(width: 82, child: sell),
+                      ]))),
       ]),
     );
   }

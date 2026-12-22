@@ -71,7 +71,8 @@ class _CarpenterState extends State<_Carpenter> {
       return;
     }
     widget.onMade(item);
-    Navigator.pop(context);
+    // Sayfa bu arada kapatıldıysa altındaki bahçeyi kapatma.
+    if (ModalRoute.of(context)?.isCurrent == true) Navigator.pop(context);
   }
 
   @override

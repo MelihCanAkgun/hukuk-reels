@@ -668,6 +668,91 @@ void main() {
       expect(again.plants['shop-1']!.waterings.length, 2);
     });
   });
+
+  group('Uçuştaki eski çekme yerel sonucu geri almaz:', () {
+    // Çekme sunucuda işlemden önce okur, yanıtı işlemden sonra gelir.
+    late _StaleFetchTransport t;
+    late GardenSync sync;
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      t = _StaleFetchTransport();
+      sync = GardenSync.forTesting(
+          transport: t, prefs: await SharedPreferences.getInstance());
+      addTearDown(sync.dispose);
+      await sync.refresh();
+    });
+
+    test('kesilen köy ağacı, engel ve market eşyası geri gelmez', () async {
+      for (final (uid, stillThere) in <(String, bool Function())>[
+        ('oak-1', () => !sync.adopted.contains('oak-1')),
+        ('obs-7', () => sync.obstacles.isNotEmpty),
+        ('shop-3', () => sync.shopPieces.isNotEmpty),
+      ]) {
+        final gate = t.gate = Completer<void>();
+        t.bump();
+        final stale = sync.refresh();
+        await pumpEventQueue();
+        await sync.cut(uid);
+        expect(stillThere(), isFalse, reason: uid);
+        t.gate = null;
+        var flicker = false;
+        void watch() => flicker |= stillThere();
+        sync.changes.addListener(watch);
+        gate.complete();
+        await stale;
+        sync.changes.removeListener(watch);
+        expect(flicker || stillThere(), isFalse, reason: uid);
+      }
+    });
+
+    test('gönderilemeyen taşıması bekleyen eşya kesilince taşıma da düşer',
+        () async {
+      for (final uid in ['shop-3', 'oak-1']) {
+        t.offline = true;
+        await sync.save(GardenMove(uid, 40, 41, 20));
+        expect(sync.pendingCount, 1, reason: uid);
+        await sync.cut(uid);
+        expect(sync.pendingCount, 0, reason: uid);
+        t.offline = false;
+        await sync.refresh();
+        expect(t.saved, isEmpty, reason: uid);
+      }
+    });
+
+    test('sahiplenilen eşya kaybolmaz, temizlenen engel dönmez', () async {
+      final gate = t.gate = Completer<void>();
+      t.bump();
+      final stale = sync.refresh();
+      await pumpEventQueue();
+      t.state['adopted'] = ['bench-1'];
+      (t.state['moves'] as List).add(_shopMove('shop-9', 'bench'));
+      t.bump();
+      sync.markAdopted('bench-1',
+          shop: const GardenMove('shop-9', 5, 5, 9, kind: 'bench', variant: 0));
+      await sync.clearObstacle(7);
+      t.gate = null;
+      gate.complete();
+      await stale;
+      expect(sync.adopted, contains('bench-1'));
+      expect(sync.shopPieces, contains('shop-9'));
+      expect(sync.obstacles, isEmpty);
+    });
+
+    test('yerleştirmeden sonraki çekme eski yanıta katılmaz', () async {
+      final gate = t.gate = Completer<void>();
+      t.bump();
+      final stale = sync.refresh();
+      await pumpEventQueue();
+      // Sunucu eşyayı koydu; kumbara yerleşimi çekmek istiyor.
+      (t.state['moves'] as List).add(_shopMove('shop-9', 'bench'));
+      t.bump();
+      t.gate = null;
+      final after = sync.refreshAfterWrite();
+      gate.complete();
+      await Future.wait([stale, after]);
+      expect(sync.shopPieces, contains('shop-9'));
+    });
+  });
 }
 
 class _ShopTransport extends GardenTransport {
@@ -692,4 +777,75 @@ class _ShopTransport extends GardenTransport {
     watered.add(uid);
     return waterReply;
   }
+}
+
+Map<String, Object> _shopMove(String uid, String kind) => {
+      'uid': uid,
+      'x': 5,
+      'y': 5,
+      'at': 9,
+      'kind': kind,
+      'variant': 0,
+    };
+
+/// Yanıtı isteğin geldiği andaki durumdan üretir, [gate] açılınca verir.
+class _StaleFetchTransport extends GardenTransport {
+  int rev = 1;
+  Completer<void>? gate;
+  final state = <String, Object>{
+    'reset_at': 0,
+    'moves': [_shopMove('shop-3', 'oak')],
+    'adopted': <String>[],
+    'obstacles': [
+      {'id': 7, 'kind': 'weeds', 'variant': 0, 'x': 9, 'y': 9}
+    ],
+  };
+  void bump() => rev++;
+
+  @override
+  Future<Map<String, dynamic>> fetch({int? rev}) async {
+    final Map<String, dynamic> r = rev == this.rev
+        ? {'rev': rev, 'same': true}
+        : jsonDecode(jsonEncode({...state, 'rev': this.rev}))
+            as Map<String, dynamic>;
+    if (gate != null) await gate!.future;
+    return r;
+  }
+
+  @override
+  Future<Map<String, dynamic>> cut(String uid) async {
+    if (uid.startsWith('obs-')) {
+      state['obstacles'] = const [];
+    } else if (uid.startsWith('shop-')) {
+      state['moves'] = [
+        for (final m in state['moves'] as List)
+          if ((m as Map)['uid'] != uid) m
+      ];
+    } else {
+      state['adopted'] = [...state['adopted'] as List, uid];
+    }
+    bump();
+    return {'gold': 1, 'rev': rev};
+  }
+
+  @override
+  Future<Map<String, dynamic>> obstacle(
+      String op, Map<String, Object> body) async {
+    state['obstacles'] = const [];
+    bump();
+    return {'gold': 1, 'amount': 2};
+  }
+
+  /// true: kaydetme isteği ağa takılır.
+  bool offline = false;
+  final saved = <String>[];
+  @override
+  Future<Map<String, dynamic>> saveMove(GardenMove move) async {
+    if (offline) return {'connected': false};
+    saved.add(move.uid);
+    return {'rev': rev, 'applied': true};
+  }
+
+  @override
+  Future<Map<String, dynamic>> reset() async => {'rev': rev, 'reset_at': 0};
 }

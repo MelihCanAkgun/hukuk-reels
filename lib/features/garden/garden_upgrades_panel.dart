@@ -550,14 +550,22 @@ class _SuggestionRow extends StatelessWidget {
                                     ]),
                           child: FittedBox(
                               fit: BoxFit.scaleDown,
-                              child: Text(action,
-                                  style: _style(
-                                      disabled ? 11 : 13,
-                                      disabled
-                                          ? _red
-                                          : busy
-                                              ? _ink
-                                              : Colors.white)))))
+                              child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(action,
+                                        style: _style(
+                                            disabled ? 11 : 13,
+                                            disabled
+                                                ? _red
+                                                : busy
+                                                    ? _ink
+                                                    : Colors.white)),
+                                    if (busy) ...const [
+                                      SizedBox(width: 3),
+                                      GoldCoin(px: 1.4)
+                                    ],
+                                  ]))))
               ]))
         ]));
   }

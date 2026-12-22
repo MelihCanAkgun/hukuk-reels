@@ -257,7 +257,7 @@ class _Option extends StatelessWidget {
               selected: selected,
               tap: onTap,
               margin: EdgeInsets.zero,
-              padding: const EdgeInsets.all(8)),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8)),
           if (selected)
             const Positioned(
                 right: 4,

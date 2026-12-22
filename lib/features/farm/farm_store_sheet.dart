@@ -46,7 +46,10 @@ class _StockState extends State<_Stock> {
     final result = await store.sell(good, n);
     if (!mounted) return;
     farmToast(context, result.error ?? '+${result.paid} altın');
-    if (result.error == null) setState(() => selected = null);
+    // Yanıt beklenirken başka ürün seçildiyse o seçim kalır.
+    if (result.error == null && selected == good) {
+      setState(() => selected = null);
+    }
   }
 
   void _upgrade(int barnLevel) {
@@ -173,8 +176,10 @@ class _StockState extends State<_Stock> {
                   children: [
                 Text('$have odun',
                     style: const TextStyle(fontWeight: FontWeight.bold)),
-                const Text('Yer kaplamaz',
-                    style: TextStyle(fontSize: 13, color: kFarmSoft)),
+                const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('Yer kaplamaz',
+                        style: TextStyle(fontSize: 13, color: kFarmSoft))),
               ])),
           if (widget.onCarpenter case final go?) ...[
             const SizedBox(width: 8),

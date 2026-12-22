@@ -134,20 +134,27 @@ class _ShopScreenState extends State<ShopScreen> {
               const SizedBox(width: 6),
               // Büyük yazıda düğme değil içindeki yazı küçülür.
               ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 112),
+                  constraints: BoxConstraints(
+                      maxWidth:
+                          MediaQuery.sizeOf(context).width < 360 ? 76 : 112),
                   child: _WoodButton(
                       label:
                           'ÇANTA (${wallet.inventory.value.where((i) => !i.placed).length})',
                       onTap: () => showBag(context, onPlace: widget.onPlace))),
+              // Kumbara çok doluysa dar ekranda tabelaya yer kalmaz.
               Expanded(
-                  child: Center(
-                      child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Container(
-                              color: _woodDark,
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 12, vertical: 5),
-                              child: const PixelText('PAZAR', px: 3))))),
+                  child: LayoutBuilder(
+                      builder: (_, box) => box.maxWidth < 40
+                          ? const SizedBox()
+                          : Center(
+                              child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Container(
+                                      color: _woodDark,
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 12, vertical: 5),
+                                      child:
+                                          const PixelText('PAZAR', px: 3)))))),
               Tooltip(
                   message: 'Ortak kumbara',
                   child: GoldPill(onTap: () => _history(context))),
@@ -450,9 +457,9 @@ class _ShopScreenState extends State<ShopScreen> {
       'land' => '${kGardenLandById[v]?.label ?? 'Arazi'} alındı',
       'buy' => '${gardenKind(v)?.label ?? v} alındı',
       'sell' => '${gardenKind(v)?.label ?? v} satıldı',
-      'upgrade' => '${gardenKind(v)?.label} yükseltildi',
-      'collect' => '${gardenKind(v)?.label} hasadı',
-      'rush' => '${gardenKind(v)?.label} hızlandırıldı',
+      'upgrade' => '${gardenKind(v)?.label ?? v} yükseltildi',
+      'collect' => '${gardenKind(v)?.label ?? v} hasadı',
+      'rush' => '${gardenKind(v)?.label ?? v} hızlandırıldı',
       'cut' => kCutTrees.contains(v) ? 'Ağaç kesme' : 'Temizlik',
       'craft' => 'Marangoz: ${gardenKind(v)?.label ?? v}',
       'farm' => switch (v) {
@@ -801,8 +808,11 @@ class _ShopDetailState extends State<ShopDetail> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable:
-            Listenable.merge([_progress, WalletStore.instance.inventory]),
+        listenable: Listenable.merge([
+          _progress,
+          WalletStore.instance.inventory,
+          FarmStore.instance.state, // mevsimi eşi değiştirebilir
+        ]),
         builder: (context, _) => _detail(context),
       );
 
@@ -905,9 +915,9 @@ class _ShopDetailState extends State<ShopDetail> {
                 GoldText(
                     !sale
                         ? '${_seasonNames[item.seasons!.first]} satışta'
-                        : _failed
-                            ? 'Satın alınamadı. Tekrar dene.'
-                            : '${formatGold(total - gold)} altın eksik',
+                        : gold < total
+                            ? '${formatGold(total - gold)} altın eksik'
+                            : 'Satın alınamadı. Tekrar dene.',
                     style: _type(14, const Color(0xFF983525))),
               Row(children: [
                 _WoodButton(

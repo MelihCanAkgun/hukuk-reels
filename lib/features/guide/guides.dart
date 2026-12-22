@@ -50,7 +50,7 @@ const List<GuidePage> _kGardenWelcomePages = [
 const List<GuidePage> _kMarketPages = [
   GuidePage(
     'Tanık olarak söylüyorum, bu raflarda yok yok! '
-    'Üstteki raflardan kategori seçip sırayı değiştirebilirsin.',
+    'Raflardan kategori seçip sırayı değiştirebilirsin.',
   ),
   GuidePage(
     'Bir eşyaya dokununca seviyelerini görüp ×5 gibi toplu alabilirsin. '
@@ -321,11 +321,11 @@ const List<GuidePage> _kCarpenterPages = [
 
 const List<GuidePage> _kQuickbarPages = [
   GuidePage(
-    'Yapıya dokun, işi alttaki kutucuklardan gör! '
+    'Yapıya dokun, işi yanında açılan kutucuklardan gör! '
     'Hayvana tek dokunuşla yem ver, atölyede tek dokunuşla üret.',
     point: true,
   ),
-  GuidePage('Dosyanın tamamı için baloncuktaki "Ayrıntı"ya bas.'),
+  GuidePage('Dosyanın tamamı için alttaki "Ayrıntı"ya bas.'),
 ];
 
 /// Tüm rehberlerin listesi.

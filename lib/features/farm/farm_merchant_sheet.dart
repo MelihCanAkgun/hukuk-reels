@@ -244,28 +244,50 @@ class _MerchantState extends State<_Merchant> {
                   ])),
           ])),
       const SizedBox(width: 8),
-      if (by != null)
-        Text(
-            farmPlayerName(by) == 'Sen'
-                ? 'Sen aldın ✓'
-                : '${farmPlayerName(by)} aldı ✓',
-            style: const TextStyle(
-                fontSize: 14, color: kFarmLeaf, fontWeight: FontWeight.bold))
-      else
-        Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          FilledButton(
-              onPressed: busy || poor || full ? null : () => _buy(m.trip, o),
-              child: Semantics(
-                  label: '$label al, ${o.price} altın',
-                  excludeSemantics: true,
-                  child: GoldText('${formatGold(o.price)} altın'))),
-          if (full || poor)
-            full
-                ? const Text('Ambarda yer yok',
-                    style: TextStyle(fontSize: 12, color: kFarmRed))
-                : GoldText('${formatGold(o.price - gold)} altın eksik',
-                    style: const TextStyle(fontSize: 12, color: kFarmRed)),
-        ]),
+      // Sağ sütun sınırlı: uzun oyuncu adı ya da büyük yazı ürünün adını
+      // sıkıştırmasın.
+      ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 88),
+          child: by != null
+              // Çok uzun ad kesilmez, biraz küçülür.
+              ? FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                          maxWidth:
+                              MediaQuery.textScalerOf(context).scale(110)),
+                      child: Text(
+                          farmPlayerName(by) == 'Sen'
+                              ? 'Sen aldın ✓'
+                              : '${farmPlayerName(by)} aldı ✓',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                              fontSize: 14,
+                              color: kFarmLeaf,
+                              fontWeight: FontWeight.bold))))
+              : Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  FilledButton(
+                      style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 10)),
+                      onPressed:
+                          busy || poor || full ? null : () => _buy(m.trip, o),
+                      child: Semantics(
+                          label: '$label al, ${o.price} altın',
+                          excludeSemantics: true,
+                          child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child:
+                                  GoldText('${formatGold(o.price)} altın')))),
+                  if (full || poor)
+                    full
+                        ? const Text('Ambarda yer yok',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 12, color: kFarmRed))
+                        : GoldText('${formatGold(o.price - gold)} altın eksik',
+                            textAlign: TextAlign.center,
+                            style:
+                                const TextStyle(fontSize: 12, color: kFarmRed)),
+                ])),
     ]);
     return farmCard(by == null ? row : Opacity(opacity: .55, child: row),
         margin: EdgeInsets.zero,

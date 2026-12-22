@@ -892,7 +892,7 @@ class GardenCritters {
     if (f.state == 0 || _moveTo(f, dt)) {
       final r = 18.0;
       f
-        ..tx = f.x + rng.nextDouble() * r * 2 - r
+        ..tx = (f.x + rng.nextDouble() * r * 2 - r).clamp(4.0, l.w - 4.0)
         ..ty = (f.y + rng.nextDouble() * r - r / 2)
             .clamp(l.ground + 4.0, l.h - 8.0)
         ..speed = 3 + rng.nextDouble() * 3

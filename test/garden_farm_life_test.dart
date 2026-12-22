@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hukuk_reels/core/utils/pixel_canvas.dart';
 import 'package:hukuk_reels/features/farm/farm_rules.dart';
+import 'package:hukuk_reels/features/farm/farm_settings.dart';
 import 'package:hukuk_reels/features/farm/farm_state.dart';
 import 'package:hukuk_reels/features/garden/garden_farm_life.dart';
 import 'package:hukuk_reels/features/garden/garden_farm_life_art.dart';
@@ -489,4 +490,23 @@ void main() {
       });
     }
   }, skip: previewEnabled ? false : 'PREVIEW=1 ile');
+
+  test('şemsiyeler bahçe ayarındaki havaya uyar', () {
+    // Baloncuk yağmurda şemsiyenin üstüne çıkar.
+    bool bubble(FarmWeather w) {
+      final s = _Sim();
+      s.run(
+          6,
+          FarmState(
+              loaded: true,
+              visitors: [_visitor(0, 'katip')],
+              settings: FarmSettings(weather: w)));
+      final at = s.life.visitorSpots[0];
+      // Yalnız yükselen baloncuğun ulaştığı satır.
+      return s.life.hit(Offset(at.dx, at.dy - 31 - kBubbleH + 1)) is VisitorHit;
+    }
+
+    expect(bubble(FarmWeather.wet), isTrue);
+    expect(bubble(FarmWeather.clear), isFalse);
+  });
 }

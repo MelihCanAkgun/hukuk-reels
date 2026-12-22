@@ -13,6 +13,7 @@ import '../garden/garden_shop_kinds.dart';
 import '../garden/garden_time.dart';
 import '../guide/guide_overlay.dart';
 import '../guide/kind_info.dart';
+import '../shop/shop_contract.dart';
 import '../shop/wallet_store.dart';
 import 'farm_icon.dart';
 import 'farm_rules.dart';
@@ -32,9 +33,16 @@ Future<void> showFarmBuildingSheet(BuildContext context,
     GardenLand? land,
     bool upgrading = false}) {
   final crop = kind == kCropPlot;
+  final guide = crop
+      ? 'farm_plot'
+      : kAnimalBuildings.contains(kind)
+          ? 'animals'
+          : kMachines.contains(kind)
+              ? 'workshop'
+              : null;
   WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (context.mounted) {
-      unawaited(showGuide(context, crop ? 'farm_plot' : 'workshop'));
+    if (guide != null && context.mounted) {
+      unawaited(showGuide(context, guide));
     }
   });
   return farmSheet(
@@ -122,6 +130,13 @@ class _BuildingState extends State<_Building> {
   bool get animal => kAnimalBuildings.contains(kind);
   bool get busy => store.busy.value != null;
 
+  /// Yapının çantadaki kaydı: yükseltme sayfa açıkken bitebilir.
+  InventoryItem? get _item => WalletStore.instance.inventory.value
+      .where((i) => i.placedUid == widget.uid)
+      .firstOrNull;
+  bool get upgrading => _item?.upgrading(store.now()) ?? widget.upgrading;
+  int get level => _item?.shownLevel(store.now()) ?? widget.level;
+
   Future<void> _act(Future<FarmResult> request, String? success,
       {bool close = false, String? guide}) async {
     final result = await request;
@@ -164,29 +179,32 @@ class _BuildingState extends State<_Building> {
 
   int _duration(FarmRecipe r) => jobMs(r,
       perk: widget.land?.perk,
-      buildingLevel: widget.level,
+      buildingLevel: level,
       gardenLevel: widget.gardenLevel,
       shedLevel: widget.shedLevel,
       watered: widget.near.contains('well'));
 
   int _amount(FarmRecipe r) => jobYield(r,
       perk: widget.land?.perk,
-      buildingLevel: widget.level,
+      buildingLevel: level,
       scarecrowLevel: widget.scarecrowLevel,
       nearScarecrow: widget.near.contains('scarecrow'),
       nearApiary: widget.near.contains('apiary'));
 
   /// Tarif neden başlatılamaz (null: başlatılabilir).
   String? _blocker(FarmRecipe r, FarmState s) {
-    if (widget.upgrading) return 'Yükseltme sürüyor';
+    if (upgrading) return 'Yükseltme sürüyor';
     if (widget.gardenLevel < r.unlockLevel) {
       return 'Bahçe Sv ${r.unlockLevel} olunca açılır';
     }
-    if (machine && s.queueOf(widget.uid).length >= queueSlots(widget.level)) {
+    if (machine && s.queueOf(widget.uid).length >= queueSlots(level)) {
       return s.readyAt(widget.uid, store.now())
           ? 'Kuyruk dolu, önce hazırları topla'
           : 'Kuyruk dolu';
     }
+    final season =
+        s.settings.seasonAt(DateTime.fromMillisecondsSinceEpoch(store.now()));
+    if (!s.settings.grows(r.id, season)) return 'Bu mevsimde dinleniyor';
     for (final e in r.inputs.entries) {
       if (s.have(e.key) < e.value) return farmGoodSource(e.key);
     }
@@ -209,8 +227,13 @@ class _BuildingState extends State<_Building> {
     if (mounted) setState(() => _adding = null);
   }
 
+  // Yükseltme sürerken saniyede bir bakılır: bitince üretim hemen açılır.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => upgrading
+      ? FarmTick(builder: (context, _) => _body(context))
+      : _body(context);
+
+  Widget _body(BuildContext context) {
     final state = store.state.value;
     final job = store.jobFor(widget.uid);
     final badge = widget.land == null ? null : landBadge(widget.land!, kind);
@@ -223,7 +246,7 @@ class _BuildingState extends State<_Building> {
                 child: Text(badge,
                     style: const TextStyle(
                         color: kFarmLeaf, fontWeight: FontWeight.bold)))),
-      if (widget.upgrading)
+      if (upgrading)
         const Text('Yükseltme sürüyor, bitince üretebilirsin',
             style: TextStyle(color: Color(0xff963a19))),
       if (machine) ...[
@@ -277,7 +300,7 @@ class _BuildingState extends State<_Building> {
 
   Widget _queue(FarmState s, int now) {
     final q = s.queueOf(widget.uid);
-    final slots = math.max(q.length, queueSlots(widget.level));
+    final slots = math.max(q.length, queueSlots(level));
     final ready = q.where((b) => b.readyAtTime(now)).length;
     final running = q.where((b) => b.runningAt(now)).firstOrNull;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -433,7 +456,7 @@ class _BuildingState extends State<_Building> {
   Widget _cropCard(FarmRecipe r) {
     final locked = widget.gardenLevel < r.unlockLevel;
     return Opacity(
-        opacity: locked || widget.upgrading ? .55 : 1,
+        opacity: locked || upgrading ? .55 : 1,
         child: farmCard(
             Row(children: [
               FarmIcon(r.id, size: 36),
@@ -477,7 +500,7 @@ class _BuildingState extends State<_Building> {
       FilledButton(
           onPressed: busy || blocker != null ? null : () => _start(r),
           child: Text(animal ? 'Yem ver' : 'Büyüt')),
-      if (blocker != null && !widget.upgrading)
+      if (blocker != null && !upgrading)
         Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Text(blocker,

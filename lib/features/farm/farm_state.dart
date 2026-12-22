@@ -650,10 +650,21 @@ class FarmStore {
 
   Future<void> _get(int epoch) async {
     try {
+      final wallet = WalletStore.instance.revision;
       final r = await _transport.call('farmGet');
       if (epoch != _epoch) return;
-      _apply(r);
+      _apply(_dropStaleGold(r, wallet));
     } catch (_) {}
+  }
+
+  /// [wallet]: istek başlarken kumbaranın sürümü. Arada bir alış ya da satış
+  /// işlendiyse yanıttaki bakiye ondan eski olabilir: atılır, doğrusu
+  /// kumbaradan istenir.
+  Map<String, dynamic> _dropStaleGold(Map<String, dynamic> r, int wallet) {
+    final store = WalletStore.instance;
+    if (r['gold'] == null || store.revision == wallet) return r;
+    unawaited(store.refresh());
+    return {...r}..remove('gold');
   }
 
   bool _apply(Map<String, dynamic> r) {
@@ -685,8 +696,9 @@ class FarmStore {
       );
     }
     _busy.value = key;
+    final wallet = WalletStore.instance.revision;
     try {
-      final r = await _transport.call(action, data);
+      var r = await _transport.call(action, data);
       if (r['connected'] == false) {
         return (
           error: 'Bağlantı yok.',
@@ -705,6 +717,7 @@ class FarmStore {
         );
       }
       _epoch++;
+      r = _dropStaleGold(r, wallet);
       onRaw?.call(r);
       _apply(r);
       // Altın hareketini kumbara geçmişine de yaz (bakiye _apply'da işlendi).

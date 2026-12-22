@@ -198,6 +198,13 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
   int _resetAt = 0;
   int _epoch = 0;
 
+  /// Sunucunun onayladığı yerel sonuçlar (kesme, sahiplenme, sulama…). Ondan
+  /// önce başlamış bir çekmenin eski yanıtı sonucu geri almasın.
+  int _writes = 0;
+
+  /// Son çekme başlarken [_writes].
+  int _fetchedWrites = 0;
+
   Future<bool>? _refreshing;
   Future<void>? _flushing;
   _RefreshOutcome _lastRefreshOutcome = _RefreshOutcome.ok;
@@ -275,6 +282,7 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
   /// kaybolmaz (eski bir çekme yanıtı beklenmez).
   void markAdopted(String uid, {GardenMove? shop}) {
     if (_adopted.contains(uid) && shop == null) return;
+    _writes++;
     _adopted = {..._adopted, uid};
     if (shop != null && shop.kind != null) {
       _moves.putIfAbsent(shop.uid, () => shop);
@@ -303,6 +311,7 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
       final r = await _transport.obstacle('clear', {'id': id});
       if (_disposed || r['connected'] == false) return r;
       if (r['error'] == null || '${r['error']}'.contains('zaten')) {
+        _writes++;
         _obstacles = [
           for (final o in _obstacles)
             if (o.id != id) o
@@ -327,7 +336,10 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
     try {
       final r = await _transport.cut(uid);
       if (_disposed || r['connected'] == false || r['error'] != null) return r;
+      _writes++;
       await _ensureLoaded();
+      // Az önce taşınıp henüz gönderilmemiş yeri de artık geçersiz.
+      _pending.remove(uid);
       if (uid.startsWith('obs-')) {
         _obstacles = [
           for (final o in _obstacles)
@@ -357,6 +369,7 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
           'spawn', {'kind': kind, 'variant': variant, 'x': x, 'y': y});
       final o = GardenObstacle.fromJson(r);
       if (_disposed || r['error'] != null || o == null) return false;
+      _writes++;
       if (!_obstacles.any((e) => e.id == o.id)) {
         _obstacles = [..._obstacles, o];
         await _ensureLoaded();
@@ -379,6 +392,7 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
       if (_disposed || r['connected'] == false || r['error'] != null) {
         return false;
       }
+      _writes++;
       final plant = _plantFromJson(r['plant']);
       if (plant != null) {
         final cur = _plants[uid];
@@ -401,6 +415,14 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
   Future<bool> refresh() {
     if (_disposed) return Future.value(false);
     return _refreshing ??= _doRefresh().whenComplete(() => _refreshing = null);
+  }
+
+  /// Başka bir uçtan sunucuya yazıldıktan sonra (yerleştirme, çantaya alma)
+  /// çeker: yazmadan önce başlamış bir çekmenin yanıtıyla yetinmez.
+  Future<bool> refreshAfterWrite() async {
+    final write = ++_writes;
+    final changed = await refresh();
+    return _disposed || _fetchedWrites >= write ? changed : refresh();
   }
 
   @override
@@ -630,8 +652,19 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
       await _ensureLoaded();
       if (_disposed) return false;
       final myEpoch = _epoch;
-      final r = await _transport.fetch(rev: _rev);
-      if (_disposed || myEpoch != _epoch) return false;
+      Map<String, dynamic> r;
+      for (var attempt = 0;; attempt++) {
+        final writes = _fetchedWrites = _writes;
+        r = await _transport.fetch(rev: _rev);
+        if (_disposed || myEpoch != _epoch) return false;
+        if (writes == _writes ||
+            r['connected'] == false ||
+            r['error'] != null) {
+          break;
+        }
+        // Yanıt eskidi; yeniden çek. Olmazsa sıradaki yoklama çeker.
+        if (attempt >= 2) return false;
+      }
 
       if (r['connected'] == false) {
         _lastRefreshOutcome = _RefreshOutcome.disconnected;

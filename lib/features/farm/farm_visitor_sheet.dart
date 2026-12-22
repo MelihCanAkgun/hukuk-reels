@@ -124,7 +124,11 @@ class _VisitorCardState extends State<_VisitorCard> {
                           fontSize: 13, color: enough ? kFarmLeaf : kFarmRed)),
                 ])),
             const SizedBox(width: 6),
-            farmReward(farmPayable(s, v.gold), v.charm),
+            // Dar ekranda büyük yazıda ürün adına yer kalsın.
+            ConstrainedBox(
+                constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width < 360 ? 74 : 96),
+                child: farmReward(farmPayable(s, v.gold), v.charm)),
           ]),
           margin: const EdgeInsets.only(top: 10)),
       if (!enough)

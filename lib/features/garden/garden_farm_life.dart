@@ -596,7 +596,7 @@ class GardenFarmLife {
       _night = _phase == GardenPhase.night;
       _raining = GardenWeather.at(DateTime.fromMillisecondsSinceEpoch(now),
               _season ?? GardenSeason.summer,
-              day: _phase == GardenPhase.day)
+              day: _phase == GardenPhase.day, mode: farm.settings.weather)
           .raining;
     }
     if (farm.loaded) {

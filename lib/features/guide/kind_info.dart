@@ -126,10 +126,8 @@ const _tips = {
   'cowShed': 'İneklere yem ver, sütü topla. Mandırada tereyağı ve peynir olur.',
   'sheepPen':
       'Koyunlara yem ver, yünü topla. Dokuma tezgâhında atkı ve kazak olur.',
-  'appleTree':
-      "İlk seferde Büyüt'e bas, gerisi ağaçta. Elmaları topladıkça yenisi kendiliğinden büyür.",
-  'berryBush':
-      "İlk seferde Büyüt'e bas. Ahududuları topladıkça yenisi kendiliğinden büyür.",
+  'appleTree': 'Elmalar kendiliğinden büyür. Topladıkça yenisi gelir.',
+  'berryBush': 'Ahududular kendiliğinden büyür. Topladıkça yenisi gelir.',
   'jamPot':
       'Elma ve ahududu burada reçel olur. Tart, kahvaltı ve aşk pastası da reçel ister.',
   'dairy':

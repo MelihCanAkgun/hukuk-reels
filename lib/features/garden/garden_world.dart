@@ -649,6 +649,35 @@ Color gardenSkyColor(GardenTime t) => _skyBands(t.phase).first;
 
 // ── Durağan sahne ──
 
+/// [b] yerleşiminin arka planı [a]'nınkiyle aynı mı? Eşyaların çoğu ayrı
+/// sprite'tır; arka plana yalnız yatak toprağı, araziler ve gece ışıkları
+/// işlenir. Noel ampulleri birçok eşyaya asılır: o zaman hep yeniden çizilir.
+bool sameGardenBackground(GardenLayout a, GardenLayout b, GardenTime t) {
+  if (t.christmas ||
+      !identical(a.village, b.village) ||
+      a.top != b.top ||
+      a.gifts != b.gifts ||
+      a.owned.length != b.owned.length ||
+      !a.owned.containsAll(b.owned)) {
+    return false;
+  }
+  bool same(List<GardenItem> x, List<GardenItem> y) {
+    if (x.length != y.length) return false;
+    for (var i = 0; i < x.length; i++) {
+      final p = x[i], q = y[i];
+      if (p.uid != q.uid || p.x != q.x || p.y != q.y || p.dir != q.dir) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  return same(a.beds, b.beds) &&
+      (!t.dark ||
+          const ['lamp', 'gazebo', 'toolShed']
+              .every((k) => same(a.itemsOfKind(k), b.itemsOfKind(k))));
+}
+
 PixelCanvas paintGardenBackground(GardenLayout l, GardenTime t) {
   final px = GPx(PixelCanvas(l.w, l.h), t.shade);
   final rng = Random(_seedOf(l) + 1);
@@ -1333,8 +1362,13 @@ class GardenArt {
 
   /// Sadece arka planı yeni yerleşime göre yeniden pişirir (sprite'lar kalır).
   /// Eski arka plan görüntüsünü döndürür; çağıran bir kare sonra dispose eder.
+  /// Görünüş değişmeyecekse hiç çizmez, null döner.
   Future<ui.Image?> rebakeBackground(GardenLayout next) async {
     final v = ++_bgVersion;
+    if (sameGardenBackground(layout, next, time)) {
+      layout = next;
+      return null;
+    }
     final fresh = await paintGardenBackground(next, time).toImage();
     if (_disposed || v != _bgVersion) {
       fresh.dispose();

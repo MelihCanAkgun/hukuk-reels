@@ -52,6 +52,19 @@ void main() {
     }
   });
 
+  test('ateş böcekleri uzun gecede bahçenin dışına çıkmaz', () {
+    final l = GardenLayout(3);
+    for (var seed = 1; seed <= 4; seed++) {
+      final c = make(l, seed: seed);
+      for (var i = 0; i < 60 * 60 * 10; i++) {
+        c.update(.1, _summerNight, -500, -500);
+        for (final f in c.flyers) {
+          expect(f.x, inInclusiveRange(0, l.w), reason: 'tohum $seed, $i');
+        }
+      }
+    }
+  });
+
   test('kelebek yaz gündüzü, ateş böceği yaz gecesi, kışın hiçbiri', () {
     final l = GardenLayout(3);
     final c = make(l);

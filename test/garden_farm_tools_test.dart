@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hukuk_reels/features/farm/farm_rules.dart';
 import 'package:hukuk_reels/features/farm/farm_state.dart';
+import 'package:hukuk_reels/features/garden/garden_cat.dart';
 import 'package:hukuk_reels/features/garden/garden_facing.dart';
 import 'package:hukuk_reels/features/garden/garden_farm_life.dart';
 import 'package:hukuk_reels/features/garden/garden_farm_tools.dart';
@@ -46,6 +47,7 @@ class _CutSync extends _Sync implements GardenSync {
   _CutSync(super.moves);
   final cuts = <String>[];
   Map<String, dynamic> reply = const {'connected': false};
+  Completer<void>? hold;
   @override
   Map<String, PlantState> get plants => const {};
   @override
@@ -57,6 +59,7 @@ class _CutSync extends _Sync implements GardenSync {
   @override
   Future<Map<String, dynamic>> cut(String uid) async {
     cuts.add(uid);
+    await hold?.future;
     if (reply['error'] == null) {
       moves[uid] = GardenMove(uid, 0, 0, 2, kind: kGoneKind);
       notifyListeners();
@@ -775,6 +778,211 @@ void main() {
     await _shot(tester, 'agac_kesildi');
     await rig.settle(8);
     expect(tester.takeException(), isNull);
+    await _close(tester);
+  });
+
+  testWidgets('Kesilirken eşya yeniden seçilmez ve taşınmaz', (tester) async {
+    late final _CutSync sync;
+    final rig = await _pump(tester, _Server(),
+        makeSync: (m) => sync = _CutSync(m),
+        more: const {'yard-oak': ('oak', 262, 175)});
+    sync.hold = Completer<void>();
+    sync.reply = {'error': 'Yeterli altın yok.'};
+    await tester.tapAt(rig.at(262, 150));
+    await rig.settle(1);
+    await tester.tap(find.text('Kes'));
+    // Ağaç devrildi, sunucu hâlâ yanıtlamadı: bahçede görünmüyor.
+    await rig.settle(12);
+    await tester.tapAt(rig.at(262, 150));
+    await rig.settle(1);
+    expect(find.byType(GardenSelectBar), findsNothing);
+    final g = await tester.startGesture(rig.at(262, 150));
+    await tester.pump(const Duration(milliseconds: 450));
+    await g.moveBy(const Offset(0, 60));
+    await tester.pump(const Duration(milliseconds: 50));
+    await g.up();
+    await rig.settle(1);
+    expect(sync.saved, isEmpty);
+    // Sunucu geri çevirince eşya döner ve yeniden seçilebilir.
+    sync.hold!.complete();
+    await rig.settle(2);
+    await tester.tapAt(rig.at(262, 150));
+    await rig.settle(1);
+    expect(find.byType(GardenSelectBar), findsOneWidget);
+    await _close(tester);
+  });
+
+  testWidgets('Uzun basıp taşıdıktan sonra kamera kendiliğinden kaymaz',
+      (tester) async {
+    final rig = await _pump(tester, _Server(), more: const {
+      'shop-60': ('well', 230, 200),
+    });
+    final from = rig.at(230, 195);
+    expect(from.dy, inInclusiveRange(600, 700));
+    final g = await tester.startGesture(from);
+    await tester.pump(const Duration(milliseconds: 450));
+    await g.moveTo(rig.at(290, 170));
+    await tester.pump(const Duration(milliseconds: 50));
+    final before = rig.camera;
+    await g.up();
+    await rig.settle(3);
+    expect(rig.sync.saved, hasLength(1));
+    expect(rig.camera, before);
+    await _close(tester);
+  });
+
+  testWidgets('Ortağın kaldırdığı eşya elden düşünce geri gelmez',
+      (tester) async {
+    final rig = await _pump(tester, _Server(), more: const {
+      'shop-60': ('well', 230, 160),
+    });
+    final g = await tester.startGesture(rig.at(230, 155));
+    await tester.pump(const Duration(milliseconds: 450));
+    await g.moveTo(rig.at(290, 175));
+    await tester.pump(const Duration(milliseconds: 50));
+    rig.sync.moves.remove('shop-60');
+    rig.sync.notifyListeners();
+    await tester.pump(const Duration(milliseconds: 50));
+    await g.moveTo(rig.at(292, 175));
+    await tester.pump(const Duration(milliseconds: 50));
+    await g.up();
+    await rig.settle(1);
+    expect(rig.sync.saved, isEmpty);
+    expect(find.byType(GardenSelectBar), findsNothing);
+    await _close(tester);
+  });
+
+  testWidgets('Sürüklerken ortağın doldurduğu yere bırakılmaz', (tester) async {
+    final rig = await _pump(tester, _Server(), more: const {
+      'shop-60': ('well', 230, 160),
+    });
+    final g = await tester.startGesture(rig.at(230, 155));
+    await tester.pump(const Duration(milliseconds: 450));
+    await g.moveTo(rig.at(260, 175));
+    await tester.pump(const Duration(milliseconds: 50));
+    rig.sync.moves['shop-61'] =
+        const GardenMove('shop-61', 260, 176, 1, kind: 'well');
+    rig.sync.notifyListeners();
+    await tester.pump(const Duration(milliseconds: 50));
+    await g.up();
+    await rig.settle(1);
+    expect(rig.sync.saved, isEmpty);
+    await _close(tester);
+  });
+
+  testWidgets('Görünmeyen çit zinciri tarlada sürüklemeyi engellemez',
+      (tester) async {
+    final server = _Server();
+    for (final u in _plots) {
+      server.crop(u, 'wheat');
+    }
+    final wallet = WalletStore.instance;
+    await wallet.noteCut('yok', {
+      'sapling': {
+        'id': 990,
+        'kind': 'picketFence',
+        'variant': 0,
+        'price': 5,
+        'bought_by': 1,
+        'at': 1,
+      }
+    });
+    expect(wallet.inventory.value.where((i) => i.id == 990), hasLength(1));
+    addTearDown(() => wallet.noteCut('yok', const {}));
+    final rig = await _pump(tester, server, more: const {
+      'shop-60': ('picketFence', 230, 170),
+    });
+    // Döndürünce çantadaki çitlerle zincir başlar; ortak çiti kaldırır.
+    await tester.tapAt(rig.at(230, 165));
+    await rig.settle(1);
+    await tester.tap(find.text('Döndür'));
+    await rig.settle(1);
+    expect(rig.sync.saved, hasLength(1));
+    rig.sync.moves.remove('shop-60');
+    rig.sync.notifyListeners();
+    await rig.settle(1);
+    final g = await tester.startGesture(rig.plot(0));
+    await g.moveTo(rig.plot(1));
+    await tester.pump(const Duration(milliseconds: 30));
+    await g.moveTo(rig.plot(2));
+    await g.up();
+    await rig.settle(2);
+    expect(server.calls.map((c) => c.$1), contains('farmWater'));
+    await _close(tester);
+  });
+
+  testWidgets('Seçili sıradan ortağın kaldırdığı parça sayılmaz',
+      (tester) async {
+    final rig = await _pump(tester, _Server(), more: const {
+      'shop-60': ('picketFence', 200, 170),
+      'shop-61': ('picketFence', 224, 170),
+      'shop-62': ('picketFence', 248, 170),
+    });
+    await tester.tapAt(rig.at(200, 165));
+    await rig.settle(1);
+    await tester.tap(find.textContaining('parça'));
+    await rig.settle(1);
+    expect(find.text('3 parça'), findsOneWidget);
+    rig.sync.moves.remove('shop-62');
+    rig.sync.notifyListeners();
+    await rig.settle(1);
+    expect(find.text('2 parça'), findsOneWidget);
+    await _close(tester);
+  });
+
+  testWidgets('Köy eşyası çantaya alınıp yenilenince seçili kalır',
+      (tester) async {
+    final rig = await _pump(tester, _Server(), more: const {
+      'plaza-bench': ('bench', 230, 160),
+    });
+    await tester.tapAt(rig.at(230, 155));
+    await rig.settle(1);
+    expect(find.byType(GardenSelectBar), findsOneWidget);
+    // Yükseltmenin ilk adımı: aynı yerde yeni kimlikli kopya.
+    rig.sync.moves
+      ..['plaza-bench'] =
+          const GardenMove('plaza-bench', 0, 0, 2, kind: kGoneKind)
+      ..['shop-60'] = const GardenMove('shop-60', 230, 160, 2, kind: 'bench');
+    rig.sync.notifyListeners();
+    await rig.settle(1);
+    expect(find.byType(GardenSelectBar), findsOneWidget);
+    await _close(tester);
+  });
+
+  testWidgets('Yakınlaşma otururken ekran dönerse bahçe ekranı doldurur',
+      (tester) async {
+    final rig = await _pump(tester, _Server());
+    final a = await tester.startGesture(const Offset(60, 380), pointer: 11);
+    final b = await tester.startGesture(const Offset(320, 380), pointer: 12);
+    for (var i = 0; i < 12; i++) {
+      await a.moveBy(const Offset(10, 0));
+      await b.moveBy(const Offset(-10, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await a.up();
+    await b.up();
+    await tester.pump(const Duration(milliseconds: 16));
+    tester.view.physicalSize = const Size(1700, 700);
+    await rig.settle(2);
+    final u = rig.camera.storage[0];
+    expect(u * rig.layout.w, greaterThanOrEqualTo(1700 - .01));
+    await _close(tester);
+  });
+
+  testWidgets('Kedinin üstüne konan eşya kediyi kenara zıplatır',
+      (tester) async {
+    final rig = await _pump(tester, _Server());
+    final cat = (tester.state(find.byType(GardenScreen)) as dynamic).debugCat
+        as GardenCat;
+    final x = cat.x.round(), y = cat.y.round() - rig.layout.ground;
+    rig.sync.moves['shop-60'] = GardenMove('shop-60', x, y, 1, kind: 'well');
+    rig.sync.notifyListeners();
+    await rig.settle(3);
+    final fp = GardenItem('shop-60', 'well', x, y).footprint;
+    expect(
+        fp.containsPoint(
+            Point(cat.x.round(), cat.y.round() - rig.layout.ground)),
+        isFalse);
     await _close(tester);
   });
 

@@ -32,10 +32,8 @@ String? farmUseText(String kind) => switch (kind) {
       'chickenCoop' => 'Tavuklara yem ver, yumurta topla.',
       'cowShed' => 'İneklere yem ver, süt topla.',
       'sheepPen' => 'Koyunlara yem ver, yün topla.',
-      'appleTree' =>
-        'Bir kez büyüt, elmaları topladıkça yenisi kendiliğinden gelir.',
-      'berryBush' =>
-        'Bir kez büyüt, ahududuları topladıkça yenisi kendiliğinden gelir.',
+      'appleTree' => 'Elma verir. Topladıkça yenisi kendiliğinden gelir.',
+      'berryBush' => 'Ahududu verir. Topladıkça yenisi kendiliğinden gelir.',
       _ when kMachines.contains(kind) => '${_cap(joinTr([
               for (final r in recipesOf(kind)) goodLower(r.id)
             ]))} hazırlar.',

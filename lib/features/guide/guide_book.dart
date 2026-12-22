@@ -93,5 +93,6 @@ class GuideBook extends StatelessWidget {
                   child: Text(spec.title,
                       style: const TextStyle(fontWeight: FontWeight.bold)))),
           margin: EdgeInsets.zero,
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 10),
           tap: () => unawaited(showGuideInfo(context, spec))));
 }
