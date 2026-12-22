@@ -59,7 +59,9 @@ import 'garden_decor_obstacles.dart' show paintScaffold, paintCollectBubble;
 import 'garden_edit.dart';
 import 'garden_hud_layout.dart';
 import 'garden_placement_pad.dart';
+import 'garden_rise.dart';
 import 'garden_select_bar.dart';
+import 'garden_soil.dart';
 import 'garden_extras.dart' show kHiveSpot;
 import 'garden_farm_life.dart';
 import 'garden_farm_tools.dart';
@@ -911,7 +913,7 @@ class _GardenScreenState extends State<GardenScreen>
         _capFullDay = GoldRewards.istanbulDay(widget.clock());
         _repaint.value++;
       }
-      if (selectOnFail) _select(it.uid);
+      if (selectOnFail) _select(_sel == it.uid ? null : it.uid);
       return;
     }
     final res = kProducers[inv.kind]!.$1;
@@ -1869,44 +1871,42 @@ class _GardenScreenState extends State<GardenScreen>
     final data = _trayData();
     if (data == null) return null;
     final (it, items, status) = data;
-    return Positioned.fill(
-      child: ValueListenableBuilder<int>(
-        valueListenable: _cam,
-        builder: (_, __, child) {
-          final anchor = (it.kind == kCropPlot
-                  ? Rect.fromLTRB(it.x - 15, _layout.worldY(it.y) - 24,
-                      it.x + 15, _layout.worldY(it.y) + 2)
-                  : _layout.itemRect(it))
-              .scaled(_u, _pan);
-          // Eşya ekrandan çıktıysa baloncuğu da görünmez.
-          final seen = _stroke != null ||
-              _view.isEmpty ||
-              anchor.overlaps(Offset.zero & _view);
-          return IgnorePointer(
-            ignoring: !seen,
-            child: Opacity(
-              opacity: seen ? 1 : 0,
-              child: CustomSingleChildLayout(
-                delegate: FarmTrayLayout(
-                    anchor,
-                    EdgeInsets.fromLTRB(hud.sidePad, hud.top + 42, hud.sidePad,
-                        hud.bottom + 56)),
-                child: child,
-              ),
+    return ValueListenableBuilder<int>(
+      valueListenable: _cam,
+      builder: (_, __, child) {
+        final anchor = (it.kind == kCropPlot
+                ? Rect.fromLTRB(it.x - 15, _layout.worldY(it.y) - 24, it.x + 15,
+                    _layout.worldY(it.y) + 2)
+                : _layout.itemRect(it))
+            .scaled(_u, _pan);
+        // Eşya ekrandan çıktıysa baloncuğu da görünmez.
+        final seen = _stroke != null ||
+            _view.isEmpty ||
+            anchor.overlaps(Offset.zero & _view);
+        return IgnorePointer(
+          ignoring: !seen,
+          child: Opacity(
+            opacity: seen ? 1 : 0,
+            child: CustomSingleChildLayout(
+              delegate: FarmTrayLayout(
+                  anchor,
+                  EdgeInsets.fromLTRB(
+                      hud.sidePad, hud.top + 42, hud.sidePad, hud.bottom + 56)),
+              child: child,
             ),
-          );
-        },
-        // Sürüklerken görünmez ama ağaçta kalır: parmak hâlâ ona bağlı.
-        child: Opacity(
-          opacity: _stroke == null ? 1 : 0,
-          child: FarmTray(
-              items: items,
-              status: status,
-              onDown: _trayDown,
-              onMove: _trayMove,
-              onEnd: _trayEnd,
-              onTap: _trayTap),
-        ),
+          ),
+        );
+      },
+      // Sürüklerken görünmez ama ağaçta kalır: parmak hâlâ ona bağlı.
+      child: Opacity(
+        opacity: _stroke == null ? 1 : 0,
+        child: FarmTray(
+            items: items,
+            status: status,
+            onDown: _trayDown,
+            onMove: _trayMove,
+            onEnd: _trayEnd,
+            onTap: _trayTap),
       ),
     );
   }
@@ -2124,8 +2124,30 @@ class _GardenScreenState extends State<GardenScreen>
     );
   }
 
+  final _plotLooks = <String, int>{};
+  Object? _plotLooksKey;
+
+  /// Tarla görünüşleri yalnız yerleşim ya da eldeki eşya değişince hesaplanır.
+  int _plotLookOf(GardenItem it) {
+    final key = (_layout, _edit.dragging?.uid, _edit.followers.length);
+    if (key != _plotLooksKey) {
+      _plotLooksKey = key;
+      _plotLooks.clear();
+      final plots = _layout.itemsOfKind(kCropPlot);
+      for (final p in plots) {
+        _plotLooks[p.uid] = plotLook(p, plots, skip: _edit.isLifted);
+      }
+    }
+    return _plotLooks[it.uid] ?? 0;
+  }
+
   /// Mevsimi olmayan, işi de sürmeyen meyve ağacı dinlenir (yapraksız).
   GardenItem _lookOf(GardenItem it) {
+    // Tarlanın kenarı komşularına göre değişir (garden_soil.dart).
+    if (it.kind == kCropPlot) {
+      return GardenItem(it.uid, it.kind, it.x, it.y,
+          variant: _plotLookOf(it), dir: it.dir);
+    }
     if (!kFruitBuildings.contains(it.kind)) return it;
     final st = _farm.state.value;
     if (!st.loaded ||
@@ -2148,6 +2170,12 @@ class _GardenScreenState extends State<GardenScreen>
         if (_invByUid[it.uid] case final i? when i.upgrading(_nowMs))
           (_lookOf(it), i.level),
       ],
+      // Komşuluk sürüklerken de değişir: bütün kenar biçimleri hazır dursun.
+      for (final lv in {
+        for (final it in _layout.itemsOfKind(kCropPlot)) _shownLevel(it)
+      })
+        for (var v = 0; v < kPlotLooks; v++)
+          (GardenItem('', kCropPlot, 0, 0, variant: v), lv),
       if (_placement case final p?)
         for (final dir in facingCycle(p.item.kind))
           (p.item.turned(dir), _shownLevel(p.item)),
@@ -2968,7 +2996,7 @@ class _GardenScreenState extends State<GardenScreen>
     _refreshMarks();
     unawaited(_growFruit());
     if (catHopped) {
-      _sfx('meow${1 + _rng.nextInt(3)}', _cat.x, _cat.y, rate: 1.12);
+      _sfx('meow${1 + _rng.nextInt(3)}', _cat.x, _cat.y);
     }
     setState(() {});
     _rebakeBackground();
@@ -3812,7 +3840,7 @@ class _GardenScreenState extends State<GardenScreen>
         }
       }
       if (hopped) {
-        _sfx('meow${1 + _rng.nextInt(3)}', _cat.x, _cat.y, rate: 1.12);
+        _sfx('meow${1 + _rng.nextInt(3)}', _cat.x, _cat.y);
       }
     } else {
       _sfx('fence_tap', res.x, wy, gain: .7, rate: .9);
@@ -4023,6 +4051,17 @@ class _GardenScreenState extends State<GardenScreen>
       _tapFarm(farm);
       return;
     }
+    // Seçili eşyaya yeniden dokunmak arayüzünü kapatır (önünde duran kedi ya
+    // da tabela yine kendi işini yapar).
+    if (hit != null &&
+        (_sel == hit.uid || _selRow.contains(hit.uid)) &&
+        !_bubbleOn(hit.uid) &&
+        best <= l.worldY(hit.y)) {
+      _chain = null;
+      _sfx('ui_pop', hit.x, l.worldY(hit.y), gain: .6, rate: .82);
+      _select(null);
+      return;
+    }
     if (hit != null && _bubbleOn(hit.uid)) {
       unawaited(_collect(hit, selectOnFail: true));
       return;
@@ -4227,10 +4266,6 @@ class _GardenScreenState extends State<GardenScreen>
               .join(' · '),
       level: look?.$1,
       progress: look?.$2,
-      onClose: () {
-        _chain = null;
-        _select(null);
-      },
       actions: [
         if (kFarmBuildings.contains(it.kind)) ..._farmActions(it),
         if (_carpenterKinds.contains(it.kind))
@@ -4265,7 +4300,7 @@ class _GardenScreenState extends State<GardenScreen>
       _sfx('purr', cat.x, cat.y);
       if (!wasAsleep) _fx.hearts(cat.x, cat.y - 11, 3);
     } else {
-      _sfx('meow${1 + _rng.nextInt(3)}', cat.x, cat.y, rate: _audio.vary(.07));
+      _sfx('meow${1 + _rng.nextInt(3)}', cat.x, cat.y);
     }
     _fx.hearts(cat.x, cat.y - 15, 3);
   }
@@ -4883,6 +4918,7 @@ class _GardenScreenState extends State<GardenScreen>
         final hud = GardenHudLayout.of(box.biggest, mq.padding);
         _sidePad = hud.sidePad;
         _setView(box.biggest, mq.devicePixelRatio);
+        final bar = _selBar();
         return Stack(children: [
           Positioned.fill(
             child: Listener(
@@ -5027,7 +5063,7 @@ class _GardenScreenState extends State<GardenScreen>
                 ),
               ),
             ),
-          if (_trayLayer(hud) case final tray?) tray,
+          Positioned.fill(child: GardenRise(id: _sel, child: _trayLayer(hud))),
           Positioned.fill(
             child: IgnorePointer(
               child: RepaintBoundary(
@@ -5045,25 +5081,31 @@ class _GardenScreenState extends State<GardenScreen>
               child: GardenPlacementPad(
                   cell: hud.pad, onNudge: p.busy ? (_, __) {} : _nudge),
             ),
-          if (_selBar() case final bar?)
-            Positioned(
-              left: hud.left,
-              right: hud.right,
-              bottom: hud.bottom,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    if (_upPreview() case final pv?)
-                      Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: IgnorePointer(child: pv)),
-                    bar,
-                  ]),
+          Positioned(
+            left: hud.left,
+            right: hud.right,
+            bottom: hud.bottom,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: GardenRise(
+                  id: _placement == null ? _sel : 'place',
+                  child: bar == null
+                      ? null
+                      : Column(mainAxisSize: MainAxisSize.min, children: [
+                          if (_upPreview() case final pv?)
+                            GardenRiseItem(
+                              child: Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: IgnorePointer(child: pv)),
+                            ),
+                          bar,
+                        ]),
                 ),
               ),
-            )
-          else if (_hint)
+            ),
+          ),
+          if (bar == null && _hint)
             Positioned(
               left: 0,
               right: 0,
@@ -5402,7 +5444,8 @@ class _GardenPainter extends CustomPainter {
       _sliced(canvas, img, x + wob, y, fx.bendOf(uid), _rowShift);
     } else if (_woodFrame(it, lifted) case final frame?) {
       _image(canvas, frame, x, y, flip: facingMirrored(it.dir));
-    } else {
+    } else if (it.kind != kCropPlot || lifted) {
+      // Yerdeki tarlanın toprağı zemin katmanında çizilir (_plotSoil).
       _image(canvas, img, x + wob, y);
     }
     if (look == null && kFarmBuildings.contains(it.kind)) {
@@ -5511,13 +5554,25 @@ class _GardenPainter extends CustomPainter {
   }
 
   /// Tarladaki ekin ya da yanıtı beklenen iyimser hâli.
+  void _plotSoil(Canvas canvas, GardenItem it, double topX, double topY) {
+    final img = art.lookSprite(s._lookOf(it), s._shownLevel(it));
+    if (img == null) return;
+    final box = lookBox(it.kind, it.dir);
+    _image(canvas, img, topX + it.spec.ax - box.ax + s._fx.wobOf(it.uid),
+        topY + it.spec.ay - box.ay);
+  }
+
   void _crop(Canvas canvas, GardenItem it, double x, double topY, bool lifted) {
     final ghost = s._ghosts[it.uid];
     final job = ghost?.tool == FarmTool.sickle ? null : s._farm.jobFor(it.uid);
     final recipe = job?.recipe ?? ghost?.recipe;
     if (recipe == null) return;
     if ((job?.watered ?? false) || ghost?.tool == FarmTool.water) {
-      canvas.drawRect(Rect.fromLTWH(x + 4, topY + 4, 22, 8), _wet);
+      // Su karıklarda parlar; dikdörtgen leke bırakmaz.
+      for (var row = 2; row <= 10; row += 4) {
+        canvas.drawRect(
+            Rect.fromLTWH(x + 2 + (row & 4) / 4, topY + row, 25, 2), _wet);
+      }
     }
     final stage = job?.stage(s._farm.now()) ?? 0;
     final crop = art.props['crop:$recipe:$stage'];
@@ -5698,7 +5753,12 @@ class _GardenPainter extends CustomPainter {
       final topX = footX - it.spec.ax;
       final topY = footY - it.spec.ay - bounce;
 
-      add(footY, () => _drawItemSprite(canvas, it, topX, topY, footX, footY));
+      // Toprak zeminin parçasıdır: hiçbir eşyanın ya da kedinin önüne geçmez.
+      if (it.kind == kCropPlot) {
+        add(footY - 10000, () => _plotSoil(canvas, it, topX, topY));
+      }
+      add(it.kind == 'bed' ? footY - 10000 : footY,
+          () => _drawItemSprite(canvas, it, topX, topY, footX, footY));
 
       if (it.kind == 'bed') {
         final gi = l.giftIndexOf(it.uid);
@@ -5990,8 +6050,8 @@ class _GardenPainter extends CustomPainter {
 
   // ── Hava: yağmur ve gökkuşağı ──
   static final _rainBuf = Float32List(_rainMax * 4);
-  static final _splashBuf = Float32List(_rainMax ~/ 5 * 6);
-  static const _rainMax = 700;
+  static final _splashBuf = Float32List(_rainMax ~/ 3 * 6);
+  static const _rainMax = 420;
 
   /// Hava çizimleri her karede yeni boya almasın (CanvasKit'te çöp yükü).
   static final _tintPaint = Paint();
@@ -6012,11 +6072,12 @@ class _GardenPainter extends CustomPainter {
 
   void _drawRain(Canvas canvas, Rect v, double t, double k, bool winter) {
     if (v.isEmpty) return;
-    // Bulutlu gök: hafif koyulaşma.
+    // Bulutlu gök: ancak sezilen bir serinlik. Yağmur bahçeyi örtmez; bütün
+    // ayrıntılar okunur kalır.
     canvas.drawRect(
-        v.inflate(4), _tintPaint..color = Color.fromRGBO(38, 50, 78, .18 * k));
+        v.inflate(4), _tintPaint..color = Color.fromRGBO(38, 50, 78, .06 * k));
     final w = v.width + 24, h = v.height + 24;
-    final n = min(_rainMax, (v.width * v.height / 60 * k).round());
+    final n = min(_rainMax, (v.width * v.height / 170 * k).round());
     final buf = _rainBuf;
     for (var i = 0; i < n; i++) {
       final speed = 150 + _h(i + .3) * 60;
@@ -6026,13 +6087,13 @@ class _GardenPainter extends CustomPainter {
       buf[i * 4] = x0;
       buf[i * 4 + 1] = y0;
       buf[i * 4 + 2] = x0 - 1;
-      buf[i * 4 + 3] = y0 + 4;
+      buf[i * 4 + 3] = y0 + 3;
     }
-    _rainPaint.color = Color.fromRGBO(196, 222, 248, .5 + .2 * k);
+    _rainPaint.color = Color.fromRGBO(206, 228, 250, .30 + .12 * k);
     canvas.drawRawPoints(
         ui.PointMode.lines, Float32List.sublistView(buf, 0, n * 4), _rainPaint);
     // Yere çarpan damlaların küçük sıçramaları.
-    final m = n ~/ 5;
+    final m = n ~/ 3;
     final sb = _splashBuf;
     var c = 0;
     for (var i = 0; i < m; i++) {
@@ -6048,19 +6109,19 @@ class _GardenPainter extends CustomPainter {
       sb[c++] = x;
       sb[c++] = y - 1;
     }
-    _rainPaint.color = Color.fromRGBO(220, 236, 252, .7 * k);
+    _rainPaint.color = Color.fromRGBO(220, 236, 252, .5 * k);
     canvas.drawRawPoints(
         ui.PointMode.points, Float32List.sublistView(sb, 0, c), _rainPaint);
   }
 
-  /// Tipi: serin gri bir gölge (bulutlu gök) ve rüzgârla yana savrulan
-  /// kısa kar çizgileri; beyaz zeminde de seçilsinler diye mavimsi kenarlı.
+  /// Tipi: rüzgârla yana savrulan seyrek, yarı saydam kar çizgileri; beyaz
+  /// zeminde de seçilsinler diye mavimsi kenarlı. Görüşü kapatmaz.
   void _drawStorm(Canvas canvas, Rect v, double t, double k) {
     if (v.isEmpty) return;
     canvas.drawRect(
-        v.inflate(4), _tintPaint..color = Color.fromRGBO(70, 86, 120, .16 * k));
+        v.inflate(4), _tintPaint..color = Color.fromRGBO(70, 86, 120, .05 * k));
     final w = v.width + 30, h = v.height + 24;
-    final n = min(_rainMax, (v.width * v.height / 85 * k).round());
+    final n = min(_rainMax, (v.width * v.height / 240 * k).round());
     final buf = _rainBuf;
     for (var i = 0; i < n; i++) {
       final speed = 70 + _h(i + .3) * 50;
@@ -6077,10 +6138,10 @@ class _GardenPainter extends CustomPainter {
     // Önce koyu gölge (1 aşağı), sonra beyaz çizgi.
     canvas.save();
     canvas.translate(0, 1);
-    _rainPaint.color = Color.fromRGBO(120, 140, 175, .35 * k);
+    _rainPaint.color = Color.fromRGBO(120, 140, 175, .18 * k);
     canvas.drawRawPoints(ui.PointMode.lines, lines, _rainPaint);
     canvas.restore();
-    _rainPaint.color = Color.fromRGBO(255, 255, 255, .55 + .35 * k);
+    _rainPaint.color = Color.fromRGBO(255, 255, 255, .40 + .20 * k);
     canvas.drawRawPoints(ui.PointMode.lines, lines, _rainPaint);
   }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Aşk Bahçesi'nin bütün sesleri: fiziksel modelleme, kayıt yok.
+"""Aşk Bahçesi'nin bütün sesleri: fiziksel modelleme (kedi hariç: kayıt).
 
 Tahta, taş, metal ve toprak kip (mod) sentezi; yaprak, kar ve çimen taneli
 gürültü; su Minnaert kabarcığı; hayvanlar gırtlak kaynağı + kayan formant;
@@ -7,7 +7,7 @@ gürültü; su Minnaert kabarcığı; hayvanlar gırtlak kaynağı + kayan forma
 
 Kullanım (Xcode'un clang'ı gerekir, başka hiçbir şey):
     python3 tools/garden_sounds.py            # hepsi
-    python3 tools/garden_sounds.py meow tree  # adı bununla başlayanlar
+    python3 tools/garden_sounds.py cow tree   # adı bununla başlayanlar
 
 Aynı tohum aynı sesi verir. Çeşitler `ad.wav`, `ad_2.wav`, `ad_3.wav` olur.
 """
@@ -536,68 +536,8 @@ def _(v):
 
 # ── Hayvanlar ──
 
-def _meow(secs, f0, F1, F2, press, env, breath=.16):
-    return speak(secs, f0, [F1, F2, [(0, 3300), (secs, 3000)], [(0, 4700)]], env,
-                 breath, press, (1, .85, .55, .3), (3.6, 5, 6, 6), .012, .06)
-
-
-@sfx('meow1', wet=.22)
-def _(v):
-    return _meow(.62, [(0, 430), (.1, 560), (.24, 690), (.42, 600), (.62, 400)],
-                 [(0, 380), (.1, 600), (.28, 1180), (.46, 900), (.62, 520)],
-                 [(0, 2300), (.12, 2250), (.3, 1750), (.62, 1050)],
-                 [(0, .1), (.22, .55), (.4, .42), (.62, .05)],
-                 [(0, 0), (.06, .3), (.2, 1), (.42, .72), (.62, 0)])
-
-
-@sfx('meow2', wet=.22)
-def _(v):  # "mrrp?" dil titretmeli, soran
-    n = .44
-    f = cv(n, (0, 380), (.2, 430), (.44, 760))
-    o = _meow(n, f, [(0, 420), (.22, 620), (.44, 950)], [(0, 1700), (.44, 2150)],
-              [(0, .15), (.3, .4), (.44, .2)],
-              [(0, 0), (.05, .7), (.3, 1), (.39, .7), (.44, 0)])
-    e = buf(n)
-    for i in range(len(e)):
-        t = i / SR
-        d = max(0.0, 1 - t / .24)
-        e[i] = 1 - .72 * d * (.5 + .5 * math.sin(2 * math.pi * 27 * t + 1.5 * math.sin(9 * t)))
-    L.mul(o, e, len(e))
-    return o
-
-
-@sfx('meow3', wet=.22)
-def _(v):
-    return _meow(.8, [(0, 520), (.14, 640), (.3, 610), (.55, 520), (.8, 350)],
-                 [(0, 360), (.2, 520), (.42, 1080), (.62, 820), (.8, 460)],
-                 [(0, 2450), (.22, 2350), (.46, 1600), (.8, 950)],
-                 [(0, .08), (.3, .4), (.55, .35), (.8, .02)],
-                 [(0, 0), (.08, .45), (.36, 1), (.6, .6), (.8, 0)], .2)
-
-
-@sfx('purr', wet=.06, tail=.04, top=3000, low=28)
-def _(v):
-    o = buf(1.9)
-    x = buf(1.9)
-    t = .02
-    while t < 1.84:
-        inn = t < .86
-        ph = t / .86 if inn else (t - .94) / .9
-        if .86 < t < .94:
-            t = .94
-            continue
-        g = math.sin(math.pi * min(1, max(0, ph))) ** .6 * (.75 if inn else 1)
-        L.strike(x, len(x), int(t * SR), R.uniform(1.6, 2.8), .8, g * vary(.25), SR)
-        t += (1 / 23.5 if inn else 1 / 26.5) * vary(.05)
-    y = modes(x, [58, 104, 176, 288, 470, 760], [.35, .6, 1, 1, .8, .5],
-              [.05, .045, .04, .032, .025, .018])
-    put(o, y, 0, 1 / L.peak(y, len(y)))
-    b = pink(1.9)
-    flt(b, 900, .8, 'bp')
-    shape(b, (0, 0), (.4, .5), (.88, .08), (1.35, .7), (1.9, 0))
-    put(o, b, 0, .16)
-    return o
-
+# Miyav ve mırlama sentez değil, CC0 kayıttır (tools/garden_sfx_report.md);
+# bu betik meow1-3 ve purr dosyalarına dokunmaz.
 
 @sfx('cow_moo', 2, wet=.34, size=1.5, tail=.22, top=6000)
 def _(v):

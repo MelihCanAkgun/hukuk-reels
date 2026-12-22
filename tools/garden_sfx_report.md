@@ -77,10 +77,10 @@ Toplam 146 dosya, 9.06 MB (eskisi 61 dosya, 7,94 MB).
 | `hammer_tap` | 3 | 0.32 | -6.5 | 0.24 | 45 |
 | `chimney_puff` | 2 | 0.77 | -9.0 | 0.36 | 73 |
 | `bunny_hop` | 2 | 0.35 | -4.4 | 0.32 | 33 |
-| `meow1` | 1 | 0.76 | -10.6 | 0.5 | 36 |
-| `meow2` | 1 | 0.60 | -11.1 | 0.5 | 28 |
-| `meow3` | 1 | 0.90 | -13.8 | 0.5 | 42 |
-| `purr` | 1 | 1.94 | -4.2 | 0.46 | 91 |
+| `meow1` | 1 | 0.94 | -8.7 | 0.38 | 44 |
+| `meow2` | 1 | 0.67 | -9.0 | 0.4 | 31 |
+| `meow3` | 1 | 0.87 | -8.8 | 0.46 | 41 |
+| `purr` | 1 | 2.40 | -6.1 | 0.24 | 113 |
 | `cow_moo` | 2 | 1.47 | -9.4 | 0.32 | 138 |
 | `sheep_baa` | 2 | 0.89 | -9.2 | 0.32 | 83 |
 | `duck_quack` | 2 | 0.58 | -6.1 | 0.32 | 56 |
@@ -112,6 +112,21 @@ Toplam 146 dosya, 9.06 MB (eskisi 61 dosya, 7,94 MB).
 | `amb_rain` | 1 | 7.00 | -6.6 |  | 302 |
 | `amb_storm_wind` | 1 | 8.00 | -8.6 |  | 345 |
 
+## Kayıttan gelen sesler (CC0)
+
+Melih'in isteğiyle kedi sentezden kayda geçti (22.12.2026). İkisi de CC0:
+kaynak göstermek gerekmez, yine de buraya yazıldı.
+
+| Dosya | Kaynak | Kesit |
+|---|---|---|
+| `meow1` | [Kitten meows, Luke100000](https://freesound.org/people/Luke100000/sounds/476918/) | 37,76-38,70 sn |
+| `meow2` | aynı kayıt | 36,83-37,50 sn |
+| `meow3` | aynı kayıt | 39,13-40,00 sn |
+| `purr` | [Cat Purr & Meow](https://opengameart.org/content/cat-purr-meow), `cat_purrsleepy_loop.wav` | 0,3-2,7 sn |
+
+İşlem: 250 Hz (mırıltıda 40 Hz) altını kes, 12 ms aç, 90 ms kapat, tepeyi
+-9 dB (mırıltı -6 dB) yap, 24 kHz tek kanal.
+
 ## Sentezin yetmediği yerler ve CC0 adayları
 
 Miyav, inek, koyun ve kuş sentezle "gerçek" olmaz; en iyi ihtimalle sevimli
@@ -120,8 +135,8 @@ lisans ve boyut 22.12.2026'da kendi sayfalarından okundu.
 
 | Ses | Kaynak | Lisans | Boyut |
 |---|---|---|---|
-| Miyav, mırlama | [Cat Purr & Meow](https://opengameart.org/content/cat-purr-meow) | CC0 | 6 dosya, 99-733 KB |
-| Yavru kedi | [Kitten meows, Luke100000](https://freesound.org/people/Luke100000/sounds/476918/) | CC0 | 1,9 MB |
+| Miyav, mırlama (kullanıldı) | [Cat Purr & Meow](https://opengameart.org/content/cat-purr-meow) | CC0 | 6 dosya, 99-733 KB |
+| Yavru kedi (kullanıldı) | [Kitten meows, Luke100000](https://freesound.org/people/Luke100000/sounds/476918/) | CC0 | 1,9 MB |
 | İnek | [Cow moo #1, spurioustransients](https://freesound.org/s/513559/) | CC0 | 2,2 MB |
 | İnek (yedek) | [Mournful Cows, kilgore54](https://freesound.org/s/353682/) | CC0 | 2,4 MB |
 | Koyun, keçi | [Goats and sheep, Garuda1982](https://freesound.org/people/Garuda1982/sounds/755876/) | CC0 | 45,6 MB |

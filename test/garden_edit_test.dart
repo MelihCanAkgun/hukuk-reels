@@ -471,6 +471,7 @@ void main() {
           nextFittingFacing(it, layout.village, layout.items, winter: false)!;
       await tester.tapAt(_worldToScreen(tester, layout.itemRect(it).center));
       await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.text('Döndür'));
       await tester.pump(const Duration(milliseconds: 200));
       final move = sync.saved.single;

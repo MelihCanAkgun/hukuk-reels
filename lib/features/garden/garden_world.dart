@@ -667,8 +667,9 @@ Color gardenSkyColor(GardenTime t) => _skyBands(t.phase).first;
 // ── Durağan sahne ──
 
 /// [b] yerleşiminin arka planı [a]'nınkiyle aynı mı? Eşyaların çoğu ayrı
-/// sprite'tır; arka plana yalnız yatak toprağı, araziler ve gece ışıkları
-/// işlenir. Noel ampulleri birçok eşyaya asılır: o zaman hep yeniden çizilir.
+/// sprite'tır; arka plana yalnız araziler ve gece ışıkları (yatakların pembe
+/// ışığı da) işlenir. Noel ampulleri birçok eşyaya asılır: o zaman hep
+/// yeniden çizilir.
 bool sameGardenBackground(GardenLayout a, GardenLayout b, GardenTime t) {
   if (t.christmas ||
       !identical(a.village, b.village) ||
@@ -689,10 +690,9 @@ bool sameGardenBackground(GardenLayout a, GardenLayout b, GardenTime t) {
     return true;
   }
 
-  return same(a.beds, b.beds) &&
-      (!t.dark ||
-          const ['lamp', 'gazebo', 'toolShed']
-              .every((k) => same(a.itemsOfKind(k), b.itemsOfKind(k))));
+  return !t.dark ||
+      const ['lamp', 'gazebo', 'toolShed', 'bed']
+          .every((k) => same(a.itemsOfKind(k), b.itemsOfKind(k)));
 }
 
 PixelCanvas paintGardenBackground(GardenLayout l, GardenTime t) {
@@ -731,7 +731,6 @@ PixelCanvas paintGardenBackground(GardenLayout l, GardenTime t) {
   _fence(px, l, t);
   _pond(px, l, t);
   px.blit(paintCottage(t), l.village.cottageX, l.ground - 33);
-  _bedSoils(px, l, t);
   if (t.christmas) _wires(px, l, t);
   if (t.dark) _nightLights(px, l, t);
   return px.c;
@@ -917,25 +916,6 @@ void _fence(GPx px, GardenLayout l, GardenTime t) {
       if (p.x.isEven) px.p(p.x, p.y - 1, const Color(0xFF4CA864));
       if (p.x % 7 == 3) px.p(p.x, p.y + 1, const Color(0xFF23603A));
     }
-  }
-}
-
-/// Her 'bed' eşyasının altına işlenmiş toprak altlığı ve yumuşak gölge çizer.
-void _bedSoils(GPx px, GardenLayout l, GardenTime t) {
-  for (final (i, it) in l.beds.indexed) {
-    final tl = l.itemTopLeft(it);
-    px.lit(
-      tl.x + 1,
-      tl.y + GardenLayout.bedH,
-      GardenLayout.bedW,
-      1,
-      const Color(0x481A0E06),
-    );
-    px.c.blit(
-      paintSoilPatch(t, GardenLayout.bedW - 4, 8, i * 7 + 3),
-      tl.x + 2,
-      tl.y + 2,
-    );
   }
 }
 

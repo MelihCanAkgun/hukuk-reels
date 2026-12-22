@@ -9,6 +9,7 @@ import '../shop/gold_amount.dart';
 import '../guide/kind_info.dart';
 
 import '../../core/widgets/pressable.dart';
+import 'garden_rise.dart';
 
 const _font = 'PixelifySans';
 const _paper = Color(0xFFFFF4DE);
@@ -68,7 +69,7 @@ class GardenSelectBar extends StatelessWidget {
     this.onRotate,
     this.onInfo,
     required this.actions,
-    required this.onClose,
+    this.onClose,
   });
 
   final String title;
@@ -80,7 +81,10 @@ class GardenSelectBar extends StatelessWidget {
   /// Yükseltme sürüyorsa 0..1 ilerleme.
   final double? progress;
   final List<GardenSelectAction> actions;
-  final VoidCallback onClose;
+
+  /// Çarpı düğmesi yalnız yerleştirmede vardır (vazgeç). Seçim, aynı eşyaya
+  /// ya da boş yere dokununca kapanır.
+  final VoidCallback? onClose;
   final VoidCallback? onRotate;
   final VoidCallback? onInfo;
 
@@ -100,7 +104,7 @@ class GardenSelectBar extends StatelessWidget {
           ? _tileMax
           : ((box.maxWidth - _gap * (n - 1)) / n).clamp(_tileMin, _tileMax);
       return Column(mainAxisSize: MainAxisSize.min, children: [
-        _pill(),
+        GardenRiseItem(child: _pill()),
         if (n > 0) ...[
           const SizedBox(height: 5),
           FittedBox(
@@ -108,7 +112,7 @@ class GardenSelectBar extends StatelessWidget {
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               for (final (i, a) in tiles.indexed) ...[
                 if (i > 0) const SizedBox(width: _gap),
-                _ActionButton(a, w.toDouble()),
+                GardenRiseItem(index: i, child: _ActionButton(a, w.toDouble())),
               ],
             ]),
           ),
@@ -118,7 +122,8 @@ class GardenSelectBar extends StatelessWidget {
   }
 
   Widget _pill() => Container(
-        padding: const EdgeInsets.fromLTRB(11, 2, 3, 2),
+        padding: EdgeInsets.fromLTRB(11, 2, onClose == null ? 5 : 3, 2),
+        constraints: const BoxConstraints(minHeight: 36),
         decoration: BoxDecoration(
           color: _paper,
           borderRadius: BorderRadius.circular(17),
@@ -133,7 +138,7 @@ class GardenSelectBar extends StatelessWidget {
             KindInfoButton(onTap: onInfo!)
           else
             const SizedBox(width: 6),
-          _CloseButton(onClose: onClose),
+          if (onClose case final close?) _CloseButton(onClose: close),
         ]),
       );
 

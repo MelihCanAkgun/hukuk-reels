@@ -108,7 +108,8 @@ void main() {
   });
 
   test('seviye 1 temel kutu içinde kalır ve paintFarmBase ile örtüşür', () {
-    for (final kind in _farmKinds) {
+    // Tarlanın kenarı kasten taşar: toprak çimene dağılarak biter.
+    for (final kind in _farmKinds.where((k) => k != 'cropPlot')) {
       final spec = kShopOnlyKinds[kind]!;
       final (top, side) = kTierHeadroom[kind]!;
       for (final t in _times) {

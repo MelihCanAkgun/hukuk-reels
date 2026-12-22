@@ -20,9 +20,9 @@ const int _pL3 = 8;
 const int _pL4 = 9;
 
 const int _pO0 = 10; // Meyve bahçesi çimi (orchard: 10..14)
-const int _pO1 = 11;
 const int _pO2 = 12;
 const int _pO3 = 13;
+const int _pO4 = 14;
 
 const int _pF0 = 15; // Sürülmüş tarla toprağı (paintSoilPatch paleti)
 const int _pF1 = 16;
@@ -91,6 +91,13 @@ const int _pAcc3 = 70;
 const int _pAcc4 = 71;
 const int _pAcc5 = 72;
 
+// Kar örtüsü (yalnız kış paletinde): derin gölge -> beyaz.
+const int _pSn0 = 73;
+const int _pSn1 = 74;
+const int _pSn2 = 75;
+const int _pSn3 = 76;
+const int _pSn4 = 77;
+
 // ── Yüzey türü kodları (0 = varsayılan çim) ──
 
 const int _kLawn = 1;
@@ -140,7 +147,7 @@ void paintTerrain(GPx px, GardenVillage v, GardenTime t,
 
   final palette = _seasonPalette(t.season);
   final winter = t.winter;
-  final baseIdx = winter ? _pG3 : _pG2;
+  const baseIdx = _pG2;
 
   // 1. İki bağımsız tohumlu fBm gürültü alanı (tekrarsız, organik akışlı).
   final n = w * h;
@@ -173,17 +180,17 @@ void paintTerrain(GPx px, GardenVillage v, GardenTime t,
   final buf = Uint8List(n);
   final kind = Uint8List(n);
 
-  // Temel köy çimi (ya da kış kar örtüsü).
-  _paintBaseGrass(buf, fbmA, w, h, winter);
+  // Temel köy çimi (kışın kırağılı; kar 7. adımda üstüne serilir).
+  _paintBaseGrass(buf, fbmA, w, h);
 
   // 4. Bölgeleri çiz (önce organik çim bölgeleri, sonra tarla, en son meydan).
   for (final z in v.zones) {
     if (z.style == GardenZoneStyle.lawn) {
-      _paintLawn(buf, kind, fbmA, fbmB, w, h, z.rect, winter);
+      _paintLawn(buf, kind, fbmA, fbmB, w, h, z.rect);
     } else if (z.style == GardenZoneStyle.meadow) {
-      _paintMeadow(buf, kind, fbmA, fbmB, w, h, z.rect, winter);
+      _paintMeadow(buf, kind, fbmA, fbmB, w, h, z.rect);
     } else if (z.style == GardenZoneStyle.orchard) {
-      _paintOrchard(buf, kind, fbmA, fbmB, w, h, z.rect, winter);
+      _paintOrchard(buf, kind, fbmA, fbmB, w, h, z.rect);
     }
   }
   for (final z in v.zones) {
@@ -223,6 +230,8 @@ void paintTerrain(GPx px, GardenVillage v, GardenTime t,
   // 7. Yüzey detayları: çim öbekleri, çakıl, yonca, çiçek/yaprak, kış izleri.
   _paintSurfaceDetails(buf, kind, fbmA, fbmB, w, h, t.season);
   if (winter) {
+    _paintSnowCover(buf, kind, fbmA, fbmB, w, h);
+    _paintWinterDetails(buf, kind, w, h);
     _paintWinterFootprints(buf, kind, pathSd, w, h, v.paths, v.zones);
   }
 
@@ -385,18 +394,7 @@ double _rrectSd(
 
 // ── 1. Temel çim / kış karı ──
 
-void _paintBaseGrass(Uint8List buf, Uint8List fbmA, int w, int h, bool winter) {
-  if (winter) {
-    for (var y = 0; y < h; y++) {
-      final row = y * w;
-      for (var x = 0; x < w; x++) {
-        final v = fbmA[row + x];
-        final biased = (v + 38).clamp(0, 255);
-        buf[row + x] = _dither4(biased, x, y, _pG1);
-      }
-    }
-    return;
-  }
+void _paintBaseGrass(Uint8List buf, Uint8List fbmA, int w, int h) {
   for (var y = 0; y < h; y++) {
     final row = y * w;
     for (var x = 0; x < w; x++) {
@@ -417,7 +415,6 @@ void _paintLawn(
   int w,
   int h,
   Rectangle<int> r,
-  bool winter,
 ) {
   const pad = 12;
   final x0 = max(0, r.left - pad);
@@ -439,21 +436,15 @@ void _paintLawn(
       final sdw = sd + warp;
       if (!_ditherEdge(sdw, 2.6, x, y)) continue;
       kind[idx] = _kLawn;
-      if (winter) {
-        final v = (fbmA[idx] + 44).clamp(0, 255);
-        buf[idx] = _dither4(v, x, y, _pL1);
-      } else {
-        final edgeFade = (-sdw / 8.0).clamp(0.0, 1.0);
-        final stripePos = (x + (y >> 2)) % 18;
-        final rawStripe = stripePos < 9
-            ? (stripePos == 0 || stripePos == 8 ? 8 : 22)
-            : (stripePos == 9 || stripePos == 17 ? -6 : -16);
-        final stripeShift = (rawStripe * edgeFade).round();
-        final raw = fbmA[idx];
-        final val =
-            (((raw - 35) * 230 ~/ 190) + 14 + stripeShift).clamp(0, 255);
-        buf[idx] = _dither4(val, x, y, _pL0);
-      }
+      final edgeFade = (-sdw / 8.0).clamp(0.0, 1.0);
+      final stripePos = (x + (y >> 2)) % 18;
+      final rawStripe = stripePos < 9
+          ? (stripePos == 0 || stripePos == 8 ? 8 : 22)
+          : (stripePos == 9 || stripePos == 17 ? -6 : -16);
+      final stripeShift = (rawStripe * edgeFade).round();
+      final raw = fbmA[idx];
+      final val = (((raw - 35) * 230 ~/ 190) + 14 + stripeShift).clamp(0, 255);
+      buf[idx] = _dither4(val, x, y, _pL0);
     }
   }
 }
@@ -466,7 +457,6 @@ void _paintMeadow(
   int w,
   int h,
   Rectangle<int> r,
-  bool winter,
 ) {
   const pad = 14;
   final x0 = max(0, r.left - pad);
@@ -488,16 +478,11 @@ void _paintMeadow(
       final sdw = sd + warp;
       if (!_ditherEdge(sdw, 2.8, x, y)) continue;
       kind[idx] = _kMeadow;
-      if (winter) {
-        final drift = ((fbmA[idx] * 3 + fbmB[idx]) >> 2) + 32;
-        buf[idx] = _dither4(drift.clamp(0, 255), x, y, _pG1);
-      } else {
-        final edgeFade = (-sdw / 10.0).clamp(0.0, 1.0);
-        final mix = ((fbmA[idx] * 3 + fbmB[idx]) >> 2);
-        final lift = (36.0 * edgeFade).round();
-        final stretched = (((mix - 30) * 255 ~/ 195) + lift).clamp(0, 255);
-        buf[idx] = _dither4(stretched, x, y, _pG0);
-      }
+      final edgeFade = (-sdw / 10.0).clamp(0.0, 1.0);
+      final mix = ((fbmA[idx] * 3 + fbmB[idx]) >> 2);
+      final lift = (36.0 * edgeFade).round();
+      final stretched = (((mix - 30) * 255 ~/ 195) + lift).clamp(0, 255);
+      buf[idx] = _dither4(stretched, x, y, _pG0);
     }
   }
 }
@@ -510,7 +495,6 @@ void _paintOrchard(
   int w,
   int h,
   Rectangle<int> r,
-  bool winter,
 ) {
   const pad = 14;
   final x0 = max(0, r.left - pad);
@@ -544,19 +528,10 @@ void _paintOrchard(
         val = (val + 22).clamp(0, 255);
       }
 
-      if (winter) {
-        if (edgeFade < 0.55) {
-          final wv = (fbmA[idx] + 34 - (18 * edgeFade).round()).clamp(0, 255);
-          buf[idx] = _dither4(wv, x, y, _pG1);
-        } else {
-          buf[idx] = _dither4((val + 44).clamp(0, 255), x, y, _pO1);
-        }
+      if (edgeFade < 0.45 && !_ditherEdge(sdw + 4.0, 3.0, x, y)) {
+        buf[idx] = _dither4((val - 20).clamp(0, 255), x, y, _pG0);
       } else {
-        if (edgeFade < 0.45 && !_ditherEdge(sdw + 4.0, 3.0, x, y)) {
-          buf[idx] = _dither4((val - 20).clamp(0, 255), x, y, _pG0);
-        } else {
-          buf[idx] = _dither4(val, x, y, _pO0);
-        }
+        buf[idx] = _dither4(val, x, y, _pO0);
       }
     }
   }
@@ -572,7 +547,6 @@ void _paintField(
   Rectangle<int> r,
   GardenSeason season,
 ) {
-  final winter = season == GardenSeason.winter;
   const pad = 6;
   final x0 = max(0, r.left - pad);
   final x1 = min(w, r.right + pad);
@@ -597,20 +571,6 @@ void _paintField(
       if (sdw > 3.6) continue;
 
       final hh = _hash2(x, y, 419);
-
-      if (winter) {
-        // Kış tarlası: kenarları doğal kara karışan hafif karık tümsekleri.
-        if (!_ditherEdge(sdw, 2.8, x, y)) continue;
-        kind[idx] = _kField;
-        final edgeFade = (-sdw / 10.0).clamp(0.0, 1.0);
-        final furrowHint =
-            sin((y + (fbmA[idx] - 128) * 0.025) * (2.0 * pi / 7.0));
-        // İnce, organik dalgalı kar kabartıları (çizgili kutu gibi görünmez).
-        final ridge = (fbmA[idx] + 34 + (furrowHint * 24.0 * edgeFade).round())
-            .clamp(0, 255);
-        buf[idx] = _dither4(ridge, x, y, _pG1);
-        continue;
-      }
 
       // Yumuşak 3-4 px toprak-çim geçiş kuşağı.
       if (sdw > 1.2) {
@@ -669,51 +629,6 @@ void _paintField(
       buf[idx] = col;
     }
   }
-
-  // Kış tarlasında paintSoilPatch stilinde birkaç organik erimiş toprak deliği.
-  if (winter) {
-    const cell = 24;
-    for (var gy = r.top + 10; gy < r.bottom - 10; gy += cell) {
-      for (var gx = r.left + 10; gx < r.right - 10; gx += cell) {
-        final hh = _hash2(gx, gy, 443);
-        if ((hh & 3) != 0) continue;
-        final hx0 = gx + (hh % 10) - 5;
-        final hy0 = gy + ((hh >> 4) % 10) - 5;
-        if (hx0 < 3 || hx0 >= w - 5 || hy0 < 3 || hy0 >= h - 4) continue;
-        if (kind[hy0 * w + hx0] != _kField) continue;
-        final shape = (hh >> 8) & 3;
-        // Organik 3-4 piksellik kar çukuru (üstte kar gölgesi, altta parıltı).
-        void putSoil(int sx, int sy, int col) {
-          final i = sy * w + sx;
-          if (kind[i] != _kField) return;
-          if (buf[i - w] == _pG3 || buf[i - w] == _pG4) buf[i - w] = _pG1;
-          if (buf[i + w] == _pG2 || buf[i + w] == _pG3) buf[i + w] = _pG4;
-          buf[i] = col;
-        }
-
-        if (shape == 0) {
-          putSoil(hx0, hy0, _pF0);
-          putSoil(hx0 + 1, hy0, _pF2);
-          putSoil(hx0 + 2, hy0, _pF3);
-          putSoil(hx0 + 1, hy0 + 1, _pF3);
-        } else if (shape == 1) {
-          putSoil(hx0 + 1, hy0, _pF0);
-          putSoil(hx0 + 2, hy0, _pF2);
-          putSoil(hx0, hy0 + 1, _pF2);
-          putSoil(hx0 + 1, hy0 + 1, _pF3);
-        } else if (shape == 2) {
-          putSoil(hx0, hy0, _pF0);
-          putSoil(hx0 + 1, hy0, _pF2);
-          putSoil(hx0 + 1, hy0 + 1, _pF3);
-          putSoil(hx0 + 2, hy0 + 1, _pF4);
-        } else {
-          putSoil(hx0, hy0, _pF0);
-          putSoil(hx0 + 1, hy0, _pF3);
-          putSoil(hx0, hy0 + 1, _pF2);
-        }
-      }
-    }
-  }
 }
 
 void _paintPlaza(
@@ -770,7 +685,7 @@ void _paintPlaza(
               !nearDoorway &&
               cornerFactor > 0.42 &&
               fbmA[idx] > 125) {
-            buf[idx] = _pG1;
+            buf[idx] = _pSn1;
           } else if (!winter &&
               !nearDoorway &&
               fbmB[idx] > 168 &&
@@ -792,7 +707,7 @@ void _paintPlaza(
             !nearDoorway &&
             cornerFactor > 0.36 &&
             fbmA[idx] + cornerFactor * 60 > 166) {
-          buf[idx] = sd > -1.0 ? _pG1 : (fbmA[idx] > 162 ? _pG4 : _pG3);
+          buf[idx] = sd > -1.0 ? _pSn1 : (fbmA[idx] > 162 ? _pSn4 : _pSn3);
           continue;
         }
         final distLeft = x - r.left;
@@ -831,7 +746,7 @@ void _paintPlaza(
       if (sd > -3.8 && !pathOpening) {
         kind[idx] = _kPlazaEdge;
         if (winter && !nearDoorway && cornerFactor > 0.32 && fbmA[idx] > 120) {
-          buf[idx] = _pG2;
+          buf[idx] = _pSn2;
         } else if (!winter && !nearDoorway && fbmB[idx] > 152) {
           buf[idx] = _pMossDk;
         } else {
@@ -850,7 +765,8 @@ void _paintPlaza(
         final driftDepth =
             (cornerFactor - 0.34) * 26.0 + (fbmA[idx] - 132) * 0.065;
         if (driftDepth > 0.0 && _ditherEdge(-driftDepth + 1.4, 1.5, x, y)) {
-          buf[idx] = driftDepth < 2.2 ? _pG1 : (driftDepth > 5.4 ? _pG4 : _pG3);
+          buf[idx] =
+              driftDepth < 2.2 ? _pSn1 : (driftDepth > 5.4 ? _pSn4 : _pSn3);
           continue;
         }
       }
@@ -875,7 +791,7 @@ void _paintPlaza(
       if (isMortar) {
         if (winter) {
           buf[idx] =
-              (cornerFactor > 0.16 || fbmB[idx] > 142) ? _pG2 : _pPlMortar;
+              (cornerFactor > 0.16 || fbmB[idx] > 142) ? _pSn2 : _pPlMortar;
         } else if (nearEdge && fbmB[idx] > 144) {
           buf[idx] = fbmB[idx] > 176 ? _pMossMd : _pMossDk;
         } else if (wear == 2 && (pxHash & 3) != 0) {
@@ -1151,9 +1067,7 @@ void _texturePaths(
 
         if (dsd > 1.0) {
           if (_ditherEdge(dsd - 2.0, 1.1, x, y)) {
-            if (winter) {
-              buf[idx] = _pG2;
-            } else if (onField) {
+            if (onField) {
               buf[idx] = (hh & 1) == 0 ? _pF2 : _pF3;
             } else {
               buf[idx] = (hh & 3) == 0 ? _pWorn1 : _pWorn0;
@@ -1163,8 +1077,8 @@ void _texturePaths(
         }
         if (dsd > 0.0) {
           kind[idx] = _kPath;
-          if (winter) {
-            buf[idx] = fbmA[idx] > 106 ? _pG1 : _pDtRim;
+          if (winter && fbmA[idx] > 150) {
+            buf[idx] = _pSn1;
           } else if (onField) {
             buf[idx] = (hh & 3) == 0 ? _pF1 : _pDtRim;
           } else {
@@ -1192,9 +1106,7 @@ void _texturePaths(
       if (sd > 1.05) {
         final edgeNoise = (fbmB[idx] - 128) * 0.010;
         if (_ditherEdge(sd + edgeNoise - 2.0, 1.1, x, y)) {
-          if (winter) {
-            buf[idx] = _pG2;
-          } else if (onField) {
+          if (onField) {
             buf[idx] = _pF2;
           } else if (style == _psGravel && (hh & 7) == 0) {
             buf[idx] = _pGrDk;
@@ -1209,10 +1121,10 @@ void _texturePaths(
         kind[idx] = _kPath;
         if (style == _psCobble) {
           // Kışın bordür karla örtülüyse dış hat da yumuşak kar gölgesine döner.
-          buf[idx] = winter ? (fbmA[idx] > 118 ? _pG1 : _pCbRim) : _pCbRim;
+          buf[idx] = winter && fbmA[idx] > 152 ? _pSn1 : _pCbRim;
         } else {
-          buf[idx] = winter
-              ? (fbmA[idx] > 118 ? _pG1 : _pGrRim)
+          buf[idx] = winter && fbmA[idx] > 152
+              ? _pSn1
               : ((hh & 5) == 0 ? _pWorn1 : _pGrRim);
         }
         continue;
@@ -1251,11 +1163,11 @@ int _sampleCobble(
   bool winter,
 ) {
   if (winter) {
-    if (sd > -2.1 && nA > 118) {
-      return nA > 172 ? _pG4 : (nA > 138 ? _pG3 : _pG1);
+    if (sd > -2.1 && nA > 152) {
+      return nA > 184 ? _pSn4 : (nA > 162 ? _pSn3 : _pSn1);
     }
-    if (sd <= -2.1 && nA > 192 && nB > 130) {
-      return nA > 212 ? _pG4 : (nA < 200 ? _pG1 : _pG3);
+    if (sd <= -2.1 && nA > 206 && nB > 130) {
+      return nA > 220 ? _pSn4 : (nA < 211 ? _pSn1 : _pSn3);
     }
   }
 
@@ -1278,7 +1190,7 @@ int _sampleCobble(
     }
     final mod6 = ((along % 6) + 6) % 6;
     if (mod6 == 0) {
-      return winter && nB > 125 ? _pG2 : _pCbGap;
+      return winter && nB > 150 ? _pSn2 : _pCbGap;
     }
 
     final litSide = gx + gy < 0.0;
@@ -1296,7 +1208,7 @@ int _sampleCobble(
 
   // Bordür ile iç parke arasındaki 1 px harç oluğu.
   if (sd > -2.85) {
-    return winter && nB > 120 ? _pG2 : _pCbGap;
+    return winter && nB > 150 ? _pSn2 : _pCbGap;
   }
 
   // İç yuvarlak parke taşları (~5.2×4.4 px, şaşırtmalı Voronoi).
@@ -1304,13 +1216,13 @@ int _sampleCobble(
 
   if (edgeD < 0.76) {
     if (winter) {
-      return nB > 118 ? _pG2 : _pCbGap;
+      return nB > 146 ? _pSn2 : _pCbGap;
     }
     return _pCbGap;
   }
 
-  if (winter && edgeD < 1.15 && nA > 144 && (hh & 1) == 0) {
-    return _pG2;
+  if (winter && edgeD < 1.15 && nA > 168 && (hh & 1) == 0) {
+    return _pSn2;
   }
 
   final dx = x + 0.5 - cx;
@@ -1394,12 +1306,12 @@ int _sampleGravel(
   bool winter,
 ) {
   if (winter) {
-    if (sd > -1.7 && nA > 118) {
-      return nA > 164 ? _pG4 : (nA > 134 ? _pG3 : _pG1);
+    if (sd > -1.7 && nA > 152) {
+      return nA > 184 ? _pSn4 : (nA > 162 ? _pSn3 : _pSn1);
     }
     final slush = nA + ((hh & 31) - 16) * 2;
-    if (slush > 170) return _pG3;
-    if (slush > 142) return _pAcc4;
+    if (slush > 216) return _pSn3;
+    if (slush > 196) return _pAcc4;
     final g = hh & 7;
     if (g < 2) return _pGrDk;
     if (g < 5) return _pGrMid;
@@ -1441,14 +1353,14 @@ int _sampleDirt(
   final inCrown = u < 0.24 && nB < 185;
 
   if (winter) {
-    if (dsd > -1.6 && nA > 106) {
-      return nA > 156 ? _pG4 : (nA > 128 ? _pG3 : _pG1);
+    if (dsd > -1.6 && nA > 150) {
+      return nA > 184 ? _pSn4 : (nA > 160 ? _pSn3 : _pSn1);
     }
     if (inRut && nA < 188) {
       return (hh & 3) == 0 ? _pDtRut : _pDtWarm;
     }
     final s = nA + ((hh & 31) - 16);
-    if (s > 162) return _pG3;
+    if (s > 206) return _pSn3;
     if (s > 130) return _pDtLt;
     return (hh & 1) == 0 ? _pDtMid : _pDtWarm;
   }
@@ -1589,13 +1501,13 @@ void _stampSteppingStone(
         if (mossy && dx < -0.45 && dy < -0.25) {
           buf[idx] = _pMossMd;
         } else {
-          buf[idx] = winter ? (dy > 0.1 ? _pStRim : _pG1) : _pStRim;
+          buf[idx] = winter && dy <= 0.1 ? _pSn1 : _pStRim;
         }
         continue;
       }
 
       if (winter && dy < -0.40 && dx < 0.25 && (hStone & 3) != 0) {
-        buf[idx] = _pG4;
+        buf[idx] = _pSn4;
         continue;
       }
 
@@ -1624,11 +1536,6 @@ void _paintSurfaceDetails(
   int h,
   GardenSeason season,
 ) {
-  if (season == GardenSeason.winter) {
-    _paintWinterDetails(buf, kind, fbmA, fbmB, w, h);
-    return;
-  }
-
   // A. İnce yapraklı V biçimli çim tutamları (7×7 kayık hücre ağı).
   const tuftCell = 7;
   final tCols = w ~/ tuftCell;
@@ -1729,6 +1636,8 @@ void _paintSurfaceDetails(
     }
   }
 
+  if (season == GardenSeason.winter) return;
+
   // C. Mevsimlik kır çiçekleri, bahar taç yaprakları ve sonbahar yaprakları (9×9 hücre).
   const flCell = 9;
   final fCols = w ~/ flCell;
@@ -1817,7 +1726,9 @@ void _paintSurfaceDetails(
   }
 }
 
-void _paintWinterDetails(
+/// İnce kar örtüsü: çim, karık ve yollar altta seçilir, kar yer yer birikir.
+/// Yığınların altında ince mavi gölge, üstünde parlak kenar vardır.
+void _paintSnowCover(
   Uint8List buf,
   Uint8List kind,
   Uint8List fbmA,
@@ -1825,67 +1736,105 @@ void _paintWinterDetails(
   int w,
   int h,
 ) {
-  // 1. Yumuşak kavisli rüzgarlı kar izleri.
-  const driftCell = 22;
-  final dCols = w ~/ driftCell;
-  final dRows = h ~/ driftCell;
-  for (var cy = 0; cy < dRows; cy++) {
-    for (var cx = 0; cx < dCols; cx++) {
-      final hh = _hash2(cx, cy, 853);
-      if ((hh & 3) != 0) continue;
-      final x = cx * driftCell + 3 + ((hh >> 2) % (driftCell - 9));
-      final y = cy * driftCell + 3 + ((hh >> 6) % (driftCell - 6));
-      if (x < 3 || x >= w - 8 || y < 3 || y >= h - 3) continue;
-      if (kind[y * w + x] > _kOrchard || kind[y * w + x + 4] > _kOrchard) {
+  final n = w * h;
+  final depth = Uint8List(n); // 0 = kar yok
+  for (var i = 0; i < n; i++) {
+    final k = kind[i];
+    if (k > _kField) continue;
+    final s = (((fbmA[i] * 3 + fbmB[i]) >> 2) - 30) * 255 ~/ 195;
+    final limit = switch (k) {
+      _kLawn => 138,
+      _kMeadow => 128,
+      _kOrchard => 138,
+      _kField => 178,
+      _ => 126,
+    };
+    if (s > limit) {
+      depth[i] = min(255, s - limit);
+    } else if (k == _kField) {
+      // Sürülmüş tarlada kar sırtlara tutunur; karıklar koyu kalır.
+      if (s > 122 && buf[i] == _pF5) buf[i] = s > 146 ? _pSn2 : _pSn1;
+    } else if (s > limit - 24) {
+      // Yığının çevresinde kırağı: çim kara doğru yumuşakça açılır.
+      final frost = (s - limit + 24) * 16 ~/ 24;
+      if (frost > _bayer4[(((i ~/ w) & 3) << 2) | ((i % w) & 3)]) {
+        buf[i] = k == _kLawn ? _pL4 : (k == _kOrchard ? _pO4 : _pG4);
+      }
+    }
+  }
+  for (var y = 1; y < h - 1; y++) {
+    final row = y * w;
+    for (var x = 0; x < w; x++) {
+      final i = row + x;
+      final d = depth[i];
+      if (d == 0) {
+        // Kar yığınının dibindeki ince gölge.
+        if (depth[i - w] > 0 && kind[i] <= _kOrchard) {
+          buf[i] =
+              kind[i] == _kLawn ? _pL0 : (kind[i] == _kOrchard ? _pO0 : _pG0);
+        }
         continue;
       }
-      buf[y * w + x] = _pG2;
-      buf[y * w + x + 1] = _pG1;
-      buf[y * w + x + 2] = _pG1;
-      buf[(y - 1) * w + x + 3] = _pG2;
-      buf[(y - 1) * w + x + 1] = _pG4;
-      buf[(y - 1) * w + x + 2] = _pG4;
+      if (depth[i + w] == 0) {
+        buf[i] = d > 10 ? _pSn0 : _pSn1;
+      } else if (depth[i - w] == 0) {
+        buf[i] = _pSn4;
+      } else {
+        final deep = d + _bayer4[((y & 3) << 2) | (x & 3)];
+        buf[i] = deep < 18 ? _pSn2 : (deep < 62 ? _pSn3 : _pSn4);
+      }
     }
   }
 
-  // 2. Çayırda kardan baş veren tek tük kuru kış otu.
+  // Kardan baş veren çim uçları: büyük beyaz boşluk kalmaz.
+  const cell = 8;
+  for (var cy = 0; cy < h ~/ cell; cy++) {
+    for (var cx = 0; cx < w ~/ cell; cx++) {
+      final hh = _hash2(cx, cy, 877);
+      if (((hh >> 8) & 255) >= 118) continue;
+      final x = cx * cell + 1 + (hh % (cell - 2));
+      final y = cy * cell + 2 + ((hh >> 4) % (cell - 3));
+      final i = y * w + x;
+      if (x < 1 || x >= w - 1 || y < 2 || y >= h - 1) continue;
+      if (depth[i] == 0 || kind[i] > _kOrchard || depth[i + w] == 0) continue;
+      buf[i] = _pG0;
+      buf[i - w] = (hh & 1) == 0 ? _pG2 : _pG3;
+      if ((hh & 2) == 0) buf[i - w - 1] = _pG3;
+      if ((hh & 4) == 0) buf[i + 1] = _pSn1;
+    }
+  }
+}
+
+/// Çayırda kuru kış otu ve karda tek tük parıltı.
+void _paintWinterDetails(Uint8List buf, Uint8List kind, int w, int h) {
   const dryCell = 14;
-  final gCols = w ~/ dryCell;
-  final gRows = h ~/ dryCell;
-  for (var cy = 0; cy < gRows; cy++) {
-    for (var cx = 0; cx < gCols; cx++) {
+  for (var cy = 0; cy < h ~/ dryCell; cy++) {
+    for (var cx = 0; cx < w ~/ dryCell; cx++) {
       final hh = _hash2(cx, cy, 859);
-      if (((hh >> 8) & 7) != 0) continue;
+      if (((hh >> 8) & 3) != 0) continue;
       final x = cx * dryCell + 2 + (hh % (dryCell - 4));
       final y = cy * dryCell + 3 + ((hh >> 4) % (dryCell - 5));
       final idx = y * w + x;
-      if (kind[idx] != _kMeadow) continue;
+      if (kind[idx] != _kMeadow && kind[idx] != 0) continue;
       buf[idx] = _pAcc3;
       buf[idx - w] = _pAcc2;
-      if ((hh & 1) == 0 && kind[idx + 1] == _kMeadow) {
-        buf[idx + 1] = _pG1;
-        buf[idx - w + 1] = _pAcc3;
+      if ((hh & 1) == 0 && kind[idx + 1] <= _kOrchard) {
+        buf[idx + 1] = _pAcc3;
+        buf[idx - w + 1] = _pAcc2;
+        buf[idx - 2 * w + 1] = _pAcc2;
       }
     }
   }
 
-  // 3. Parıltı pikselleri (gölgeli kar yamaçlarında parlayan kristaller).
   const spCell = 10;
-  final sCols = w ~/ spCell;
-  final sRows = h ~/ spCell;
-  for (var cy = 0; cy < sRows; cy++) {
-    for (var cx = 0; cx < sCols; cx++) {
+  for (var cy = 0; cy < h ~/ spCell; cy++) {
+    for (var cx = 0; cx < w ~/ spCell; cx++) {
       final hh = _hash2(cx, cy, 863);
       if (((hh >> 8) & 15) > 5) continue;
       final x = cx * spCell + 1 + (hh % (spCell - 2));
       final y = cy * spCell + 1 + ((hh >> 4) % (spCell - 2));
       final idx = y * w + x;
-      final k = kind[idx];
-      final cur = buf[idx];
-      if (k <= _kField &&
-          (cur == _pG1 || cur == _pG2 || cur == _pO1 || cur == _pO2)) {
-        buf[idx] = _pAcc5;
-      }
+      if (buf[idx] == _pSn2 || buf[idx] == _pSn1) buf[idx] = _pAcc5;
     }
   }
 }
@@ -1904,18 +1853,14 @@ void _paintWinterFootprints(
     if (px < 2 || px >= w - 2 || py < 2 || py >= h - 2) return;
     final idx = py * w + px;
     final cur = buf[idx];
-    final isSnowy = cur == _pG3 ||
-        cur == _pG4 ||
-        cur == _pG2 ||
-        cur == _pG1 ||
-        cur == _pAcc4;
+    final isSnowy = (cur >= _pSn1 && cur <= _pSn4) || cur == _pAcc4;
     if (!isSnowy) return;
     final col = slush ? _pAcc1 : _pAcc0;
     buf[idx] = col;
     buf[idx + 1] = col;
-    buf[idx + w] = _pG1;
+    buf[idx + w] = _pSn1;
     if (py > 1 && buf[idx - w] != _pAcc0 && buf[idx - w] != _pAcc1) {
-      buf[idx - w] = _pG4;
+      buf[idx - w] = _pSn4;
     }
   }
 
@@ -2278,24 +2223,24 @@ const List<Color> _kAutumnPalette = [
 ];
 
 const List<Color> _kWinterPalette = [
-  // Kar örtüsü (g3 = 0xFFF2F7FD garden_world.dart _snow ile birebir)
-  Color(0xFFA2B6D2),
-  Color(0xFFC3D3EA),
-  Color(0xFFDCE7F6),
-  Color(0xFFF2F7FD),
-  Color(0xFFFFFFFF),
-  // Biçilmiş alan karı
-  Color(0xFFACBED8),
-  Color(0xFFC9D8EE),
-  Color(0xFFE2ECF8),
-  Color(0xFFF5F9FE),
-  Color(0xFFFFFFFF),
-  // Meyve bahçesi (ağaç altı serin mavi kar gölgesi)
-  Color(0xFF95ACC9),
-  Color(0xFFB6C9E2),
-  Color(0xFFD2DFEF),
-  Color(0xFFEAF1FB),
-  Color(0xFFF7FAFF),
+  // Kırağılı kış çimi (kar altından seçilen soluk yeşil)
+  Color(0xFF677A68),
+  Color(0xFF7B8E7B),
+  Color(0xFF91A38F),
+  Color(0xFFA8B8A4),
+  Color(0xFFC6D3C4),
+  // Biçilmiş çim
+  Color(0xFF6D836A),
+  Color(0xFF81977C),
+  Color(0xFF97AC90),
+  Color(0xFFACBFA5),
+  Color(0xFFC8D6C2),
+  // Meyve bahçesi (ağaç altı koyu ve serin)
+  Color(0xFF586C60),
+  Color(0xFF6B7F72),
+  Color(0xFF7F9385),
+  Color(0xFF94A798),
+  Color(0xFFB7C6BA),
   // Donmuş / erimiş toprak delikleri
   Color(0xFF3A2114),
   Color(0xFF4B2B1A),
@@ -2347,9 +2292,9 @@ const List<Color> _kWinterPalette = [
   Color(0xFF8592A8),
   Color(0xFF626E84),
   Color(0xFF465064),
-  // Aşınmış kar kenarı
-  Color(0xFFBCCCE2),
-  Color(0xFF99ADC9),
+  // Aşınmış kenar geçişi
+  Color(0xFF7F8468),
+  Color(0xFF84755F),
   // Çakıl ve kırağılı yosun
   Color(0xFF9AA6B8),
   Color(0xFF6E7A8E),
@@ -2362,5 +2307,11 @@ const List<Color> _kWinterPalette = [
   Color(0xFFB8A988),
   Color(0xFF948566),
   Color(0xFFD4E2F2),
+  Color(0xFFFFFFFF),
+  // Kar örtüsü (garden_world.dart _snow ve _snowShadow ile uyumlu)
+  Color(0xFFA9BCD6),
+  Color(0xFFC6D5EA),
+  Color(0xFFDFE9F6),
+  Color(0xFFF1F6FC),
   Color(0xFFFFFFFF),
 ];

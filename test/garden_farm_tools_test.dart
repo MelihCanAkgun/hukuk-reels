@@ -754,7 +754,7 @@ void main() {
         });
     sync.reply = {'error': 'Yeterli altın yok.'};
     await tester.tapAt(rig.at(200, 167));
-    await rig.settle(1);
+    await rig.settle(4);
     await _shot(tester, 'baloncuk_tas');
     await tester.tap(find.text('Temizle'));
     await rig.settle(2);
@@ -769,7 +769,7 @@ void main() {
       'sapling': null
     };
     await tester.tapAt(rig.at(262, 150));
-    await rig.settle(1);
+    await rig.settle(4);
     await _shot(tester, 'baloncuk_mese');
     await tester.tap(find.text('Kes'));
     await rig.settle(2);
@@ -789,7 +789,7 @@ void main() {
     sync.hold = Completer<void>();
     sync.reply = {'error': 'Yeterli altın yok.'};
     await tester.tapAt(rig.at(262, 150));
-    await rig.settle(1);
+    await rig.settle(4);
     await tester.tap(find.text('Kes'));
     // Ağaç devrildi, sunucu hâlâ yanıtlamadı: bahçede görünmüyor.
     await rig.settle(12);
@@ -809,6 +809,30 @@ void main() {
     await tester.tapAt(rig.at(262, 150));
     await rig.settle(1);
     expect(find.byType(GardenSelectBar), findsOneWidget);
+    await _close(tester);
+  });
+
+  testWidgets('Seçili eşyaya yeniden dokununca arayüz kapanır, çarpı yoktur',
+      (tester) async {
+    final rig = await _pump(tester, _Server(), more: const {
+      'shop-60': ('barrow', 230, 170),
+    });
+    final at = rig.at(230, 166);
+    for (var i = 0; i < 2; i++) {
+      await tester.tapAt(at);
+      await rig.settle(3);
+      expect(find.byType(GardenSelectBar), findsOneWidget);
+      expect(find.bySemanticsLabel('Seçimi kapat'), findsNothing);
+      await tester.tapAt(at);
+      await rig.settle(3);
+      expect(find.byType(GardenSelectBar), findsNothing);
+    }
+    // Boş yere dokunmak da kapatır.
+    await tester.tapAt(at);
+    await rig.settle(3);
+    await tester.tapAt(rig.at(230, 205));
+    await rig.settle(3);
+    expect(find.byType(GardenSelectBar), findsNothing);
     await _close(tester);
   });
 
@@ -894,7 +918,7 @@ void main() {
     });
     // Döndürünce çantadaki çitlerle zincir başlar; ortak çiti kaldırır.
     await tester.tapAt(rig.at(230, 165));
-    await rig.settle(1);
+    await rig.settle(4);
     await tester.tap(find.text('Döndür'));
     await rig.settle(1);
     expect(rig.sync.saved, hasLength(1));

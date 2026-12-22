@@ -41,16 +41,14 @@ void main() {
       expect(identical(art.background, bg), isTrue);
       expect(art.layout, same(moved));
 
-      // Yatağın toprağı ve alınan arazi arka plandadır.
+      // Ekim yatağı da ayrı sprite'tır; yalnız alınan arazi arka plandadır.
       final bed = l.beds.first;
       final dug = moved.withMoves({bed.uid: _put(bed.uid, bed.x + 9, bed.y)});
-      expect(await art.rebakeBackground(dug), same(bg));
-      bg.dispose();
-      final before = art.background;
+      expect(await art.rebakeBackground(dug), isNull);
       final bought = dug.withMoves({bed.uid: _put(bed.uid, bed.x + 9, bed.y)},
           lands: {kGardenLands.first.id});
-      expect(await art.rebakeBackground(bought), same(before));
-      before.dispose();
+      expect(await art.rebakeBackground(bought), same(bg));
+      bg.dispose();
       art.dispose();
     });
   });
@@ -58,7 +56,7 @@ void main() {
   testWidgets('Süren çizim, geri alınan taşımanın üstüne yazmaz', (t) async {
     await t.runAsync(() async {
       final l = GardenLayout(6);
-      final art = await GardenArt.load(l, _day);
+      final art = await GardenArt.load(l, _night); // gece yatağın ışığı var
       final bg = art.background;
       final bed = l.beds.first;
       final slow = art.rebakeBackground(

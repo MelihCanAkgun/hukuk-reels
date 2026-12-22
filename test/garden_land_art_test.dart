@@ -7,7 +7,7 @@ import 'package:hukuk_reels/core/utils/pixel_canvas.dart';
 import 'package:hukuk_reels/features/garden/garden_land_art.dart';
 import 'package:hukuk_reels/features/garden/garden_lands.dart';
 import 'package:hukuk_reels/features/garden/garden_px.dart';
-import 'package:hukuk_reels/features/garden/garden_time.dart';
+import 'package:hukuk_reels/features/garden/garden_world.dart';
 
 import 'preview_sheet.dart';
 
@@ -151,25 +151,25 @@ void main() {
   test(
       'kışın zemin gerçekten karlıdır ve tabela durumları görsel olarak ayrılır',
       () {
-    const rect = Rectangle(0, 0, 160, 160);
     final winter = _seasons[3];
+    final l = GardenLayout(2, owned: {for (final x in kGardenLands) x.id});
+    final canvas = paintGardenBackground(l, winter);
     for (final land in kGardenLands) {
-      final canvas = PixelCanvas(160, 160);
-      paintLandGround(GPx(canvas, winter.shade), land, rect, winter,
-          oy: 0, seed: 77);
+      final r = land.rect(l.village.h);
       var brightSnowPx = 0;
       var total = 0;
-      for (var y = 0; y < 160; y += 4) {
-        for (var x = 0; x < 160; x += 4) {
-          final col = canvas.pixel(x, y);
+      for (var y = r.top; y < r.bottom; y += 4) {
+        for (var x = r.left; x < r.right; x += 4) {
+          final col = canvas.pixel(x, l.ground + y);
           total++;
           if (col.r > 0.72 && col.g > 0.78 && col.b > 0.84) {
             brightSnowPx++;
           }
         }
       }
-      expect(brightSnowPx / total, greaterThan(0.65),
-          reason: '${land.id} kışın ağırlıklı kar örtülü olmalı');
+      // Kar öbek öbektir: kış belli olur ama arazinin ayrıntısı örtülmez.
+      expect(brightSnowPx / total, inInclusiveRange(0.12, 0.7),
+          reason: '${land.id} kışın öbek öbek karlı olmalı');
     }
 
     // Tabela: affordable/değil ve yaz/kış farklı pikseller üretir.

@@ -16,6 +16,7 @@ import '../../core/utils/pixel_canvas.dart';
 import 'garden_look.dart' show kLookMaxLevel, kTierHeadroom;
 import 'garden_px.dart';
 import 'garden_shop_kinds.dart';
+import 'garden_soil.dart';
 import 'garden_time.dart';
 
 const Set<String> kFarmLookKinds = {
@@ -30,7 +31,7 @@ PixelCanvas? paintFarmLook(
   if (!kFarmLookKinds.contains(kind)) return null;
   final lv = level.clamp(1, kLookMaxLevel);
   return switch (kind) {
-    'cropPlot' => _paintCropPlot(lv, t),
+    'cropPlot' => paintPlotSoil(variant, lv, t),
     'chickenCoop' => _paintChickenCoop(lv, t),
     'barn' => _paintBarn(lv, t),
     'stoneOven' => _paintStoneOven(lv, t),
@@ -50,11 +51,6 @@ PixelCanvas paintFarmBase(String kind, GardenTime t) {
 // ── Ortak palet (mevcut bahçe ressamlarıyla uyumlu) ──
 
 const _k = Color(0xFF2E2018);
-
-// Toprak (tarla)
-const _soil = Color(0xFF683F24);
-const _soilDk = Color(0xFF4D2D18);
-const _soilDp = Color(0xFF381F10);
 
 // Sıcak ahşap & kabuk
 const _woodHi = Color(0xFFE2B07E);
@@ -152,9 +148,6 @@ const _goldDk = Color(0xFFC8881E);
 const _goldDp = Color(0xFF8E5A10);
 
 // Adaçayı, mavi sulama kabı, saman, ekmek
-const _sageHi = Color(0xFFA4D0A0);
-const _sage = Color(0xFF6F9F72);
-const _sageDk = Color(0xFF4C7650);
 
 const _can = Color(0xFF64A4CC);
 
@@ -251,23 +244,6 @@ void _fairyLight(GPx px, int x, int y, GardenTime t,
     px.lit(x, y, 1, 1, rose ? _gemLit : _glowCore);
   } else {
     px.p(x, y, rose ? _roseHi : _goldHi);
-  }
-}
-
-void _heart3(GPx px, int cx, int topY, GardenTime t, {bool lit = false}) {
-  if (lit && t.dark) {
-    px.lit(cx - 1, topY, 1, 1, _gemCore);
-    px.lit(cx + 1, topY, 1, 1, _gemLit);
-    px.lit(cx - 1, topY + 1, 3, 1, _gemLit);
-    px.lit(cx, topY + 1, 1, 1, _gemCore);
-    px.lit(cx, topY + 2, 1, 1, _rose);
-  } else {
-    px.p(cx - 1, topY, _roseHi);
-    px.p(cx + 1, topY, _red);
-    px.r(cx - 1, topY + 1, 3, 1, _red);
-    px.p(cx - 1, topY + 1, _rose);
-    px.p(cx + 1, topY + 1, _redDk);
-    px.p(cx, topY + 2, _redDk);
   }
 }
 
@@ -472,215 +448,6 @@ void _plankWall(
     px.r(pxX, y, 1, h, dp);
   }
   px.r(x, y, w, 1, dp); // saçak altı gölgesi
-}
-
-// ============================================================================
-// 1. TARLA — cropPlot (lookBox 34×20, base 30×16 @ ox=2, oy=4)
-//    Ekin katmanı üstüne çizilir (28×24, alt kenar y=17, ortalı x=3..30);
-//    ekin sıraları y=8, 12, 16'daki sırtlara basar.
-//    Üstten görünen sürülmüş toprak: sırtlar 4 pikselde bir. Ayak izi 28×12
-//    olduğundan yan yana (28) ve alt alta (12) konan parseller tek tarla olur:
-//    karıklar birleşir, komşu kenarlar üst üste biner. Bu yüzden her seviye
-//    x=2..31 içinde kalır, yana taşan süs YOK.
-// ============================================================================
-
-/// Sürülmüş toprak: [x0]..[x1] (dahil), [y0]..[y1]. Sırt/karık fazı y'ye bağlı.
-void _tilled(GPx px, int x0, int x1, int y0, int y1, GardenTime t, int lv) {
-  // Seviye arttıkça toprak daha koyu ve bereketli.
-  final (hi, lt, md, dp) = lv >= 4
-      ? (
-          const Color(0xFF9A6440),
-          const Color(0xFF7C4A2C),
-          const Color(0xFF603720),
-          const Color(0xFF3C2013)
-        )
-      : (
-          const Color(0xFFB98052),
-          const Color(0xFF96603A),
-          const Color(0xFF7A4A2A),
-          const Color(0xFF52301A)
-        );
-  for (var y = y0; y <= y1; y++) {
-    final f = y % 4;
-    final base = switch (f) { 3 => hi, 0 => lt, 1 => md, _ => dp };
-    for (var x = x0; x <= x1; x++) {
-      final n = (((x * 73 + 911) ^ (y * 151 + 377)) * 31) % 23;
-      var c = base;
-      if (f == 3 && n < 7) c = lt; // sırt kesekleri
-      if (f == 0 && n < 3) c = hi;
-      if (f == 1 && n < 5) c = dp;
-      if (f == 2 && n < 4) c = md;
-      if (t.winter && f == 2 && n > 5) c = n.isEven ? _snow : _snowSh;
-      px.p(x, y, c);
-    }
-  }
-}
-
-/// Parsel çerçevesi: 1 px koyu hat, üstte ve yanlarda ince kenar, önde 2 px
-/// yükseklik. Komşu parselle paylaşılır.
-void _plotFrame(GPx px, Color hi, Color md, Color dk, Color dp) {
-  px.r(2, 4, 30, 16, _k);
-  px.r(3, 5, 28, 14, md);
-  px.r(3, 5, 28, 1, hi);
-  px.r(3, 5, 1, 13, hi);
-  px.r(30, 6, 1, 12, dk);
-  px.r(3, 17, 28, 1, hi);
-  px.r(3, 18, 28, 1, dk);
-  px.r(4, 6, 26, 11, dp);
-}
-
-PixelCanvas _paintCropPlot(int lv, GardenTime t) {
-  final px = GPx.size(34, 20, t.soft);
-  final (stHi, stLt, stMd, stDk, stDp) = _stone(t);
-  final (lfDk, lf, lfHi, flA, flB) = _flora(t);
-
-  switch (lv) {
-    case 1:
-      // L1: Çerçevesiz, çimin içine sürülmüş toprak; kenarları tırtıklı.
-      const inset = [2, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 2];
-      for (var y = 4; y < 20; y++) {
-        final l = 2 + inset[y - 4], r = 31 - inset[(y - 4 + 5) % 16] ~/ 2;
-        final r2 = y < 5 || y > 18 ? r - 2 : r;
-        px.r(l, y, r2 - l + 1, 1, _soilDp);
-      }
-      _tilled(px, 4, 29, 6, 17, t, lv);
-      for (var y = 6; y < 18; y++) {
-        if (y % 4 != 2) {
-          px.p(3, y, _soil);
-          px.p(30, y, _soilDk);
-        }
-      }
-      px.r(5, 5, 24, 1, _soilDk);
-      // Kenarda ot tutamları ve birkaç tarla taşı.
-      final g = t.winter ? _snow : lf, gh = t.winter ? _white : lfHi;
-      final gd = t.winter ? _snowSh : lfDk;
-      for (final (x, y) in const [
-        (2, 5),
-        (30, 6),
-        (2, 18),
-        (29, 18),
-        (12, 18)
-      ]) {
-        px.p(x, y, gd);
-        px.p(x + 1, y, g);
-        px.p(x + 1, y - 1, gh);
-        px.p(x, y - 1, g);
-      }
-      px.r(21, 18, 3, 1, stMd);
-      px.p(21, 18, stHi);
-      px.p(9, 4, stLt);
-      px.p(10, 4, stDk);
-
-    case 2:
-      // L2: Kalas kenarlı parsel, köşelerde kazıklar.
-      _plotFrame(px, _woodHi, _wood, _woodDk, _soilDp);
-      _tilled(px, 4, 29, 6, 16, t, lv);
-      for (final x in const [12, 21]) {
-        px.r(x, 17, 1, 2, _woodDp);
-        px.p(x, 5, _woodDk);
-      }
-      for (final x in const [2, 30]) {
-        px.r(x, 3, 2, 3, _woodDk);
-        px.p(x, 3, _woodHi);
-        px.r(x, 15, 2, 5, _woodDk);
-        px.r(x, 15, 1, 4, _woodHi);
-        px.r(x, 19, 2, 1, _k);
-      }
-
-    case 3:
-      // L3: Adaçayı boyalı kenar, krem köşe babaları, köşede küçük çiçekler.
-      _plotFrame(px, _sageHi, _sage, _sageDk, _soilDp);
-      _tilled(px, 4, 29, 6, 16, t, lv);
-      for (var x = 7; x < 28; x += 4) {
-        px.r(x, 17, 2, 1, _creamHi);
-      }
-      for (final x in const [2, 29]) {
-        px.r(x, 3, 3, 3, _cream);
-        px.r(x, 3, 2, 1, _creamHi);
-        px.r(x, 5, 3, 1, _creamDk);
-        px.r(x, 15, 3, 4, _cream);
-        px.r(x, 15, 2, 1, _creamHi);
-        px.r(x + 2, 16, 1, 3, _creamDk);
-        px.r(x, 19, 3, 1, _k);
-      }
-
-    case 4:
-      // L4: Kesme taş bordür: tek tek taşlar, köşelerde yosun ve çiçek.
-      _plotFrame(px, stLt, stMd, stDk, _soilDp);
-      _tilled(px, 4, 29, 6, 16, t, lv);
-      for (var x = 6; x < 30; x += 5) {
-        px.r(x, 5, 1, 1, stDp);
-        px.r(x + 2, 17, 1, 2, stDp);
-        px.p(x + 1, 5, stHi);
-        px.p(x + 3, 17, stHi);
-      }
-      for (var y = 9; y < 16; y += 4) {
-        px.p(3, y, stDp);
-        px.p(30, y, stDp);
-      }
-      for (final x in const [2, 28]) {
-        px.r(x, 3, 4, 3, stMd);
-        px.r(x, 3, 3, 1, stHi);
-        px.p(x + 3, 5, stDp);
-        px.r(x, 15, 4, 4, stMd);
-        px.r(x, 15, 3, 1, stHi);
-        px.r(x, 18, 4, 1, stDk);
-        px.r(x + 3, 16, 1, 3, stDk);
-        px.r(x, 19, 4, 1, _k);
-        px.p(x + 1, 17, lf);
-        px.p(x + 2, 17, lfHi);
-        px.p(x + 1, 16, flA);
-      }
-
-    default:
-      // L5: Beyaz mermer, altın şerit, altın başlıklı babalar, önde kalp.
-      _plotFrame(px, _marbleHi, _marble, _marbleMd, _soilDp);
-      _tilled(px, 4, 29, 6, 16, t, lv);
-      px.r(3, 18, 28, 1, _gold);
-      px.r(3, 18, 12, 1, _goldLt);
-      for (var x = 9; x < 26; x += 5) {
-        px.p(x, 17, _marbleDk);
-        px.p(x, 5, _gold);
-      }
-      for (final x in const [2, 29]) {
-        px.r(x, 3, 3, 3, _marble);
-        px.r(x, 3, 3, 1, _gold);
-        px.p(x + 1, 2, _goldLt);
-        px.r(x + 2, 4, 1, 2, _marbleDk);
-        px.r(x, 14, 3, 5, _marble);
-        px.r(x, 14, 3, 1, _gold);
-        px.p(x + 1, 13, _goldLt);
-        px.r(x + 2, 15, 1, 3, _marbleDk);
-        px.r(x, 18, 3, 1, _goldDk);
-        px.r(x, 19, 3, 1, _k);
-      }
-      _heart3(px, 16, 17, t, lit: true);
-      // Ön kenarda sarkan güller.
-      for (final x in const [8, 22]) {
-        px.r(x, 17, 3, 1, lf);
-        px.p(x, 18, lfDk);
-        px.p(x + 1, 17, flA);
-        px.p(x + 2, 18, flB);
-      }
-  }
-  if (t.winter && lv > 1) {
-    px.r(7, 5, 9, 1, _white);
-    px.r(19, 5, 7, 1, _snow);
-    px.r(6, 17, 5, 1, _snow);
-    px.r(16, 17, 3, 1, _snow);
-  }
-  if (lv > 1) {
-    // Köşe babaları hattın dışına taştığı yerde koyu kontur (yanlar hariç).
-    for (var x = 2; x < 32; x++) {
-      for (var y = 0; y < 4; y++) {
-        if (px.c.pixel(x, y).a == 0 && px.c.pixel(x, y + 1).a > 0) {
-          if (y < 3) px.p(x, y, _k);
-          break;
-        }
-      }
-    }
-  }
-  return px.c;
 }
 
 // ============================================================================

@@ -15,6 +15,7 @@ import '../farm/farm_rules.dart';
 import '../farm/farm_state.dart';
 import '../shop/upgrades.dart' show formatUpgradeTime;
 import 'garden_items.dart';
+import 'garden_rise.dart';
 import 'garden_world.dart' show GardenLayout;
 
 const _ink = Color(0xFF3A1F12);
@@ -470,38 +471,47 @@ class FarmTray extends StatelessWidget {
         status != null && it.tool != FarmTool.make && it.tool != FarmTool.seed;
     final top = items.where(aside).toList();
     final rest = items.where((it) => !aside(it)).toList();
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Listener(
-        behavior: HitTestBehavior.opaque,
-        child: Container(
-          padding: const EdgeInsets.all(5),
-          decoration: BoxDecoration(
-            color: _paper,
-            borderRadius: BorderRadius.circular(11),
-            border: Border.all(color: _wood, width: 2),
-            boxShadow: const [
-              BoxShadow(color: Color(0x452E2018), offset: Offset(0, 2)),
-            ],
+    return GardenRiseItem(
+      travel: 22,
+      fade: true,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Listener(
+          behavior: HitTestBehavior.opaque,
+          child: Container(
+            padding: const EdgeInsets.all(5),
+            decoration: BoxDecoration(
+              color: _paper,
+              borderRadius: BorderRadius.circular(11),
+              border: Border.all(color: _wood, width: 2),
+              boxShadow: const [
+                BoxShadow(color: Color(0x452E2018), offset: Offset(0, 2)),
+              ],
+            ),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              if (status case final s?)
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  s.slots.isEmpty ? _status(s) : _slots(s),
+                  for (final (i, it) in top.indexed) _wave(i + 1, it),
+                ]),
+              for (var i = 0; i < rest.length; i += _perRow)
+                Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final (j, it) in rest.skip(i).take(_perRow).indexed)
+                        _wave(j + i ~/ _perRow, it)
+                    ]),
+            ]),
           ),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            if (status case final s?)
-              Row(mainAxisSize: MainAxisSize.min, children: [
-                s.slots.isEmpty ? _status(s) : _slots(s),
-                for (final it in top) _item(it),
-              ]),
-            for (var i = 0; i < rest.length; i += _perRow)
-              Row(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final it in rest.skip(i).take(_perRow)) _item(it)
-                  ]),
-          ]),
         ),
       ),
     );
   }
+
+  /// Kutucuklar baloncuğun içinde soldan sağa hafifçe yetişir.
+  Widget _wave(int index, FarmTrayItem it) =>
+      GardenRiseItem(index: index, travel: 9, child: _item(it));
 
   static const _small = TextStyle(
       fontFamily: 'PixelifySans', fontSize: 10, height: 1.1, color: _ink);

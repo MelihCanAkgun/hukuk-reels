@@ -236,15 +236,17 @@ _SeasonPal _palFor(GardenSeason s) => switch (s) {
           g2: _snowMid,
           g3: _snow,
           g4: _white,
-          o0: Color(0xFF95ACC9),
-          o1: Color(0xFFB6C9E2),
-          o2: Color(0xFFD2DFEF),
-          o3: Color(0xFFEAF1FB),
-          o4: Color(0xFFF7FAFF),
-          worn: Color(0xFFBCCCE2),
-          sunLo: Color(0xFFD6E3F3),
-          sunMid: _snow,
-          sunHi: _white,
+          // Karın altından seçilen kırağılı çim (garden_terrain.dart kış paleti).
+          o0: Color(0xFF586C60),
+          o1: Color(0xFF6B7F72),
+          o2: Color(0xFF7F9385),
+          o3: Color(0xFF94A798),
+          o4: Color(0xFFB7C6BA),
+          worn: Color(0xFF7F8468),
+          // Güneşli yamaçta kar erir, kuru ot görünür.
+          sunLo: Color(0xFFA3B296),
+          sunMid: Color(0xFFBCC6A6),
+          sunHi: Color(0xFFD8DBBE),
           bushDp: Color(0xFF263C34),
           bushDk: Color(0xFF39564A),
           bushMd: Color(0xFF517264),
@@ -736,30 +738,6 @@ void _paintFertileGround(
     final ry = sry * (.85 + rng.nextDouble() * .24);
     final ph = rng.nextDouble() * pi * 2;
 
-    if (winter) {
-      // Kış: kar örtüsünün altından organik koyu sürülmüş toprak çizgileri.
-      b.ditherPatch(cx, cy, rx + 3, ry + 2, pal.g2,
-          phase: ph, warp: 0.25, feather: 3.2, minX: 10);
-      final topY = (cy - ry * .70).round();
-      final botY = (cy + ry * .70).round();
-      for (var y = topY; y <= botY; y += 4) {
-        final dy = (y - cy) / ry;
-        if (dy.abs() >= .90) continue;
-        final half = (rx * sqrt(1 - dy * dy) * .88).round();
-        var x = max(14, (cx - half).round() + rng.nextInt(4));
-        final xEnd = min(b.w - 8, (cx + half).round());
-        while (x < xEnd - 3) {
-          final len = min(4 + rng.nextInt(7), xEnd - x);
-          b.r(x, y - 1, len, 1, pal.g1);
-          b.r(x, y, len, 1, _f1);
-          if (len > 3) b.r(x + 1, y, len - 2, 1, _f2);
-          b.r(x, y + 1, len, 1, pal.g4);
-          x += len + 4 + rng.nextInt(5);
-        }
-      }
-      continue;
-    }
-
     // Yumuşak aşınmış çim -> koyu verimli toprak geçişi.
     b.ditherPatch(cx, cy, rx + 3.2, ry + 2.4, pal.worn,
         phase: ph, warp: 0.26, feather: 2.8, minX: 10);
@@ -781,7 +759,9 @@ void _paintFertileGround(
         final len = min(3 + rng.nextInt(6), xEnd - x);
         b.r(x, y, len, 1, _f1);
         if (y + 1 <= botY) {
-          b.r(x + 1, y + 1, max(1, len - 1), 1, _f4);
+          // Kışın sırtlara ince kar tutunur.
+          b.r(x + 1, y + 1, max(1, len - 1), 1,
+              winter && rng.nextInt(3) > 0 ? pal.g2 : _f4);
         }
         if (rng.nextInt(4) == 0) b.p(x, y, _f0);
         x += len + 2 + rng.nextInt(4);
@@ -831,7 +811,7 @@ void _paintCreekGround(
   // arazinin sınırında kesilmiş gibi durmaz.
   final spring = min(30, b.h ~/ 5);
   final sx0 = creekCenter(spring);
-  b.ditherPatch(sx0, spring + 1.0, 10, 7, winter ? pal.g2 : pal.o2,
+  b.ditherPatch(sx0, spring + 1.0, 10, 7, pal.o2,
       phase: phase, warp: .2, feather: 2.6);
 
   // 1. Organik nemli dere kıyısı çimi (kışın kabarmış kar kıyısı).
@@ -984,7 +964,7 @@ void _paintSunnyGround(
   for (final (hx, hy, hrx, hry) in ridges) {
     final ph = rng.nextDouble() * pi * 2;
     // Alt-sağ yumuşak yamaç gölgesi (yükselti konturu).
-    b.ditherPatch(hx + 3.5, hy + 3.5, hrx, hry, pal.g1,
+    b.ditherPatch(hx + 3.5, hy + 3.5, hrx, hry, winter ? pal.o1 : pal.g1,
         phase: ph, warp: 0.22, feather: 4.5, minX: 10);
     // Ana güneşli tepe gövdesi.
     b.ditherPatch(hx, hy, hrx, hry, pal.sunLo,
@@ -1064,13 +1044,13 @@ void _paintOrchardGround(
     final cy = 14.0 + rng.nextDouble() * max(1, b.h - 26);
     final rx = 10.0 + rng.nextDouble() * 11.0;
     final ry = 6.0 + rng.nextDouble() * 7.0;
-    b.ditherPatch(cx, cy, rx, ry, winter ? pal.o1 : pal.o0,
+    b.ditherPatch(cx, cy, rx, ry, pal.o0,
         phase: rng.nextDouble() * pi * 2, warp: 0.26, feather: 3.4, minX: 10);
     // Küçük organik ışık benekleri.
     for (var k = 0; k < 4; k++) {
       final dx = (cx + (rng.nextDouble() - .5) * rx).round();
       final dy = (cy + (rng.nextDouble() - .5) * ry).round();
-      b.r(dx, dy, 2, 1, winter ? pal.o3 : pal.o2);
+      b.r(dx, dy, 2, 1, pal.o2);
     }
   }
 
@@ -1145,14 +1125,15 @@ void _paintBlossomGround(
   final winter = season == GardenSeason.winter;
 
   // Yumuşak yamaç ton geçişi (köy zemininde önce bir ara halka).
-  if (b.bare) {
-    b.ditherPatch(
-        b.w * .54, b.h * .48, b.w * .5, b.h * .43, winter ? pal.g3 : pal.g2,
+  // Kışın düz kar lekesi olmasın: altta köyün karlı çimi görünür.
+  if (b.bare && !winter) {
+    b.ditherPatch(b.w * .54, b.h * .48, b.w * .5, b.h * .43, pal.g2,
         phase: 1.1, warp: 0.22, feather: 7.0);
   }
-  b.ditherPatch(
-      b.w * .54, b.h * .48, b.w * .42, b.h * .36, winter ? pal.g2 : pal.g3,
-      phase: 1.1, warp: 0.22, feather: 5.0, minX: 8);
+  if (!winter) {
+    b.ditherPatch(b.w * .54, b.h * .48, b.w * .42, b.h * .36, pal.g3,
+        phase: 1.1, warp: 0.22, feather: 5.0, minX: 8);
+  }
 
   // Yamaç boyunca doğal, çapraz dalgalanan 13 çiçek öbeği (ızgara görünümü yok).
   final centers = <(double, double, double)>[
@@ -1256,7 +1237,12 @@ void _paintGroundMicroDetails(
 ) {
   final area = max(1, (b.w * b.h) ~/ 25600);
   if (season == GardenSeason.winter) {
-    final drifts = 10 * area;
+    for (var i = 0; i < 16 * area; i++) {
+      final x = 2 + rng.nextInt(max(1, b.w - 4));
+      final y = 4 + rng.nextInt(max(1, b.h - 6));
+      _paintGrassTuft(b, x, y, pal.o0, pal.o2, pal.o4, i % 3);
+    }
+    final drifts = 4 * area;
     for (var i = 0; i < drifts; i++) {
       final x = 4 + rng.nextInt(max(1, b.w - 10));
       final y = 4 + rng.nextInt(max(1, b.h - 8));
