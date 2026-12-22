@@ -5870,11 +5870,9 @@ class _GardenPainter extends CustomPainter {
         canvas.drawRect(
             Rect.fromLTWH(x + 1, l.ground + g.y + 1.0, img.width - 2.0, 1),
             _ghostLine);
-        if (s._ghostLabel case final label?) {
-          final badge = Rect.fromCenter(
-              center: Offset(g.x.toDouble(), l.worldY(g.y) - g.spec.fh / 2),
-              width: 13,
-              height: 8);
+        if ((s._ghostLabel, s._chain) case (final label?, final c?)) {
+          final badge =
+              l.chainBadge(g, GardenItem('', c.kind, c.x, c.y, dir: c.dir));
           canvas.drawRect(badge, _barEdge);
           _text(canvas, label, badge);
         }

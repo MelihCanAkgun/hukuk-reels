@@ -49,3 +49,5 @@ Elle yayın yapman gerekirse şu kurallar ŞART:
 - iPhone/iPad/Safari (WebKit) varsayılanı **JavaScript (CanvasKit)**, Chrome/Android varsayılanı WebAssembly (skwasm). Seçim `web/flutter_bootstrap.js` içinde, `hukuk_engine_v2` anahtarıyla.
 - WebKit'te WebAssembly'yi varsayılan yapma: `skwasm_heavy` iPhone'da yazıları bozdu. Harfler kayboldu, satırlar yanlış kırıldı, "1.513" "1‿513" oldu (2026-12-07). Kullanıcı isterse Ayarlar → "Hızlı görüntü motoru" ile açabilir.
 - Hata ayıklarken: Mac'teki Chrome iPhone'daki çizimi temsil etmez. iPhone'a özgü yazı ya da çizim hatasında önce motoru şüphele.
+- **CanvasKit bellek sızıntısı yaması:** Flutter 3.41.6 `PathBuilder.setFillType` dönüşündeki gizli kopyayı silmiyor; bahçede saatte ~700 MB sızıyordu (2026-12-22). `web/flutter_bootstrap.js` kopyayı siler, `test/web_runtime_test.cjs` denetler. Flutter yükseltince gerekip gerekmediğine yeniden bak.
+- Simülatörde bellek ölçerken önce çöpü toplat: `xcrun simctl spawn <udid> notifyutil -p org.WebKit.lowMemory`. Toplanmamış çöp dakikada ~13 MB artış gösterip sızıntı sanılabilir.

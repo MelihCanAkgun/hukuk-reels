@@ -143,6 +143,23 @@ class GardenLayout {
     );
   }
 
+  /// Zincir gölgesinin "x3" etiketi: gölgenin ayağında durur; dar ya da uzun
+  /// yapıda [anchor]'ın resmine binecekse onun dışına kayar.
+  Rect chainBadge(GardenItem ghost, GardenItem anchor) {
+    const w = 13.0, h = 8.0;
+    var x = ghost.x.toDouble();
+    var y = worldY(ghost.y) - ghost.spec.fh / 2;
+    final a = itemRect(anchor);
+    if (ghost.y == anchor.y && ghost.x > anchor.x) {
+      x = max(x, max(a.right + w / 2, anchor.x + w));
+    } else if (ghost.y == anchor.y) {
+      x = min(x, min(a.left - w / 2, anchor.x - w));
+    } else if (ghost.x == anchor.x) {
+      y = ghost.y > anchor.y ? max(y, a.bottom + h / 2) : min(y, a.top - h / 2);
+    }
+    return Rect.fromCenter(center: Offset(x, y), width: w, height: h);
+  }
+
   /// Eşyanın dünyadaki çarpışma ayak izi.
   Rectangle<int> itemWorldFootprint(GardenItem it) {
     final f = it.footprint;

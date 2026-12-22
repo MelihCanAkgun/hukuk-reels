@@ -6,6 +6,7 @@ import 'package:hukuk_reels/features/garden/garden_farm_tools.dart';
 import 'package:hukuk_reels/features/garden/garden_items.dart';
 import 'package:hukuk_reels/features/garden/garden_screen.dart';
 import 'package:hukuk_reels/features/garden/garden_select_bar.dart';
+import 'package:hukuk_reels/features/garden/garden_wood.dart';
 import 'package:hukuk_reels/features/garden/garden_world.dart';
 
 class _Sync extends ChangeNotifier implements GardenSyncApi {
@@ -99,6 +100,27 @@ void main() {
         for (var j = i + 1; j < ghosts.length; j++) {
           expect(
               rectsOverlap(ghosts[i].footprint, ghosts[j].footprint), isFalse);
+        }
+      }
+    }
+  });
+
+  test('Zincir etiketleri yapıyı ve birbirini kapatmaz', () {
+    final layout = GardenLayout(0);
+    for (final MapEntry(key: kind, value: spec)
+        in {...kGardenKinds, ...kWoodKinds}.entries) {
+      if (!spec.movable || kind == 'picketFence' || kind == 'hedge') continue;
+      final anchor = GardenItem('a', kind, 200, 200);
+      final badges = [
+        for (final g in gardenChainCandidates(anchor, [anchor]))
+          layout.chainBadge(g, anchor)
+      ];
+      for (var i = 0; i < badges.length; i++) {
+        expect(badges[i].overlaps(layout.itemRect(anchor)), isFalse,
+            reason: '$kind etiket $i yapıyı kapatıyor');
+        for (var j = i + 1; j < badges.length; j++) {
+          expect(badges[i].overlaps(badges[j]), isFalse,
+              reason: '$kind etiket $i ile $j');
         }
       }
     }
