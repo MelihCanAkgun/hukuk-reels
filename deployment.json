@@ -1,8 +1,8 @@
 {
-  "source_commit": "481be87c8e5f82c6e994a2bf66214bb28004823f",
-  "built_at": "2026-12-21T07:14:53Z",
+  "source_commit": "93455f2e4d970d07923a8321e10afc6ff95ff28d",
+  "built_at": "2026-12-22T09:48:19Z",
   "checks": "flutter analyze (no errors); flutter test; release build with base-href /hukuk-reels/",
-  "change": "Aşk Bahçesi: arazi tanıtım rehberi, araziyi partner almış olsa da her oyuncuya gösterilir",
+  "change": "Aşk Bahçesi: ayrıntısı görünen kış, seyrek yağmur ve tipi, yerle birleşen tarla ve ekim yatakları, aşağıdan gelen dalgalı arayüz, aynı eşyaya dokununca kapanma ve gerçek kedi sesleri",
   "pubspec_lock_sha256": "b6af5c71d9f0c982b4aef7ec780d562b3e4eb39fc4f5ce3ae80938c482319f8f",
-  "app_build": "6a12e7fff31b17cb"
+  "app_build": "d25063b289cd1b52"
 }

@@ -99,6 +99,7 @@ class CompiledApp {
       _5: x0 => new Uint8Array(x0),
       _6: (x0,x1,x2) => x0.set(x1,x2),
       _7: (x0,x1) => x0.transferFromImageBitmap(x1),
+      _8: x0 => x0.arrayBuffer(),
       _9: (module,f) => finalizeWrapper(f, function(x0) { return module.exports._9(f,arguments.length,x0) }),
       _10: x0 => new window.FinalizationRegistry(x0),
       _11: (x0,x1,x2,x3) => x0.register(x1,x2,x3),
@@ -356,6 +357,8 @@ class CompiledApp {
       _1081: (x0,x1) => { x0.noValidate = x1 },
       _1082: (x0,x1) => { x0.method = x1 },
       _1083: (x0,x1) => { x0.action = x1 },
+      _1089: (x0,x1) => x0.getContext(x1),
+      _1091: x0 => x0.convertToBlob(),
       _1108: x0 => x0.orientation,
       _1109: x0 => x0.width,
       _1110: x0 => x0.height,
@@ -610,18 +613,6 @@ class CompiledApp {
           setValue(wasmArray, wasmArrayOffset + i, jsArray[jsArrayOffset + i]);
         }
       },
-      _1511: (jsArray, jsArrayOffset, wasmArray, wasmArrayOffset, length) => {
-        const getValue = dartInstance.exports.$wasmI16ArrayGet;
-        for (let i = 0; i < length; i++) {
-          jsArray[jsArrayOffset + i] = getValue(wasmArray, wasmArrayOffset + i);
-        }
-      },
-      _1512: (jsArray, jsArrayOffset, wasmArray, wasmArrayOffset, length) => {
-        const setValue = dartInstance.exports.$wasmI16ArraySet;
-        for (let i = 0; i < length; i++) {
-          setValue(wasmArray, wasmArrayOffset + i, jsArray[jsArrayOffset + i]);
-        }
-      },
       _1513: (jsArray, jsArrayOffset, wasmArray, wasmArrayOffset, length) => {
         const getValue = dartInstance.exports.$wasmI32ArrayGet;
         for (let i = 0; i < length; i++) {
@@ -677,11 +668,14 @@ class CompiledApp {
       _1551: (x0,x1) => x0.key(x1),
       _1552: o => o instanceof Array,
       _1553: (a, i) => a.push(i),
+      _1556: (a, l) => a.length = l,
       _1557: a => a.pop(),
       _1558: (a, i) => a.splice(i, 1),
       _1559: (a, s) => a.join(s),
       _1560: (a, s, e) => a.slice(s, e),
+      _1562: (a, b) => a == b ? 0 : (a > b ? 1 : -1),
       _1563: a => a.length,
+      _1564: (a, l) => a.length = l,
       _1565: (a, i) => a[i],
       _1566: (a, i, v) => a[i] = v,
       _1568: o => {
