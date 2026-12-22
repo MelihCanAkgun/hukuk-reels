@@ -276,8 +276,8 @@ const List<GuidePage> _kPastryPages = [
 
 const List<GuidePage> _kPlacementPages = [
   GuidePage(
-    'Eşya artık elinde! Ekranın herhangi bir yerinden sürükle '
-    'ya da gitmesini istediğin yere bir kez dokun.',
+    'Eşya artık elinde! Üstünden tutup sürükle ya da gitmesini istediğin '
+    'yere bir kez dokun. Boş yerden sürüklersen harita kayar.',
     point: true,
   ),
   GuidePage(
