@@ -30,6 +30,10 @@ abstract class WalletTransport {
   Future<Map<String, dynamic>> rush(int id, InventoryItem expected);
   Future<Map<String, dynamic>> collect(int id);
 
+  /// Marangozda odunla yapar (`/shop/craft`, garden_wood.dart).
+  Future<Map<String, dynamic>> craft(String kind) async =>
+      const {'connected': false};
+
   /// Köy eşyasını envantere alır (`/shop/adopt`).
   Future<Map<String, dynamic>> adopt(
           String uid, String kind, int variant, int x, int y,
@@ -51,6 +55,9 @@ class _BridgeWalletTransport implements WalletTransport {
         'variant': variant,
         if (count != 1) 'count': count,
       });
+  @override
+  Future<Map<String, dynamic>> craft(String kind) =>
+      walletCall('woodCraft', {'kind': kind});
   @override
   Future<Map<String, dynamic>> sell(int id) =>
       walletCall('shopSell', {'id': id});
@@ -471,6 +478,44 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
     _applyGold(r);
     _addHistory(amount, reason);
     await _persist();
+  }
+
+  /// Kesme/temizleme yanıtını ([GardenSync.cut]) işler: altın, geçmiş, silinen
+  /// market eşyası ([uid]) ve çantaya gelen fidan.
+  Future<void> noteCut(String uid, Map<String, dynamic> r) async {
+    await _ensureLoaded();
+    _epoch++;
+    final sapling = _itemFromJson(r['sapling']);
+    _inv.value = [
+      for (final i in _inv.value)
+        if (i.placedUid != uid && i.id != sapling?.id) i,
+      if (sapling != null) sapling,
+    ];
+    _applyGold(r);
+    final spent = (r['spent'] as num?)?.toInt() ?? 0;
+    if (spent > 0) _addHistory(-spent, 'cut:${r['kind']}');
+    await _persist();
+  }
+
+  /// Marangozda odun ve altınla [kind] yapar; eşya çantaya girer. (eşya, hata).
+  Future<(InventoryItem?, String?)> craft(String kind) async {
+    try {
+      await _prepare();
+      final r = await _transport.craft(kind);
+      if (r['connected'] == false) return (null, 'Bağlantı yok.');
+      if (r['error'] != null) return (null, '${r['error']}');
+      final item = _itemFromJson(r['item']);
+      if (item == null) return (null, 'Yapılamadı. Tekrar dene.');
+      _epoch++;
+      _inv.value = [..._inv.value, item];
+      _applyGold(r);
+      final spent = (r['spent'] as num?)?.toInt() ?? 0;
+      if (spent > 0) _addHistory(-spent, 'craft:$kind');
+      await _persist();
+      return (item, null);
+    } catch (_) {
+      return (null, 'Bağlantı yok.');
+    }
   }
 
   void _addHistory(int delta, String reason) {

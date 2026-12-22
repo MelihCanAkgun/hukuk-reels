@@ -3,6 +3,7 @@
 // Açıklamalar Dart dosyasında.
 
 import {FERTILE_MUL, SUNNY_MUL, SUNNY_KINDS} from './lands.js';
+import {WOOD} from './wood.js';
 
 const MIN = 60 * 1000;
 
@@ -42,6 +43,7 @@ export const FARM_GOODS = [
   ['cheesecake', 'Çilekli cheesecake', 120],
   ['weddingCake', 'Kat kat aşk pastası', 160],
   ['teddy', 'Örgü ayıcık', 100],
+  [WOOD, 'Odun', 4],
 ];
 export const GOOD_VALUE = Object.fromEntries(FARM_GOODS.map(([id, , v]) => [id, v]));
 
@@ -93,7 +95,7 @@ export const RECIPE_BY_ID = Object.fromEntries(FARM_RECIPES.map(r => [r.id, r]))
 /** Aşama derinliği: ham ürün 0, atölye ürünü en derin malzemesi + 1. */
 export function goodDepth(good) {
   const r = RECIPE_BY_ID[good];
-  return r.isMachine ? 1 + Math.max(...Object.keys(r.inputs).map(goodDepth)) : 0;
+  return r?.isMachine ? 1 + Math.max(...Object.keys(r.inputs).map(goodDepth)) : 0;
 }
 
 export const FARM_BUILDINGS = new Set([CROP_PLOT, ...ANIMAL_BUILDINGS, ...FRUIT_BUILDINGS, ...MACHINES]);
@@ -277,6 +279,8 @@ export const STORY_STEPS = [
   {text: 'Pasta tezgâhını kur', gold: 100, own: 'pastryTable'},
   {text: '4 tereyağlı kurabiye yap', gold: 60, stat: 'good:butterCookie', target: 4},
   {text: 'Kat kat aşk pastası yap', gold: 200, stat: 'good:weddingCake', target: 1},
+  {text: '15 odun topla', gold: 50, stat: 'good:wood', target: 15},
+  {text: 'Marangozda bir şey yap', gold: 80, stat: 'build', target: 1},
 ];
 /** Günlük havuz: hedef = target + floor(perLevel × seviye). */
 export const DAILY_POOL = [
@@ -307,4 +311,6 @@ export const BADGES = [
   {id: 'cheese', stat: 'good:cheese', label: 'Peynir ustası', tiers: [5, 50, 200]},
   {id: 'merchant', stat: 'merchant', label: 'Sıkı pazarlıkçı', tiers: [5, 40, 150]},
   {id: 'cake', stat: 'good:weddingCake', label: 'Pasta sanatçısı', tiers: [1, 10, 50]},
+  {id: 'clear', stat: 'clear', label: 'Tertemiz bahçe', tiers: [5, 30, 120]},
+  {id: 'wood', stat: 'good:wood', label: 'Usta oduncu', tiers: [25, 150, 600]},
 ];

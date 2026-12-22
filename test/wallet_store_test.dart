@@ -8,6 +8,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// Sunucuyu taklit eden sahte taşıyıcı: ortak bakiye, idempotent kazanç.
 class _FakeWallet implements WalletTransport {
+  @override
+  Future<Map<String, dynamic>> craft(String kind) async =>
+      const {'connected': false};
+
   int gold = 0, today = 0, nextId = 1;
   bool online = true;
   int? errorStatus;

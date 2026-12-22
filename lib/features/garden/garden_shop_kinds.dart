@@ -3,6 +3,7 @@
 
 import 'garden_items.dart';
 import 'garden_obstacles.dart';
+import 'garden_wood.dart';
 
 const Map<String, GardenKind> kShopOnlyKinds = {
   // ── Kedi köşesi ──
@@ -91,4 +92,7 @@ const Map<String, GardenKind> kShopOnlyKinds = {
 
 /// Köy kataloğu ya da market türü.
 GardenKind? gardenKind(String id) =>
-    kGardenKinds[id] ?? kShopOnlyKinds[id] ?? kObstacleGardenKinds[id];
+    kGardenKinds[id] ??
+    kShopOnlyKinds[id] ??
+    kWoodKinds[id] ??
+    kObstacleGardenKinds[id];

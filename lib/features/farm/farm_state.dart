@@ -85,6 +85,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/services/social_bridge.dart';
 import '../shop/wallet_store.dart';
+import '../garden/garden_wood.dart' show kNoRoom;
 import 'farm_rules.dart';
 import 'farm_settings.dart';
 
@@ -546,7 +547,9 @@ class FarmState {
   /// Sunucudan en az bir kez yüklendi mi.
   final bool loaded;
 
-  int get stored => goods.values.fold(0, (a, b) => a + b);
+  /// Ambarda yer kaplayan toplam (odun sayılmaz).
+  int get stored => goods.entries
+      .fold(0, (a, e) => kNoRoom.contains(e.key) ? a : a + e.value);
   int get free => capacity - stored;
   int have(String good) => goods[good] ?? 0;
 

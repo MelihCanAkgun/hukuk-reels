@@ -21,7 +21,9 @@
 //   7. Bahçe ayarları (farm_settings.dart) mevsimi, havayı, meyve kuralını ve
 //      sipariş zorluğunu İKİNİZ için değiştirir. İstekler yalnız o an
 //      üretilebilen ürünlerden gelir.
-//   8. Görev defteri: Ari'nin dosyaları ([kStorySteps]), günlük görevler
+//   8. Ağaç kesme, temizlik ve marangoz: ../garden/garden_wood.dart. Sayaçlar:
+//      'clear' (temizlenen/kesilen), 'good:wood' (odun), 'build' (marangoz).
+//   9. Görev defteri: Ari'nin dosyaları ([kStorySteps]), günlük görevler
 //      ([kDailyPool]) ve rozetler ([kBadges]). Hepsi sayaçlardan
 //      (FarmState.stats) hesaplanır.
 //
@@ -42,6 +44,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import '../garden/garden_lands.dart';
+import '../garden/garden_wood.dart' show kWood;
 import 'farm_settings.dart';
 
 const int _min = 60 * 1000;
@@ -96,6 +99,8 @@ const List<FarmGood> kFarmGoods = [
   FarmGood('cheesecake', 'Çilekli cheesecake', 120),
   FarmGood('weddingCake', 'Kat kat aşk pastası', 160),
   FarmGood('teddy', 'Örgü ayıcık', 100),
+  // Ağaçtan kesilir, marangozda harcanır; ambarda yer kaplamaz ([kNoRoom]).
+  FarmGood(kWood, 'Odun', 4),
 ];
 
 final Map<String, FarmGood> kFarmGoodById = {
@@ -218,8 +223,8 @@ final Map<String, FarmRecipe> kFarmRecipeById = {
 /// Ürünün aşama derinliği: tarla, meyve ve hayvan ürünü 0; atölye ürünü en
 /// derin malzemesinin bir fazlası (un 1, çilekli pasta 2, aşk pastası 3).
 int goodDepth(String good) {
-  final r = kFarmRecipeById[good]!;
-  if (!r.isMachine) return 0;
+  final r = kFarmRecipeById[good];
+  if (r == null || !r.isMachine) return 0;
   return 1 + r.inputs.keys.map(goodDepth).reduce(math.max);
 }
 
@@ -618,6 +623,8 @@ const List<StoryStep> kStorySteps = [
   StoryStep('4 tereyağlı kurabiye yap', 60,
       stat: 'good:butterCookie', target: 4),
   StoryStep('Kat kat aşk pastası yap', 200, stat: 'good:weddingCake'),
+  StoryStep('15 odun topla', 50, stat: 'good:wood', target: 15),
+  StoryStep('Marangozda bir şey yap', 80, stat: 'build'),
 ];
 
 /// Günlük görev havuzu: [target] + [perLevel] × bahçe seviyesi.
@@ -673,6 +680,8 @@ const List<FarmBadge> kBadges = [
   FarmBadge('cheese', 'good:cheese', 'Peynir ustası', [5, 50, 200]),
   FarmBadge('merchant', 'merchant', 'Sıkı pazarlıkçı', [5, 40, 150]),
   FarmBadge('cake', 'good:weddingCake', 'Pasta sanatçısı', [1, 10, 50]),
+  FarmBadge('clear', 'clear', 'Tertemiz bahçe', [5, 30, 120]),
+  FarmBadge('wood', 'good:wood', 'Usta oduncu', [25, 150, 600]),
 ];
 
 // ── Çizim sözleşmesi (ekin aşamaları) ──

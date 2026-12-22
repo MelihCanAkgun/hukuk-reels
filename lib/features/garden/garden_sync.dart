@@ -22,6 +22,10 @@ abstract class GardenTransport {
       const {'connected': false};
 
   /// Engel isteği: [op] 'spawn' ya da 'clear'. Varsayılan: çevrimdışı.
+  /// Ağaç keser ya da fazlalığı temizler (`/garden/cut`, garden_wood.dart).
+  Future<Map<String, dynamic>> cut(String uid) async =>
+      const {'connected': false};
+
   Future<Map<String, dynamic>> obstacle(
           String op, Map<String, Object> body) async =>
       const {'connected': false};
@@ -103,6 +107,9 @@ class _BridgeGardenTransport implements GardenTransport {
   Future<Map<String, dynamic>> water(String uid) =>
       walletCall('gardenWater', {'uid': uid});
 
+  @override
+  Future<Map<String, dynamic>> cut(String uid) =>
+      walletCall('gardenCut', {'uid': uid});
   @override
   Future<Map<String, dynamic>> obstacle(String op, Map<String, Object> body) =>
       walletCall(
@@ -305,6 +312,36 @@ class GardenSync with WidgetsBindingObserver implements GardenSyncApi {
         _notify();
         _rev = null;
       }
+      return r;
+    } catch (_) {
+      return const {'connected': false};
+    }
+  }
+
+  /// Ağacı keser ya da fazlalığı temizler. Başarılıysa eşya hemen kaybolur ve
+  /// sunucu yanıtı (`gold`, `spent`, `xp`, `wood`, `kind`, `sapling`) döner;
+  /// değilse `error` ya da `connected: false`. Fidanı ve altını
+  /// WalletStore.noteCut işler.
+  Future<Map<String, dynamic>> cut(String uid) async {
+    if (_disposed) return const {'connected': false};
+    try {
+      final r = await _transport.cut(uid);
+      if (_disposed || r['connected'] == false || r['error'] != null) return r;
+      await _ensureLoaded();
+      if (uid.startsWith('obs-')) {
+        _obstacles = [
+          for (final o in _obstacles)
+            if (o.uid != uid) o
+        ];
+      } else if (uid.startsWith('shop-')) {
+        _moves.remove(uid);
+        _pieces = {..._pieces}..remove(uid);
+      } else {
+        _adopted = {..._adopted, uid};
+      }
+      _rev = null;
+      await _persist();
+      _notify();
       return r;
     } catch (_) {
       return const {'connected': false};

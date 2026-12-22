@@ -585,7 +585,7 @@
     const walletPaths = {walletGet: '/wallet', walletEarn: '/wallet/earn', shopBuy: '/shop/buy',
       shopSell: '/shop/sell', shopPlace: '/shop/place', shopStash: '/shop/stash', shopUpgrade: '/shop/upgrade', shopRush: '/shop/rush', shopCollect: '/shop/collect', shopAdopt: '/shop/adopt',
       gardenWater: '/garden/water', gardenObstacleSpawn: '/garden/obstacle/spawn',
-      gardenObstacleClear: '/garden/obstacle/clear',
+      gardenObstacleClear: '/garden/obstacle/clear', gardenCut: '/garden/cut', woodCraft: '/shop/craft',
       gardenLandBuy: '/garden/land/buy', gardenPush: '/garden/push', gardenProgressGet: '/garden/progress', gardenProgressClaim: '/garden/progress/claim',
       // Çiftlik (backend/src/farm.js)
       farmGet: '/farm', farmStart: '/farm/start', farmWater: '/farm/water', farmHarvest: '/farm/harvest',
