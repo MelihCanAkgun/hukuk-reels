@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hukuk_reels/features/farm/farm_rules.dart';
 import 'package:hukuk_reels/features/farm/farm_state.dart';
 import 'package:hukuk_reels/features/garden/garden_cat.dart';
+import 'package:hukuk_reels/features/garden/garden_edit.dart';
 import 'package:hukuk_reels/features/garden/garden_facing.dart';
 import 'package:hukuk_reels/features/garden/garden_farm_life.dart';
 import 'package:hukuk_reels/features/garden/garden_farm_tools.dart';
@@ -1296,6 +1297,328 @@ void main() {
       await _close(tester);
     });
   }
+
+  group('Yerleştirirken eşya ve harita ayrı sürüklenir', () {
+    GardenEditController edit(WidgetTester tester) =>
+        (tester.state(find.byType(GardenScreen)) as dynamic).debugEdit
+            as GardenEditController;
+    (int, int) ghost(WidgetTester tester) =>
+        (edit(tester).ghostX, edit(tester).ghostY);
+
+    /// Hayaletin gövdesinde, ayağından biraz yukarıda bir nokta.
+    Offset body(_Rig rig) =>
+        rig.at(edit(rig.tester).ghostX, edit(rig.tester).ghostY - 5);
+    Offset pan(_Rig rig) => MatrixUtils.transformPoint(rig.camera, Offset.zero);
+
+    /// Eşyadan uzak, düğmesiz bir yer.
+    const empty = Offset(70, 330);
+
+    Future<void> confirm(_Rig rig) async {
+      await rig.tester.tap(find.text('Yerleştir'));
+      await rig.settle(2);
+    }
+
+    /// Kuyuyu seçip "Taşı" der.
+    Future<_Rig> moving(WidgetTester tester, {String kind = 'well'}) async {
+      final rig = await _pump(tester, _Server(),
+          more: {'shop-60': (kind, 230, 160)}, look: const Offset(230, 150));
+      await tester.tapAt(rig.at(230, 156));
+      await rig.settle(3);
+      await tester.tap(find.text('Taşı'));
+      await rig.settle(2);
+      expect(ghost(tester), (230, 160));
+      expect(find.byType(GardenPlacementPad), findsOneWidget);
+      return rig;
+    }
+
+    /// Kümesi çantadan "KOY" ile eline alır.
+    Future<_Rig> fromBag(WidgetTester tester) async {
+      final wallet = WalletStore.instance;
+      await wallet.noteCut('yok', {
+        'sapling': {
+          'id': 991,
+          'kind': 'chickenCoop',
+          'variant': 0,
+          'price': 5,
+          'bought_by': 1,
+          'at': 1,
+        }
+      });
+      final rig = await _pump(tester, _Server(), look: const Offset(230, 160));
+      await tester.tap(find.byWidgetPredicate(
+          (w) => w is GardenHudButton && w.label == 'Çanta'));
+      await rig.settle(3);
+      await tester.tap(find.text('KOY').first);
+      await rig.settle(4);
+      expect(find.byType(GardenPlacementPad), findsOneWidget);
+      return rig;
+    }
+
+    for (final bag in [false, true]) {
+      testWidgets('${bag ? 'Çantadan' : 'Taşı'}: dışarısı haritayı kaydırır',
+          (tester) async {
+        final rig = bag ? await fromBag(tester) : await moving(tester);
+        final spot = ghost(tester), at = body(rig), cam = pan(rig);
+        final g = await tester.startGesture(empty);
+        for (var i = 1; i <= 6; i++) {
+          await g.moveBy(const Offset(10, 8),
+              timeStamp: Duration(milliseconds: i * 100));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        final moved = pan(rig) - cam;
+        expect(moved.dx, greaterThan(30));
+        expect(moved.dy, greaterThan(20));
+        expect(ghost(tester), spot);
+        // Ekranda haritayla birlikte kayar.
+        expect((body(rig) - at - moved).distance, lessThan(1));
+        await g.up(timeStamp: const Duration(milliseconds: 1200));
+        await rig.settle(2);
+        expect(ghost(tester), spot, reason: 'parmak kalkınca sıçramaz');
+        await _close(tester);
+      });
+
+      testWidgets('${bag ? 'Çantadan' : 'Taşı'}: üstünden tutunca eşya gider',
+          (tester) async {
+        final rig = bag ? await fromBag(tester) : await moving(tester);
+        final spot = ghost(tester), cam = pan(rig);
+        final u = rig.camera.storage[0];
+        // Gövdenin kenarından tutulur: tutulan nokta korunur.
+        final grab = body(rig) + const Offset(12, -6);
+        final g = await tester.startGesture(grab);
+        await g.moveBy(const Offset(7, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+        expect((ghost(tester).$1 - spot.$1).abs() * u, lessThan(35));
+        await g.moveTo(grab + Offset(-30 * u, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(ghost(tester).$1, closeTo(spot.$1 - 30, 9));
+        expect(ghost(tester).$2, closeTo(spot.$2, 9));
+        final left = ghost(tester);
+        await g.up();
+        await rig.settle(2);
+        expect(ghost(tester), left);
+        expect(pan(rig), cam, reason: 'bırakınca harita fırlamaz');
+        await _close(tester);
+      });
+    }
+
+    testWidgets('Fırlatılan harita kayar, dokununca durur; eşya yerinde',
+        (tester) async {
+      final rig = await moving(tester);
+      final cam = pan(rig);
+      await tester.flingFrom(empty, const Offset(80, 0), 900);
+      final released = pan(rig);
+      expect(released, isNot(cam));
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 60));
+      final rolling = pan(rig);
+      expect(rolling.dx, greaterThan(released.dx));
+      await tester.tapAt(empty);
+      await tester.pump(const Duration(milliseconds: 16));
+      final stopped = pan(rig);
+      await rig.settle(2);
+      expect(pan(rig), stopped);
+      expect(ghost(tester), (230, 160));
+      await _close(tester);
+    });
+
+    testWidgets('Boş yere dokunuş eşyayı getirir, kendine dokunuş oynatmaz',
+        (tester) async {
+      final rig = await moving(tester);
+      final cam = pan(rig);
+      await tester.tapAt(body(rig) + const Offset(8, -8));
+      await rig.settle(1);
+      expect(ghost(tester), (230, 160));
+      await tester.tapAt(rig.at(200, 190));
+      await rig.settle(1);
+      final (x, y) = ghost(tester);
+      expect(x, closeTo(200, 10));
+      expect(y, closeTo(194, 14));
+      expect(pan(rig), cam);
+      await confirm(rig);
+      expect((rig.sync.saved.single.x, rig.sync.saved.single.y), (x, y));
+      await _close(tester);
+    });
+
+    testWidgets('Küçük eşya 44 piksellik kutudan tutulur', (tester) async {
+      expect(gardenTouchBox(const Rect.fromLTWH(10, 10, 10, 60)),
+          const Rect.fromLTWH(-7, 10, 44, 60));
+      final rig = await moving(tester, kind: 'barrow');
+      final u = rig.camera.storage[0];
+      final it = edit(tester).ghostItems.single;
+      final mid = rig.at(
+          it.x - it.spec.ax + it.spec.w / 2, it.y - it.spec.ay + it.spec.h / 2);
+      final half = max(22.0, it.spec.w * u / 2);
+      final cam = pan(rig);
+      var g = await tester.startGesture(mid + Offset(half - 2, 0));
+      await g.moveBy(Offset(20 * u, 0));
+      await g.up();
+      await rig.settle(1);
+      expect(ghost(tester).$1, greaterThan(240));
+      expect(pan(rig), cam);
+      // Kutunun hemen dışı haritanındır.
+      final now = ghost(tester);
+      final out = mid + Offset((now.$1 - 230) * u + half + 4, 0);
+      g = await tester.startGesture(out);
+      await g.moveBy(const Offset(-40, 0));
+      await g.moveBy(const Offset(-20, 0));
+      await g.up();
+      await rig.settle(1);
+      expect(ghost(tester), now);
+      expect(pan(rig), isNot(cam));
+      await _close(tester);
+    });
+
+    testWidgets('İki parmak yakınlaştırır, eşya yerinde kalır', (tester) async {
+      final rig = await moving(tester);
+      // İlk parmak eşyanın üstünde olsa bile.
+      for (final first in [body(rig), empty]) {
+        final u = rig.camera.storage[0];
+        final a = await tester.startGesture(first, pointer: 21);
+        final b = await tester.startGesture(first + const Offset(60, 60),
+            pointer: 22);
+        for (var i = 0; i < 6; i++) {
+          await a.moveBy(const Offset(-4, -4));
+          await b.moveBy(const Offset(8, 8));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(rig.camera.storage[0], greaterThan(u));
+        expect(ghost(tester), (230, 160));
+        await a.up();
+        await b.moveBy(const Offset(3, 0));
+        await b.up();
+        await rig.settle(2);
+        expect(ghost(tester), (230, 160));
+      }
+      await _close(tester);
+    });
+
+    testWidgets('Eşya sürüklenirken inen ikinci parmak onu durdurmaz',
+        (tester) async {
+      final rig = await moving(tester);
+      final u = rig.camera.storage[0], cam = pan(rig);
+      final from = body(rig);
+      final a = await tester.startGesture(from, pointer: 21);
+      await a.moveTo(from + Offset(-10 * u, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+      final before = ghost(tester);
+      final b = await tester.startGesture(empty, pointer: 22);
+      await b.moveBy(const Offset(0, 30));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(ghost(tester), before);
+      await a.moveTo(from + Offset(-30 * u, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(ghost(tester).$1, closeTo(200, 9));
+      expect(rig.camera.storage[0], u);
+      expect(pan(rig), cam);
+      // İlk parmak kalkar; kalan parmak haritayı sıçramadan sürer.
+      final dropped = ghost(tester);
+      await a.up();
+      await b.moveBy(const Offset(0, 5));
+      await b.moveBy(const Offset(0, 5));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect((pan(rig) - cam).distance, lessThan(12));
+      await b.up();
+      await rig.settle(2);
+      expect(ghost(tester), dropped);
+      await _close(tester);
+    });
+
+    testWidgets('Kenar yalnız sürüklenen eşyayla kayar', (tester) async {
+      final rig = await moving(tester);
+      final cam = pan(rig);
+      // Haritayı tutan parmak kenarda bekler.
+      var g = await tester.startGesture(const Offset(6, 330));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(pan(rig), cam);
+      await g.up();
+      await rig.settle(1);
+      await tester.tapAt(rig.at(230, 156));
+      await rig.settle(1);
+      final start = pan(rig);
+      final from = body(rig);
+      g = await tester.startGesture(from);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(pan(rig), start);
+      await g.moveTo(Offset(4, from.dy));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(pan(rig).dx, greaterThan(start.dx + 10));
+      await g.up();
+      final end = pan(rig);
+      await rig.settle(2);
+      expect(pan(rig), end);
+      await _close(tester);
+    });
+
+    testWidgets('Ekran dışındaki eşya yerine konur, okla görünür olur',
+        (tester) async {
+      final rig = await moving(tester);
+      Future<void> away() async {
+        for (var i = 0; i < 4; i++) {
+          final g = await tester.startGesture(const Offset(300, 330));
+          for (var k = 0; k < 5; k++) {
+            await g.moveBy(const Offset(-50, 0),
+                timeStamp: Duration(milliseconds: 100 * (k + 1)));
+          }
+          await g.up(timeStamp: const Duration(milliseconds: 1200));
+          await rig.settle(1);
+        }
+      }
+
+      await away();
+      expect(body(rig).dx, lessThan(0));
+      expect(ghost(tester), (230, 160));
+      await tester.tap(find.bySemanticsLabel('Aşağı kaydır'));
+      await rig.settle(5);
+      final next = ghost(tester);
+      expect(next.$1, 230);
+      // Hemen altı doluysa ok engelin ardına atlar.
+      expect(next.$2, greaterThan(160));
+      expect(body(rig).dx, greaterThan(12));
+      expect(body(rig).dy, inInclusiveRange(60, 650));
+      await away();
+      expect(body(rig).dx, lessThan(0));
+      await confirm(rig);
+      expect((rig.sync.saved.single.x, rig.sync.saved.single.y), next);
+      await _close(tester);
+    });
+
+    testWidgets('Harita kaydıktan sonra döndürmek eşyayı zıplatmaz',
+        (tester) async {
+      final rig = await fromBag(tester);
+      final spot = ghost(tester), dir = edit(tester).dragging!.dir;
+      final g = await tester.startGesture(empty);
+      await g.moveBy(const Offset(40, 30));
+      await g.moveBy(const Offset(40, 30));
+      await g.up();
+      await rig.settle(2);
+      await tester.tap(find.text('Döndür'));
+      await rig.settle(1);
+      expect(ghost(tester), spot);
+      expect(edit(tester).dragging!.dir, isNot(dir));
+      // Sonraki sürükleme de yerinden başlar.
+      final d = await tester.startGesture(body(rig));
+      await d.moveBy(const Offset(7, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(ghost(tester).$1, closeTo(spot.$1, 9));
+      expect(ghost(tester).$2, closeTo(spot.$2, 9));
+      await d.up();
+      await _close(tester);
+    });
+  });
+
+  test('Görünür kılma en kısa yolu seçer', () {
+    const area = Rect.fromLTRB(10, 10, 110, 110);
+    expect(gardenRevealShift(const Rect.fromLTWH(20, 20, 30, 30), area),
+        Offset.zero);
+    expect(gardenRevealShift(const Rect.fromLTWH(-40, 100, 30, 30), area),
+        const Offset(50, -20));
+    // Alana sığmayan kutu alanı dolduruyorsa oynamaz.
+    expect(gardenRevealShift(const Rect.fromLTWH(-20, 40, 200, 200), area),
+        const Offset(0, -30));
+  });
 
   test('Bütün tariflerin yapısı bir araçla karşılanır', () {
     for (final r in kFarmRecipes) {
