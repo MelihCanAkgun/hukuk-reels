@@ -453,6 +453,7 @@ class _ShopScreenState extends State<ShopScreen> {
       'reward' when v == 'glevel' => 'Bahçe seviyesi ödülü',
       'reward' when v == 'quest' => 'Görev ödülü',
       'reward' when v == 'balloon' => 'Balon ikramiyesi',
+      'gift' => 'Kasa hediyesi',
       'earn' => _games[v] ?? 'Oyun',
       'land' => '${kGardenLandById[v]?.label ?? 'Arazi'} alındı',
       'buy' => '${gardenKind(v)?.label ?? v} alındı',

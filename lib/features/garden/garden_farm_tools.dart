@@ -712,43 +712,50 @@ class FarmTray extends StatelessWidget {
 }
 
 /// Tepsiyi [anchor]'ın (ekrandaki tarla) hemen üstüne, sığmazsa altına koyar.
+/// Eşyanın yanındaki baloncuğun ölçeği: harita açılış yakınlığından ([start])
+/// uzaklaştıkça eşyadan yavaş küçülür, dokunulamayacak kadar ufalmaz.
+double trayScale(double zoom, double start) => zoom <= 0 || start <= 0
+    ? 1
+    : pow(zoom / start, .4).clamp(.66, 1.0).toDouble();
+
 class FarmTrayLayout extends SingleChildLayoutDelegate {
-  const FarmTrayLayout(this.anchor, this.safe);
+  const FarmTrayLayout(this.anchor, this.safe, [this.scale = 1]);
   final Rect anchor;
   final EdgeInsets safe;
+
+  /// Çocuğun sol üstten çizim ölçeği ([trayScale]).
+  final double scale;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
       BoxConstraints(
-          maxWidth: max(0, constraints.maxWidth - 16),
-          maxHeight: constraints.maxHeight);
+          maxWidth: max(0, constraints.maxWidth - 16) / scale,
+          maxHeight: constraints.maxHeight / scale);
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
+    final box = childSize * scale;
     const gap = 8.0;
     final left = max(gap, safe.left);
-    final right =
-        max(left, size.width - max(gap, safe.right) - childSize.width);
-    final low = max(safe.top, size.height - safe.bottom - childSize.height);
-    final x =
-        (anchor.center.dx - childSize.width / 2).clamp(left, right).toDouble();
-    final above = anchor.top - childSize.height - gap;
+    final right = max(left, size.width - max(gap, safe.right) - box.width);
+    final low = max(safe.top, size.height - safe.bottom - box.height);
+    final x = (anchor.center.dx - box.width / 2).clamp(left, right).toDouble();
+    final above = anchor.top - box.height - gap;
     if (above >= safe.top) return Offset(x, min(above, low));
     final below = anchor.bottom + gap;
     if (below <= low) return Offset(x, max(below, safe.top));
     // Alçak ekran (yatay telefon): eşyayı örtmesin, yanında açılsın.
-    final y = (anchor.center.dy - childSize.height / 2)
-        .clamp(safe.top, low)
-        .toDouble();
+    final y =
+        (anchor.center.dy - box.height / 2).clamp(safe.top, low).toDouble();
     if (anchor.right + gap <= right) return Offset(anchor.right + gap, y);
-    final before = anchor.left - gap - childSize.width;
+    final before = anchor.left - gap - box.width;
     if (before >= left) return Offset(before, y);
     return Offset(x, below.clamp(safe.top, low).toDouble());
   }
 
   @override
   bool shouldRelayout(FarmTrayLayout old) =>
-      old.anchor != anchor || old.safe != safe;
+      old.anchor != anchor || old.safe != safe || old.scale != scale;
 }
 
 // ── Alt düğmeler ──

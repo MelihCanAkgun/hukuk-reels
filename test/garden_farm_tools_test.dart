@@ -312,6 +312,20 @@ void main() {
     expect(at(edge, low).dx, edge.left - 8 - 80);
   });
 
+  test('Baloncuk harita küçüldükçe eşyadan yavaş küçülür', () {
+    expect(trayScale(3, 3), 1);
+    expect(trayScale(6, 3), 1); // yakınlaşınca büyümez
+    final far = trayScale(1.2, 3);
+    expect(far, inExclusiveRange(1.2 / 3, .8));
+    expect(trayScale(.1, 3), .66); // parmakla dokunulabilir kalır
+    // Küçülen baloncuk yine eşyanın ortasına, hemen üstüne oturur.
+    const item = Rect.fromLTWH(160, 300, 60, 60);
+    final at =
+        const FarmTrayLayout(item, EdgeInsets.fromLTRB(60, 50, 60, 66), .5)
+            .getPositionForChild(const Size(402, 700), const Size(80, 80));
+    expect(at, const Offset(170, 252));
+  });
+
   setUpAll(() async {
     for (final (family, asset) in [
       ('PixelifySans', 'assets/fonts/PixelifySans.ttf'),

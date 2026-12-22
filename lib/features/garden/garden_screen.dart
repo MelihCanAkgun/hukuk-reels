@@ -1879,6 +1879,7 @@ class _GardenScreenState extends State<GardenScreen>
                     _layout.worldY(it.y) + 2)
                 : _layout.itemRect(it))
             .scaled(_u, _pan);
+        final scale = trayScale(_u, _startU(_view));
         // Eşya ekrandan çıktıysa baloncuğu da görünmez.
         final seen = _stroke != null ||
             _view.isEmpty ||
@@ -1891,8 +1892,10 @@ class _GardenScreenState extends State<GardenScreen>
               delegate: FarmTrayLayout(
                   anchor,
                   EdgeInsets.fromLTRB(
-                      hud.sidePad, hud.top + 42, hud.sidePad, hud.bottom + 56)),
-              child: child,
+                      hud.sidePad, hud.top + 42, hud.sidePad, hud.bottom + 56),
+                  scale),
+              child: Transform.scale(
+                  scale: scale, alignment: Alignment.topLeft, child: child),
             ),
           ),
         );
@@ -3154,6 +3157,8 @@ class _GardenScreenState extends State<GardenScreen>
 
   // ── Kamera ──
 
+  /// Bahçenin açıldığı yakınlık.
+  static double _startU(Size s) => min(s.width / 140, s.height / 130);
   double get _minU => max(_view.width / _layout.w, _view.height / _layout.h);
   double get _maxU => max(_minU * 1.6, min(_view.width, _view.height) / 44);
 
@@ -3199,7 +3204,7 @@ class _GardenScreenState extends State<GardenScreen>
     if (size.isEmpty) return;
     if (center == null) {
       // İlk açılış: başlık ve ilk hediye yatağı kadrajda rahatça görünür.
-      _u = _crisp(max(_minU, min(size.width / 140, size.height / 130)));
+      _u = _crisp(max(_minU, _startU(size)));
       var cx = _layout.title.center.dx;
       var topY = 0.0;
       if (_gifts.isNotEmpty) {
