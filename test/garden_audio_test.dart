@@ -136,28 +136,25 @@ void main() {
       run(3);
     });
 
-    test('ortam sürer, adımla aynı oranda kısılır, kapanınca tam döner', () {
-      final open = amb(), step = a.effectGain('step_grass1');
+    test('ortam sürer, hafifçe kısılır, kapanınca tam döner', () {
+      final open = amb();
       expect(open['amb_air'], greaterThan(0));
       expect(open['amb_birds'], greaterThan(0));
 
       run(2, active: false);
-      final ratio = a.effectGain('step_grass1') / step;
-      expect(ratio, closeTo(.7, .001));
       for (final e in open.entries) {
-        expect(amb()[e.key], closeTo(e.value * ratio, .001), reason: e.key);
+        expect(amb()[e.key], closeTo(e.value * .7, .001), reason: e.key);
       }
 
       run(2);
-      expect(a.effectGain('step_grass1'), closeTo(step, 1e-9));
       expect(amb(), open);
     });
 
-    test('geçiş yumuşak: ortam hemen yola çıkar, adım sıçramaz', () {
-      final air = a.ambientLevel('amb_air'), step = a.effectGain('step_grass1');
+    test('geçiş yumuşak: ortam hemen yola çıkar, efektler sıçramaz', () {
+      final air = a.ambientLevel('amb_air'), cow = a.effectGain('cow_moo');
       a.update(.05, time, layout, active: false);
       expect(a.ambientLevel('amb_air'), closeTo(air * .7, 1e-9));
-      expect(a.effectGain('step_grass1') / step, inExclusiveRange(.9, 1));
+      expect(a.effectGain('cow_moo') / cow, inExclusiveRange(.9, 1));
     });
 
     test('arayüz ve ödül kısılmaz, dünya sesleri kısılır', () {
@@ -181,7 +178,7 @@ void main() {
     test('bahçeden çıkarken dünya tamamen susar', () {
       run(2, active: false, leaving: true);
       expect(amb().values, everyElement(0));
-      expect(a.effectGain('step_grass1'), 0);
+      expect(a.effectGain('cow_moo'), 0);
     });
   });
 }

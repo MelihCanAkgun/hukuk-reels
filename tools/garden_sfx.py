@@ -1285,100 +1285,6 @@ def make_purr():
     return finalize_oneshot(out, fade_in_ms=8.0, fade_out_ms=70.0)
 
 
-def _make_step_snow(seed, dur, grains_n, lp_fc):
-    """Taze karda minik kedi patisi adımı (yumuşak granüler kar kıtırtısı)."""
-    rng = random.Random(seed)
-    n = int(dur * SR_ONE)
-    out = [0.0] * n
-
-    # 1) Hafif kar sıkışma yastığı (boğuk ama aşırı bas değil)
-    pad = svf_filter(pink_noise(n, rng), SR_ONE, 'band', rng.uniform(280.0, 420.0), q=1.15)
-    for i in range(n):
-        u = i / n
-        env = math.sin(math.pi * (u ** 0.75)) ** 1.4
-        out[i] += pad[i] * env * 0.36
-
-    # 2) Taze kar kristali minik kıtırtı tanecikleri (450-2400 Hz)
-    crunch = [0.0] * n
-    for _ in range(grains_n):
-        pos = int((rng.random() ** 1.15) * (n - 260))
-        gl = rng.randint(85, 220)
-        amp = rng.uniform(0.40, 1.0) * (1.0 - 0.40 * (pos / n))
-        g_lp = rng.uniform(0.24, 0.44)
-        last = 0.0
-        for j in range(gl):
-            u = j / gl
-            last += (rng.uniform(-1.0, 1.0) - last) * g_lp
-            crunch[pos + j] += last * amp * math.sin(math.pi * u) * 0.58
-    crunch = svf_filter(crunch, SR_ONE, 'band', rng.uniform(1150.0, 1650.0), q=0.85)
-    add_into(out, crunch, 0, gain=0.95)
-
-    out = hpf_dc(out, SR_ONE, fc=140.0)
-    out = onepole_lp(out, SR_ONE, lp_fc)
-    return finalize_oneshot(out, fade_in_ms=4.0, fade_out_ms=26.0)
-
-
-def make_step_snow1():
-    return _make_step_snow(2011, 0.115, 24, 2400.0)
-
-
-def make_step_snow2():
-    return _make_step_snow(2012, 0.135, 30, 2150.0)
-
-
-def make_step_snow3():
-    return _make_step_snow(2013, 0.100, 21, 2600.0)
-
-
-def make_step_snow4():
-    return _make_step_snow(2014, 0.142, 28, 2280.0)
-
-
-def _make_step_grass(seed, dur, bp_fc, ticks_n):
-    """Çimende tüy gibi hafif minik kedi patisi hışırtısı."""
-    rng = random.Random(seed)
-    n = int(dur * SR_ONE)
-    out = [0.0] * n
-
-    # 1) İnce çim yaprağı sürtünmesi (ağır bas olmadan zarif hışırtı)
-    swish = svf_filter(onepole_lp(pink_noise(n, rng), SR_ONE, 4400.0), SR_ONE, 'band', bp_fc, q=1.10)
-    soft_pad = svf_filter(pink_noise(n, rng), SR_ONE, 'band', 380.0, q=1.2)
-    for i in range(n):
-        u = i / n
-        env = math.sin(math.pi * (u ** 0.78)) ** 1.3
-        out[i] = swish[i] * env * 1.05 + soft_pad[i] * env * 0.14
-
-    # 2) İnce çim sapı dokunuş tanecikleri
-    for _ in range(ticks_n):
-        pos = int(rng.uniform(0.06, 0.72) * (n - 180))
-        gl = rng.randint(55, 150)
-        amp = rng.uniform(0.30, 0.70)
-        last = 0.0
-        for j in range(gl):
-            last += (rng.uniform(-1.0, 1.0) - last) * 0.38
-            out[pos + j] += last * amp * math.sin(math.pi * j / gl) * 0.55
-
-    out = hpf_dc(out, SR_ONE, fc=240.0)
-    out = onepole_lp(out, SR_ONE, 3900.0)
-    return finalize_oneshot(out, fade_in_ms=4.0, fade_out_ms=22.0)
-
-
-def make_step_grass1():
-    return _make_step_grass(2021, 0.085, 2250.0, 8)
-
-
-def make_step_grass2():
-    return _make_step_grass(2022, 0.105, 1950.0, 10)
-
-
-def make_step_grass3():
-    return _make_step_grass(2023, 0.092, 2500.0, 9)
-
-
-def make_step_grass4():
-    return _make_step_grass(2024, 0.115, 2100.0, 11)
-
-
 def _wood_knock(sr, rng, base_hz, body_decay, tap_fc, gain=1.0):
     """Tek tahta tıklaması (kuru ahşap gövde modları + parmak boğumu vuruşu)."""
     dur = max(0.15, body_decay * 4.5)
@@ -2182,14 +2088,6 @@ ONESHOTS = [
     ('meow2', make_meow2, 'Kedi miyavı 2: kısa soru tonlu mırlamalı "mrrp?"'),
     ('meow3', make_meow3, 'Kedi miyavı 3: içli, şefkatli "miii-aw"'),
     ('purr', make_purr, '1.8 sn nefes döngülü kadifemsi kedi mırlaması (~25 Hz)'),
-    ('step_snow1', make_step_snow1, 'Taze karda küçük kedi adımı 1'),
-    ('step_snow2', make_step_snow2, 'Taze karda küçük kedi adımı 2'),
-    ('step_snow3', make_step_snow3, 'Taze karda küçük kedi adımı 3'),
-    ('step_snow4', make_step_snow4, 'Taze karda küçük kedi adımı 4'),
-    ('step_grass1', make_step_grass1, 'Çimende hafif kedi adımı 1'),
-    ('step_grass2', make_step_grass2, 'Çimende hafif kedi adımı 2'),
-    ('step_grass3', make_step_grass3, 'Çimende hafif kedi adımı 3'),
-    ('step_grass4', make_step_grass4, 'Çimende hafif kedi adımı 4'),
     ('knock_house', make_knock_house, 'Küçük oyuk ahşap kedi kulübesine iki "tok tok"'),
     ('knock_door', make_knock_door, 'Masif kır evi kapısına üç tok vuruş'),
     ('pine_rustle', make_pine_rustle, 'Çam iğneleri hışırtısı + cam yılbaşı süsü şıngırtıları'),

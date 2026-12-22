@@ -2576,7 +2576,6 @@ class _GardenScreenState extends State<GardenScreen>
   int _loadId = 0, _rebakeId = 0, _frame = -1;
   Duration _last = Duration.zero;
   double _elapsed = 0;
-  CatPose? _lastPose;
   final _later = <(double, VoidCallback)>[];
 
   // Uzun basma ve sürükleme işaretçi takibi (ekran/görünüm koordinatı).
@@ -2597,16 +2596,6 @@ class _GardenScreenState extends State<GardenScreen>
   Set<String> _selRow = const {};
   bool _pressOnSel = false;
   bool _resetDialogOpen = false;
-
-  /// Patilerin yere değdiği yürüyüş kareleri (yandan, arkadan, önden).
-  static const _stepPoses = {
-    CatPose.walk0,
-    CatPose.walk4,
-    CatPose.up0,
-    CatPose.up4,
-    CatPose.down0,
-    CatPose.down4,
-  };
 
   // Kamera: ekran = dünya * _u + _pan (mantıksal piksel).
   double _u = 0, _dpr = 1;
@@ -3129,15 +3118,6 @@ class _GardenScreenState extends State<GardenScreen>
     _audio.update(dt, _time, _layout,
         active: _route?.isCurrent ?? true,
         leaving: !(_route?.isActive ?? true));
-    // Kedinin adımları: patiler yere değdiği karelerde, çok kısık.
-    final pose = cat.pose;
-    if (pose != _lastPose &&
-        cat.state == CatState.walk &&
-        _stepPoses.contains(pose) &&
-        _audio.view.inflate(8).contains(Offset(cat.x, cat.y))) {
-      _audio.step(cat.x, cat.y, snow: _time.winter);
-    }
-    _lastPose = pose;
     if (_later.isNotEmpty) {
       final due = _later.where((e) => e.$1 <= _elapsed).toList();
       _later.removeWhere((e) => e.$1 <= _elapsed);

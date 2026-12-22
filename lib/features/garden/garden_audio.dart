@@ -24,15 +24,6 @@ class GardenAudio {
     'settings_tap': .12,
     'ui_tick': .12,
     'ui_pop': .1,
-    // Adımlar
-    'step_snow1': .14,
-    'step_snow2': .14,
-    'step_snow3': .14,
-    'step_snow4': .14,
-    'step_grass1': .12,
-    'step_grass2': .12,
-    'step_grass3': .12,
-    'step_grass4': .12,
     // Ödül ve olay: biraz önde, hepsi aynı kalimba
     'heart_pop': .46,
     'gift_sparkle': .5,
@@ -156,7 +147,7 @@ class GardenAudio {
   /// Ortamı kısmayan küçük arayüz sesleri.
   static const _quiet = {'ui_tick', 'ui_pop', 'settings_tap', 'place_snap'};
 
-  /// Menü açıkken dünyanın (ortam, adımlar, hayvanlar…) seviyesi ve geçişin
+  /// Menü açıkken dünyanın (ortam, hayvanlar, çekiç…) seviyesi ve geçişin
   /// süresi (sn). Arayüz ve ödül sesleri kısılmaz.
   static const _menuLevel = .7, _menuFade = .6;
 
@@ -237,17 +228,6 @@ class GardenAudio {
 
   /// Hafif rastgele perde: aynı ses her seferinde birebir aynı duyulmasın.
   double vary([double k = .06]) => 1 - k + rng.nextDouble() * 2 * k;
-
-  int _lastStep = 0;
-
-  /// Kedinin tek bir adımı (karda ya da çimende), çok kısık.
-  void step(double x, double y, {required bool snow}) {
-    var n = rng.nextInt(4) + 1;
-    if (n == _lastStep) n = n % 4 + 1;
-    _lastStep = n;
-    play('${snow ? 'step_snow' : 'step_grass'}$n',
-        x: x, y: y, rate: vary(.05), gain: vary(.15), duck: false);
-  }
 
   final _sent = <String, double>{};
   double _timer = 0, _owl = 25;
