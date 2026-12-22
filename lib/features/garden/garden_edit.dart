@@ -9,6 +9,7 @@ import 'garden_lands.dart';
 const Duration kEditLongPress = Duration(milliseconds: 380);
 const double kEditMoveSlop = 6.0;
 const double kEditEdgeMargin = 40.0;
+const double kEditTouchBox = 44.0;
 const int kEditGridSnap = 2;
 const int kEditBorderMargin = 2;
 const double kEditReturnDuration = 0.25;
@@ -193,6 +194,24 @@ Offset computeEdgeAutoScroll(
   );
 }
 
+/// Eşyanın ekran kutusunu parmağın tutabileceği boya (en az [least] px)
+/// ortasından büyütür; zaten büyükse olduğu gibi kalır.
+Rect gardenTouchBox(Rect r, {double least = kEditTouchBox}) => Rect.fromCenter(
+    center: r.center, width: max(r.width, least), height: max(r.height, least));
+
+/// [r] kutusunu [area] içinde görünür yapan en kısa kaydırma. Kutu alana
+/// sığmıyorsa alanı doldurması yeter.
+Offset gardenRevealShift(Rect r, Rect area) {
+  double axis(double lo, double hi, double from, double to) {
+    final a = from - lo, b = to - hi;
+    // Sığıyorsa a <= b: kayma bu aralığa girmeli; sığmıyorsa tersi.
+    return max(min(a, b), min(0.0, max(a, b)));
+  }
+
+  return Offset(axis(r.left, r.right, area.left, area.right),
+      axis(r.top, r.bottom, area.top, area.bottom));
+}
+
 /// Kolay yerleştirme ayarı (köy birimi). Uzaktan bakarken bir parmak piksel
 /// çok birim ettiği için çekim ve arama alanı yakınlaştırmaya göre büyür:
 /// tam yerine koymak için ekranı yaklaştırmak gerekmez.
@@ -285,6 +304,12 @@ class GardenEditController {
   /// [uid] şu an elde mi (sürüklenen eşya ya da sıra parçası)?
   bool isLifted(String uid) =>
       _dragging?.uid == uid || _followers.any((f) => f.uid == uid);
+
+  /// Elde olan her parça, hayaletin durduğu yerde.
+  List<GardenItem> get ghostItems => [
+        if (_dragging != null) _dragging!.moved(_ghostX, _ghostY),
+        for (final f in _followers) f.moved(f.x + ghostDx, f.y + ghostDy),
+      ];
 
   /// Elde olan her parçanın hayalet ayak izi.
   List<Rectangle<int>> get ghostFootprints => [

@@ -418,20 +418,49 @@ class _GardenScreenState extends State<GardenScreen>
       return;
     }
     _afterGhost(x, y, valid);
-    final at = Offset(_edit.ghostX.toDouble(),
-                _layout.worldY(_edit.ghostY).toDouble()) *
-            _u +
-        _pan;
-    final keep = Offset(at.dx.clamp(70.0, max(70.0, _view.width - 70)),
-        at.dy.clamp(110.0, max(110.0, _view.height - 110)));
-    if (keep != at) {
-      _pan = _clamp(_pan + keep - at, _u);
-      _camChanged();
+    if (_placeHold) {
+      // Parmak eşyayı tutarken: sonraki hareket adımı geri almasın.
+      _edit.regrab(_screenToVillage(_dragScreen));
+      return;
     }
+    final hud = GardenHudLayout.of(_view, MediaQuery.paddingOf(context));
+    final low = max(hud.toastTop + 44, _view.height - hud.bottom - 104);
+    _fling = Offset.zero;
+    _glide = gardenRevealShift(
+        _pieceRect(_edit.ghostItems.first).scaled(_u, _pan),
+        Rect.fromLTRB(12, hud.toastTop, _view.width - 12, low));
+    // Haritayı tutan parmak varsa yeni yerinden sürsün.
+    _camGesture = false;
   }
 
-  /// "Taşı": eşya (seçili sıradaysa bütün sıra) elde kalır; parmak ekranın
-  /// herhangi bir yerinden sürükler, oklar ince ayar yapar, onayla biter.
+  /// Elde duran parçanın dünyadaki resmi (seviye payı yalnız doluysa).
+  Rect _pieceRect(GardenItem it) {
+    if ((_placement?.level ?? 1) > 1) return _layout.itemRect(it);
+    final k = it.spec;
+    final r = Rect.fromLTWH((it.x - k.ax).toDouble(),
+        (_layout.worldY(it.y) - k.ay).toDouble(), k.w + 0.0, k.h + 0.0);
+    return it.kind == 'bed' && _layout.giftIndexOf(it.uid) != null
+        ? Rect.fromLTRB(r.left - 2, r.top - 20, r.right + 2, r.bottom + 12)
+        : r;
+  }
+
+  /// Parmak yerleştirilen eşyanın (ya da sıranın bir parçasının) üstünde mi?
+  bool _onGhost(Offset screen) => _edit.ghostItems.any(
+      (it) => gardenTouchBox(_pieceRect(it).scaled(_u, _pan)).contains(screen));
+
+  /// Eşya parmağa bağlı: kamera kilitli. Yerleştirmede eşya kendi başına da
+  /// durur; o sırada harita serbestçe kayar ve yakınlaşır.
+  bool get _itemHeld => _edit.isDragging && (_placement == null || _placeHold);
+
+  /// Yerleştirmede parmağın işi bitti ya da yarıda kaldı.
+  void _releasePlace() {
+    _pressPointer = null;
+    _placeHold = _placeTap = false;
+  }
+
+  /// "Taşı": eşya (seçili sıradaysa bütün sıra) elde kalır; parmak eşyanın
+  /// üstündeyse onu, dışındaysa haritayı sürükler. Oklar ince ayar yapar,
+  /// onayla biter.
   void _startMove(GardenItem it) {
     if (_placement != null || _edit.isDragging || _upBusy) return;
     _chain = null;
@@ -441,14 +470,14 @@ class _GardenScreenState extends State<GardenScreen>
       return;
     }
     _suppressTap = false;
-    _pressPointer = null;
+    _releasePlace();
     _placement = GardenPlacement.move(_edit, level: _shownLevel(it));
     setState(() {});
     unawaited(showGuide(context, 'placement'));
   }
 
   void _cancelPlacement() => setState(() {
-        _pressPointer = null;
+        _releasePlace();
         _edit.cancelDrag();
         _placement = null;
       });
@@ -509,7 +538,7 @@ class _GardenScreenState extends State<GardenScreen>
     _chain = null;
     _fling = Offset.zero;
     _snapT = -1;
-    _pressPointer = null;
+    _releasePlace();
     _lpTimer?.cancel();
     _upOpen = _levelOpen = false;
     _lift(it, center);
@@ -542,18 +571,17 @@ class _GardenScreenState extends State<GardenScreen>
     if (p == null || p.moving || p.busy || _placementInv() != null) return;
     _edit.cancelDrag();
     _placement = null;
-    _pressPointer = null;
+    _releasePlace();
     _say('Bu eşya artık çantada yok.');
   }
 
   Future<void> _confirmPlacement() async {
     final placement = _placement;
-    if (placement == null ||
-        placement.busy ||
-        !_canConfirm ||
-        _pressPointer != null) {
+    if (placement == null || placement.busy || !_canConfirm || _placeHold) {
       return;
     }
+    // Haritayı tutan parmak kalkınca eşyayı oraya çağırmasın.
+    _releasePlace();
     if (placement.moving) {
       setState(() => _placement = null);
       _finishDrag();
@@ -773,6 +801,8 @@ class _GardenScreenState extends State<GardenScreen>
   @visibleForTesting
   GardenCat get debugCat => _cat;
   final _edit = GardenEditController();
+  @visibleForTesting
+  GardenEditController get debugEdit => _edit;
 
   GardenArt? _art;
   List<_Spot> _spots = const [];
@@ -2587,6 +2617,9 @@ class _GardenScreenState extends State<GardenScreen>
 
   /// Yerleştirirken parmak henüz sürüklemedi (kalkarsa dokunuş sayılır).
   bool _placeTap = false;
+
+  /// Yerleştirirken parmak eşyanın üstünde başladı: eşyayı o sürükler.
+  bool _placeHold = false;
   Offset _pressDownScreen = Offset.zero;
   Offset _dragScreen = Offset.zero;
   bool _suppressTap = false;
@@ -2607,6 +2640,9 @@ class _GardenScreenState extends State<GardenScreen>
   double _gu = 0;
   Offset _gWorld = Offset.zero, _focal = Offset.zero;
   int _gPointers = 0;
+
+  /// Süren hareket kamerayı gerçekten sürüyor (eşya sürüklemesi değil).
+  bool _camGesture = false;
   Offset _fling = Offset.zero;
 
   /// Kameranın kendiliğinden gideceği kalan yol ([_reveal]).
@@ -2972,7 +3008,7 @@ class _GardenScreenState extends State<GardenScreen>
         // kaldırdı: bırakınca kaydedilip geri gelmesin.
         _edit.cancelDrag();
         _placement = null;
-        _pressPointer = null;
+        _releasePlace();
         _gPointers = 0;
       } else {
         _edit.revalidate(next.village, next.items, winter: _time.winter);
@@ -3246,7 +3282,9 @@ class _GardenScreenState extends State<GardenScreen>
   }
 
   void _scaleStart(ScaleStartDetails d) {
-    if (_edit.isDragging || _strokeGesture) return;
+    _camGesture = !_itemHeld && !_strokeGesture;
+    if (!_camGesture) return;
+    _placeTap = false;
     _fling = _glide = Offset.zero;
     _snapT = -1;
     _gu = _u;
@@ -3256,8 +3294,12 @@ class _GardenScreenState extends State<GardenScreen>
   }
 
   void _scaleUpdate(ScaleUpdateDetails d) {
-    if (_edit.isDragging || _strokeGesture) return;
-    if (d.pointerCount != _gPointers) {
+    if (_itemHeld || _strokeGesture) {
+      _camGesture = false;
+      return;
+    }
+    if (d.pointerCount != _gPointers || !_camGesture) {
+      _camGesture = true;
       _gPointers = d.pointerCount;
       _gu = _u / (d.scale == 0 ? 1 : d.scale);
       _gWorld = (d.localFocalPoint - _pan) / _u;
@@ -3270,10 +3312,12 @@ class _GardenScreenState extends State<GardenScreen>
   }
 
   void _scaleEnd(ScaleEndDetails d) {
-    if (_edit.isDragging || _strokeGesture) return;
-    if ((_u - _gu).abs() < 1e-3 && d.pointerCount == 0) {
+    if (_itemHeld || _strokeGesture) return;
+    // Eşyayı bırakan parmağın hızı haritayı fırlatmaz.
+    if (_camGesture && (_u - _gu).abs() < 1e-3 && d.pointerCount == 0) {
       _fling = d.velocity.pixelsPerSecond;
     }
+    _camGesture = false;
     _snapZoom(_focal);
   }
 
@@ -3287,7 +3331,7 @@ class _GardenScreenState extends State<GardenScreen>
   }
 
   void _wheel(PointerSignalEvent e) {
-    if (_edit.isDragging || _stroke != null || e is! PointerScrollEvent) {
+    if (_itemHeld || _stroke != null || e is! PointerScrollEvent) {
       return;
     }
     final w = (e.localPosition - _pan) / _u;
@@ -3311,8 +3355,9 @@ class _GardenScreenState extends State<GardenScreen>
       }
       return;
     }
-    if (_edit.isDragging) {
-      if (_placement != null && _pressPointer == null) return;
+    if (_itemHeld) {
+      // Eşyaya yalnız dokunuldu: sürüklenene dek kenar kaydırmaz.
+      if (_placement != null && _placeTap) return;
       // Sürüklerken ekran kenarına (40 px) yaklaşınca otomatik kaydır.
       final vel = computeEdgeAutoScroll(_dragScreen, _view);
       if (vel != Offset.zero) {
@@ -3385,6 +3430,7 @@ class _GardenScreenState extends State<GardenScreen>
   void _pointerDown(PointerDownEvent e) {
     _pointers.add(e.pointer);
     _glide = Offset.zero;
+    if (_placement case final p?) return _placeDown(p, e);
     // Sürükleme sürerken ikinci parmak (avuç, yakınlaştırma denemesi) yok
     // sayılır; yoksa ilk parmak kalkınca sürükleme hiç bitmezdi.
     if (_pointers.length > 1 && (_edit.isDragging || _stroke != null)) return;
@@ -3400,14 +3446,6 @@ class _GardenScreenState extends State<GardenScreen>
       _lpTimer?.cancel();
       _lpTimer = null;
       _pressPointer = null;
-      return;
-    }
-    if (_placement case final p?) {
-      if (p.busy) return;
-      _pressPointer = e.pointer;
-      _pressDownScreen = _dragScreen = e.localPosition;
-      _placeTap = true;
-      _edit.regrab(_screenToVillage(_dragScreen));
       return;
     }
     if (_edit.isDragging || _art == null || _u <= 0) return;
@@ -3429,17 +3467,67 @@ class _GardenScreenState extends State<GardenScreen>
     _lpTimer = Timer(kEditLongPress, _onLongPressReady);
   }
 
+  /// Yerleştirirken parmak indi: eşyanın üstündeyse onu tutar, dışındaysa
+  /// harita kayar ve eşya dünyadaki yerinde kalır.
+  void _placeDown(GardenPlacement p, PointerDownEvent e) {
+    _suppressTap = true;
+    _strokeArm = null;
+    _strokeGesture = _pressOnSel = false;
+    if (_pointers.length > 1) {
+      // Sürüklenen eşya ikinci parmağı yok sayar. Henüz kıpırdamadıysa iki
+      // parmak haritayı yakınlaştırır.
+      if (!_placeHold || _placeTap) _releasePlace();
+      return;
+    }
+    _releasePlace();
+    if (p.busy || !_edit.isDragging || _u <= 0) return;
+    // Kayan haritaya dokunmak onu durdurur, eşyayı çağırmaz.
+    final rolling = _fling.distance > 60;
+    _fling = Offset.zero;
+    _pressPointer = e.pointer;
+    _pressDownScreen = _dragScreen = e.localPosition;
+    _placeHold = _onGhost(e.localPosition);
+    _placeTap = _placeHold || !rolling;
+    if (_placeHold) {
+      _snapT = -1;
+      _edit.regrab(_screenToVillage(_dragScreen));
+    }
+  }
+
+  void _placeMove(PointerMoveEvent e) {
+    _dragScreen = e.localPosition;
+    if (_placeTap) {
+      // Harita da ancak bu kadar kayınca yürümeye başlar.
+      final slop = _placeHold ? kEditMoveSlop : kTouchSlop;
+      if ((e.localPosition - _pressDownScreen).distance < slop) return;
+      _placeTap = false;
+    }
+    if (_placeHold) _dragTo(e.localPosition);
+  }
+
+  void _placeUp(PointerUpEvent e) {
+    if (e.pointer != _pressPointer) return;
+    final tapped = _placeTap && !_placeHold;
+    if (_placeHold) {
+      // Yakınlaşma otururken tutulduysa yarım kalan oturma tamamlansın.
+      _snapZoom(_focal = e.localPosition);
+    }
+    _releasePlace();
+    if (!tapped || !_edit.isDragging || _placement!.busy) return;
+    // Boş yere dokunuş: eşya dokunulan yere gelir.
+    final x = _edit.ghostX, y = _edit.ghostY, valid = _edit.ghostValid;
+    _edit.jumpTo(_screenToVillage(e.localPosition), _layout.village,
+        _layout.items, _magnet,
+        winter: _time.winter);
+    _afterGhost(x, y, valid);
+  }
+
   void _pointerMove(PointerMoveEvent e) {
     if (e.pointer != _pressPointer) return;
+    if (_placement != null) return _placeMove(e);
     _dragScreen = e.localPosition;
     if (_stroke != null) return _strokeTo(e.localPosition);
     if (_edit.isDragging) {
-      if (_placement != null && _placeTap) {
-        if ((e.localPosition - _pressDownScreen).distance < kEditMoveSlop) {
-          return;
-        }
-        _placeTap = false;
-      }
       _dragTo(e.localPosition);
       return;
     }
@@ -3469,19 +3557,7 @@ class _GardenScreenState extends State<GardenScreen>
 
   void _pointerUp(PointerUpEvent e) {
     _pointers.remove(e.pointer);
-    if (_placement != null) {
-      if (e.pointer != _pressPointer) return;
-      _pressPointer = null;
-      if (_placeTap && _edit.isDragging) {
-        // Dokunuş: eşya dokunulan yere gelir.
-        final x = _edit.ghostX, y = _edit.ghostY, valid = _edit.ghostValid;
-        _edit.jumpTo(_screenToVillage(e.localPosition), _layout.village,
-            _layout.items, _magnet,
-            winter: _time.winter);
-        _afterGhost(x, y, valid);
-      }
-      return;
-    }
+    if (_placement != null) return _placeUp(e);
     if (e.pointer != _pressPointer) {
       // Güvenlik ağı: bütün parmaklar kalktı ama sürükleme açık kaldıysa bitir.
       if (_pointers.isEmpty && _edit.isDragging) {
@@ -3502,7 +3578,7 @@ class _GardenScreenState extends State<GardenScreen>
   void _pointerCancel(PointerCancelEvent e) {
     _pointers.remove(e.pointer);
     if (_placement != null) {
-      if (e.pointer == _pressPointer) _pressPointer = null;
+      if (e.pointer == _pressPointer) _releasePlace();
       return;
     }
     if (e.pointer != _pressPointer) {
