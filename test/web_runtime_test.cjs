@@ -168,6 +168,7 @@ async function main() {
   const store = new Map();
   const chrome = {userAgent: 'Mozilla/5.0 (Macintosh) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140 Safari/537.36', platform: 'MacIntel', maxTouchPoints: 0};
   const iphone = {userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1', platform: 'iPhone', maxTouchPoints: 5};
+  let lastBoot;
   const boot = async (outcome, navigator = chrome) => {
     let config, reloaded = false;
     const ctx = vm.createContext({navigator, console: {warn() {}, error() {}}, Response: class {}, document: {getElementById: () => null},
@@ -178,6 +179,7 @@ async function main() {
     ctx.window = ctx;
     vm.runInContext(bootSource, ctx);
     await new Promise(resolve => setImmediate(resolve));
+    lastBoot = ctx;
     return {engine: config.renderer === 'canvaskit' ? 'js' : 'wasm', reloaded};
   };
   assert.deepEqual(await boot('ok'), {engine: 'wasm', reloaded: false});   // default
@@ -204,6 +206,27 @@ async function main() {
   assert.equal((await boot('ok', iphone)).engine, 'js');
   store.set('hukuk_engine_v2', 'wasm');                                    // switched on in Settings
   assert.equal((await boot('ok', iphone)).engine, 'wasm');
+  // CanvasKit's PathBuilder.setFillType returns a hidden copy of the builder
+  // and Flutter ignores it: ~110 bytes of engine memory leaked per path, about
+  // 0.7 GB per hour in the garden (2026-12-22). The boot script frees the copy.
+  let alive = 0;
+  class PathBuilder {
+    setFillType(type) { this.type = type; alive++; return {delete() { alive--; }}; }
+  }
+  class SelfReturning { setFillType() { return this; } delete() { throw new Error('live builder deleted'); } }
+  await boot('ok', iphone);
+  lastBoot.flutterCanvasKit = {PathBuilder, Paint: class {}};               // set by the Flutter engine
+  const builder = new lastBoot.flutterCanvasKit.PathBuilder();
+  for (let i = 0; i < 50; i++) builder.setFillType('evenOdd');
+  assert.equal(builder.type, 'evenOdd');
+  assert.equal(alive, 0);
+  assert.ok(lastBoot.flutterCanvasKit.Paint);
+  await boot('ok', iphone);                                                // a fixed engine keeps working
+  lastBoot.flutterCanvasKit = {PathBuilder: SelfReturning};
+  new lastBoot.flutterCanvasKit.PathBuilder().setFillType('winding');
+  await boot('ok', iphone);
+  lastBoot.flutterCanvasKit = {};                                          // no PathBuilder at all
+  assert.ok(lastBoot.flutterCanvasKit);
   console.log('Web audio, engine choice and offline/update lifecycle checks passed.');
 }
 main().catch(error => {console.error(error); process.exitCode = 1;});

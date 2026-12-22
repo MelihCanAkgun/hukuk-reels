@@ -59,6 +59,28 @@
     return true;
   };
 
+  // CanvasKit bellek sızıntısı: PathBuilder.setFillType, yolun gizli bir
+  // kopyasını döndürür; Flutter bu kopyayı bilmez ve silmez. Çizilen her yol
+  // motorun belleğinde ~110 bayt bırakır: bahçede saatte ~700 MB, iPhone'da
+  // sayfa sonunda kararır ya da kapanır (2026-12-22, Flutter 3.41.6). Kopya
+  // burada anında silinir. Motor nesneyi window'a koyduğu anda yakalanır;
+  // Flutter hatayı düzeltirse bu kod kendiliğinden etkisiz kalır.
+  Object.defineProperty(window, 'flutterCanvasKit', {
+    configurable: true,
+    enumerable: true,
+    get: () => undefined,
+    set(kit) {
+      Object.defineProperty(window, 'flutterCanvasKit', { value: kit, writable: true, configurable: true, enumerable: true });
+      const proto = kit && kit.PathBuilder && kit.PathBuilder.prototype;
+      const original = proto && proto.setFillType;
+      if (typeof original !== 'function') return;
+      proto.setFillType = function (type) {
+        const copy = original.call(this, type);
+        if (copy && copy !== this && typeof copy.delete === 'function') copy.delete();
+      };
+    },
+  });
+
   const config = { canvasKitBaseUrl: 'canvaskit/', canvasKitVariant: 'full' };
   void mark(preferred);
   if (mode === 'wasm') {
