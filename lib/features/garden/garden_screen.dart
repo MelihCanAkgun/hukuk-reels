@@ -3126,7 +3126,9 @@ class _GardenScreenState extends State<GardenScreen>
       _hammerSparks.removeWhere((p) => p[2] > .3);
     }
     _updateWeather(dt);
-    _audio.update(dt, _time, _layout, active: _route?.isCurrent ?? true);
+    _audio.update(dt, _time, _layout,
+        active: _route?.isCurrent ?? true,
+        leaving: !(_route?.isActive ?? true));
     // Kedinin adımları: patiler yere değdiği karelerde, çok kısık.
     final pose = cat.pose;
     if (pose != _lastPose &&

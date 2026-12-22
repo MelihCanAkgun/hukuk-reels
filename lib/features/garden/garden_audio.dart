@@ -156,6 +156,13 @@ class GardenAudio {
   /// Ortamı kısmayan küçük arayüz sesleri.
   static const _quiet = {'ui_tick', 'ui_pop', 'settings_tap', 'place_snap'};
 
+  /// Menü açıkken dünyanın (ortam, adımlar, hayvanlar…) seviyesi ve geçişin
+  /// süresi (sn). Arayüz ve ödül sesleri kısılmaz.
+  static const _menuLevel = .7, _menuFade = .6;
+
+  static bool _isWorld(String name) =>
+      !_quiet.contains(name) && !tuned.contains(name) && name != 'coins_pay';
+
   /// `assets/sfx/garden/` içindeki bütün dosyaların adları.
   static List<String> get files => [
         for (final n in mix.keys) ...[
@@ -215,9 +222,18 @@ class GardenAudio {
       dist = 1 / (1 + (ox + oy) / 40);
     }
     SfxService.instance.garden(name,
-        gain: (mix[name] ?? .4) * _fxLevel * gain * dist, pan: pan, rate: rate);
+        gain: effectGain(name) * gain * dist, pan: pan, rate: rate);
     if (duck && !_quiet.contains(name)) SfxService.instance.duck(.7, .6);
   }
+
+  /// Efektin o anki seviyesi; dünya sesleri menü açıkken kısılır.
+  @visibleForTesting
+  double effectGain(String name) =>
+      (mix[name] ?? .4) * _fxLevel * (_isWorld(name) ? _world : 1);
+
+  /// Ortam katmanına en son gönderilen seviye.
+  @visibleForTesting
+  double ambientLevel(String name) => (_sent[name] ?? 0) * _worldTo * _ambLevel;
 
   /// Hafif rastgele perde: aynı ses her seferinde birebir aynı duyulmasın.
   double vary([double k = .06]) => 1 - k + rng.nextDouble() * 2 * k;
@@ -235,6 +251,10 @@ class GardenAudio {
 
   final _sent = <String, double>{};
   double _timer = 0, _owl = 25;
+
+  /// Dünyanın seviyesi: şu an, geçişin başı ve hedefi. Ortam aynı geçişi
+  /// ses motorunda yapar, efektler [_world] ile çarpılır.
+  double _world = 1, _worldFrom = 1, _worldTo = 1;
 
   /// [p]'nin kameraya yakınlığı (0..1); yakınlaşınca uzaktakiler kısılır.
   double _near(Point<int> p, double r) {
@@ -254,14 +274,31 @@ class GardenAudio {
     return best;
   }
 
-  /// Ortam katmanlarını günceller; [active] değilse (bahçenin üstünde başka
-  /// bir sayfa açık) hepsi kısılır.
-  void update(double dt, GardenTime t, GardenLayout l, {required bool active}) {
+  /// Ortam katmanlarını günceller; [active] değilse (bahçenin üstünde bir
+  /// menü açık) bütün dünya sesleri aynı oranda geriye çekilir, [leaving]
+  /// ise (bahçeden çıkılıyor) susar.
+  void update(double dt, GardenTime t, GardenLayout l,
+      {required bool active, bool leaving = false}) {
+    final to = leaving
+        ? 0.0
+        : active
+            ? 1.0
+            : _menuLevel;
+    final turned = to != _worldTo;
+    if (turned) {
+      _worldFrom = _world;
+      _worldTo = to;
+      _timer = 0;
+    }
+    if (_world != to) {
+      final step = (to - _worldFrom) * dt / _menuFade;
+      _world = (to - _world).abs() <= step.abs() ? to : _world + step;
+    }
     _timer -= dt;
     _owl -= dt;
     if (_owl <= 0) {
       _owl = 35 + rng.nextDouble() * 40;
-      if (active && t.night) {
+      if (!leaving && t.night) {
         play('owl_hoot',
             x: rng.nextBool() ? view.left : view.right,
             gain: vary(.2),
@@ -272,37 +309,36 @@ class GardenAudio {
     if (_timer > 0) return;
     _timer = .5;
     final g = <String, double>{for (final a in ambients) a: 0};
-    if (active) {
-      final dark = t.dark;
-      g['amb_air'] = .28;
-      g['amb_wind'] = switch (t.season) {
-        GardenSeason.winter => .3 + .25 * storm,
-        GardenSeason.autumn => .26,
-        _ => .14,
-      };
-      if (t.winter) g['amb_snow'] = .24;
-      if (!t.winter && !dark) {
-        g['amb_birds'] =
-            (t.season == GardenSeason.autumn ? .2 : .32) * (1 - .8 * rain);
-      }
-      if (rain > 0) g['amb_rain'] = .34 * rain;
-      if (storm > 0) g['amb_storm_wind'] = .3 * storm;
-      if (!t.winter && dark) {
-        g['amb_crickets'] = t.season == GardenSeason.autumn ? .14 : .26;
-      }
-      if (!t.winter) g['amb_water'] = .3 * _nearAny(l.waterEmitters, 65);
-      if (t.winter || dark) {
-        g['amb_fire'] = .26 * _near(l.fireEmitter, 65);
-      }
-      if (!t.winter && !dark) {
-        g['amb_bees'] = .26 * _nearAny(l.beeEmitters, 55);
-      }
+    final dark = t.dark;
+    g['amb_air'] = .28;
+    g['amb_wind'] = switch (t.season) {
+      GardenSeason.winter => .3 + .25 * storm,
+      GardenSeason.autumn => .26,
+      _ => .14,
+    };
+    if (t.winter) g['amb_snow'] = .24;
+    if (!t.winter && !dark) {
+      g['amb_birds'] =
+          (t.season == GardenSeason.autumn ? .2 : .32) * (1 - .8 * rain);
+    }
+    if (rain > 0) g['amb_rain'] = .34 * rain;
+    if (storm > 0) g['amb_storm_wind'] = .3 * storm;
+    if (!t.winter && dark) {
+      g['amb_crickets'] = t.season == GardenSeason.autumn ? .14 : .26;
+    }
+    if (!t.winter) g['amb_water'] = .3 * _nearAny(l.waterEmitters, 65);
+    if (t.winter || dark) {
+      g['amb_fire'] = .26 * _near(l.fireEmitter, 65);
+    }
+    if (!t.winter && !dark) {
+      g['amb_bees'] = .26 * _nearAny(l.beeEmitters, 55);
     }
     for (final e in g.entries) {
       final last = _sent[e.key];
-      if (last == null || (last - e.value).abs() > .012) {
+      if (turned || last == null || (last - e.value).abs() > .012) {
         _sent[e.key] = e.value;
-        SfxService.instance.ambient(e.key, e.value * _ambLevel, seconds: 1.4);
+        SfxService.instance.ambient(e.key, ambientLevel(e.key),
+            seconds: turned ? _menuFade : 1.4);
       }
     }
   }
