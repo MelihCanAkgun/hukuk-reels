@@ -332,61 +332,6 @@ def _(v):
     return o
 
 
-def _crunch(o, at, secs, g, f=1500):
-    grain(o, at, secs, [(0, 1500), (secs * .3, 6500), (secs, 0)],
-          [(0, f * 1.3), (secs, f * .75)], g, .7, (.6, 1.7), (.25, 1.4), 3.2)
-    x = pink(secs)
-    flt(x, cv(secs, (0, 420), (secs, 240)))
-    put(o, shape(x, (0, 0), (secs * .35, 1), (secs, 0)), at, g * .8)
-
-
-@sfx('step_snow1', wet=.1, tail=.03)
-def _(v): return _snow(1450, .085)
-
-
-@sfx('step_snow2', wet=.1, tail=.03)
-def _(v): return _snow(1300, .1)
-
-
-@sfx('step_snow3', wet=.1, tail=.03)
-def _(v): return _snow(1620, .075)
-
-
-@sfx('step_snow4', wet=.1, tail=.03)
-def _(v): return _snow(1380, .11)
-
-
-def _snow(f, secs):
-    o = buf(secs + .035)
-    _crunch(o, 0, secs, 1, f)
-    _crunch(o, secs * .45, secs * .7, .45, f * 1.2)
-    return o
-
-
-def _grass(f, secs):
-    o = buf(secs + .02)
-    grain(o, 0, secs, [(0, 500), (secs * .35, 2600), (secs, 0)], f, 1, .9, (.6, 1.4),
-          (.3, 1.8), 2.2)
-    thump(o, .008, 120, .16, .07)
-    return o
-
-
-@sfx('step_grass1', wet=.1, tail=.02)
-def _(v): return _grass(1250, .07)
-
-
-@sfx('step_grass2', wet=.1, tail=.02)
-def _(v): return _grass(1450, .085)
-
-
-@sfx('step_grass3', wet=.1, tail=.02)
-def _(v): return _grass(1150, .075)
-
-
-@sfx('step_grass4', wet=.1, tail=.02)
-def _(v): return _grass(1350, .09)
-
-
 @sfx('snow_poof', 2, wet=.18, tail=.08, top=7000)
 def _(v):
     o = buf(.6)

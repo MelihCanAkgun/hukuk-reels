@@ -1,11 +1,13 @@
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
+import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hukuk_reels/core/services/sfx_service.dart';
 import 'package:hukuk_reels/features/garden/garden_audio.dart';
 import 'package:hukuk_reels/features/garden/garden_items.dart';
+import 'package:hukuk_reels/features/garden/garden_world.dart';
 
 Int16List _pcm(File f) {
   final b = f.readAsBytesSync();
@@ -114,5 +116,69 @@ void main() {
     final loudest = GardenAudio.mix.values.reduce(max) * 1.4 * .9;
     expect(loudest * .66 * (a.gain + b.gain + c.gain), lessThan(1.05));
     expect(v.next('axe_hit', 5000)!.gain, greaterThan(.9));
+  });
+
+  group('menü açıkken dünya geriye çekilir', () {
+    final time = GardenTime.at(DateTime(2026, 7, 10, 12));
+    final layout = GardenLayout(0);
+    late GardenAudio a;
+    void run(double seconds, {bool active = true, bool leaving = false}) {
+      for (var t = 0.0; t < seconds; t += .05) {
+        a.update(.05, time, layout, active: active, leaving: leaving);
+      }
+    }
+
+    Map<String, double> amb() =>
+        {for (final n in GardenAudio.ambients) n: a.ambientLevel(n)};
+
+    setUp(() {
+      a = GardenAudio(Random(1))..view = const Rect.fromLTWH(0, 0, 200, 200);
+      run(3);
+    });
+
+    test('ortam sürer, hafifçe kısılır, kapanınca tam döner', () {
+      final open = amb();
+      expect(open['amb_air'], greaterThan(0));
+      expect(open['amb_birds'], greaterThan(0));
+
+      run(2, active: false);
+      for (final e in open.entries) {
+        expect(amb()[e.key], closeTo(e.value * .7, .001), reason: e.key);
+      }
+
+      run(2);
+      expect(amb(), open);
+    });
+
+    test('geçiş yumuşak: ortam hemen yola çıkar, efektler sıçramaz', () {
+      final air = a.ambientLevel('amb_air'), cow = a.effectGain('cow_moo');
+      a.update(.05, time, layout, active: false);
+      expect(a.ambientLevel('amb_air'), closeTo(air * .7, 1e-9));
+      expect(a.effectGain('cow_moo') / cow, inExclusiveRange(.9, 1));
+    });
+
+    test('arayüz ve ödül kısılmaz, dünya sesleri kısılır', () {
+      const front = [
+        ...['ui_tick', 'ui_pop', 'settings_tap', 'place_snap'],
+        ...['coins_pay', 'heart_pop', 'gift_sparkle', 'build_done'],
+      ];
+      const world = ['owl_hoot', 'hammer_tap', 'cow_moo', 'rain_patter'];
+      final before = {
+        for (final n in [...front, ...world]) n: a.effectGain(n)
+      };
+      run(2, active: false);
+      for (final n in front) {
+        expect(a.effectGain(n), before[n], reason: n);
+      }
+      for (final n in world) {
+        expect(a.effectGain(n), closeTo(before[n]! * .7, 1e-9), reason: n);
+      }
+    });
+
+    test('bahçeden çıkarken dünya tamamen susar', () {
+      run(2, active: false, leaving: true);
+      expect(amb().values, everyElement(0));
+      expect(a.effectGain('cow_moo'), 0);
+    });
   });
 }

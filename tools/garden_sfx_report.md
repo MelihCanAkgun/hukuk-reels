@@ -33,7 +33,7 @@ kullanılmıyor: çalıştırılırlarsa yeni seslerin üstüne yazarlar.
   açılış, sıfırda biten kuyruk, eşit yükseklik (-19 dB, tepe en çok -3,6 dBFS).
 - Denge yalnız `GardenAudio.mix` tablosunda; çeşitleri `SfxService` seçer.
 
-Toplam 146 dosya, 9.06 MB (eskisi 61 dosya, 7,94 MB).
+Toplam 138 dosya, 9.04 MB (eskisi 61 dosya, 7,94 MB).
 
 | Ses | Çeşit | Süre (sn) | Tepe (dBFS) | Karışım | KB |
 |---|--:|--:|--:|--:|--:|
@@ -41,14 +41,6 @@ Toplam 146 dosya, 9.06 MB (eskisi 61 dosya, 7,94 MB).
 | `settings_tap` | 2 | 0.13 | -5.9 | 0.12 | 12 |
 | `ui_tick` | 3 | 0.08 | -4.9 | 0.12 | 11 |
 | `ui_pop` | 3 | 0.15 | -12.8 | 0.1 | 21 |
-| `step_snow1` | 1 | 0.15 | -7.7 | 0.14 | 7 |
-| `step_snow2` | 1 | 0.16 | -7.8 | 0.14 | 8 |
-| `step_snow3` | 1 | 0.14 | -5.6 | 0.14 | 7 |
-| `step_snow4` | 1 | 0.17 | -8.9 | 0.14 | 8 |
-| `step_grass1` | 1 | 0.11 | -6.0 | 0.12 | 5 |
-| `step_grass2` | 1 | 0.12 | -7.3 | 0.12 | 6 |
-| `step_grass3` | 1 | 0.11 | -5.9 | 0.12 | 5 |
-| `step_grass4` | 1 | 0.13 | -8.3 | 0.12 | 6 |
 | `heart_pop` | 3 | 0.43 | -10.3 | 0.46 | 58 |
 | `gift_sparkle` | 2 | 0.77 | -11.6 | 0.5 | 72 |
 | `bulbs_twinkle` | 3 | 0.78 | -10.3 | 0.46 | 105 |
