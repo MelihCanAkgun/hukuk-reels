@@ -2,6 +2,8 @@
 // Bu dosyayı yalnız orkestra şefi değiştirir; ajanlar okur ve kullanır.
 
 import 'package:flutter/foundation.dart';
+
+import '../garden/garden_wood.dart' show kWoodWorth, woodBuild;
 import 'upgrades.dart';
 
 /// Altın kaynağı: oyunlar ve günlük hediye.
@@ -88,6 +90,7 @@ class InventoryItem {
     this.upgradeBy,
     this.collectedAt,
     this.free = false,
+    this.sapling = false,
   });
 
   /// Sunucudaki satır kimliği.
@@ -124,9 +127,15 @@ class InventoryItem {
   /// zaten büyümüştür.
   final bool free;
 
+  /// Kesilen ağacın yerine gelen fidan ([free] de doğrudur): dikilince
+  /// sulanıp büyür.
+  final bool sapling;
+
   /// Satınca geri dönen altın (sunucudaki refundOf ile aynı).
-  int get sellBack =>
-      ((investedIn(price, level) - (free ? price : 0)) * kSellBack).round();
+  int get sellBack => ((investedIn(price, level) -
+              (free ? price : (woodBuild(kind)?.wood ?? 0) * kWoodWorth)) *
+          kSellBack)
+      .round();
 
   bool upgrading(int nowMs) => upgradeUntil != null && upgradeUntil! > nowMs;
 
@@ -161,6 +170,7 @@ class InventoryItem {
             ? this.collectedAt
             : collectedAt as int?,
         free: free,
+        sapling: sapling,
       );
 }
 

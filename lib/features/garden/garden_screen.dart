@@ -13,6 +13,7 @@ import '../../core/services/sfx_service.dart';
 import '../../core/services/social_bridge.dart' show socialPageVisible;
 import '../../core/utils/pixel_canvas.dart';
 import '../../core/widgets/pressable.dart';
+import '../farm/carpenter_sheet.dart';
 import '../farm/farm_building_sheet.dart';
 import '../farm/farm_store_sheet.dart';
 import '../farm/farm_orders_sheet.dart';
@@ -51,6 +52,7 @@ import '../shop/wallet_store.dart';
 import 'garden_anim_art.dart';
 import 'garden_audio.dart';
 import 'garden_cat.dart';
+import 'garden_cut_fx.dart';
 import 'garden_facing.dart';
 import 'garden_look.dart';
 import 'garden_decor_obstacles.dart' show paintScaffold, paintCollectBubble;
@@ -76,6 +78,9 @@ import 'garden_level_up.dart';
 import 'garden_life.dart';
 import 'garden_look_art_ranch.dart' show kRestingVariant, paintFruitOverlay;
 import 'garden_weather.dart';
+import 'garden_look_art_wood.dart'
+    show kWoodFrames, paintWoodFrame, woodFrameAt;
+import 'garden_wood.dart';
 import 'garden_shop_kinds.dart';
 import 'garden_sync.dart';
 import 'garden_work_anim.dart';
@@ -571,7 +576,8 @@ class _GardenScreenState extends State<GardenScreen>
       _tip('chain', 'Bir tane daha koymak için hayalete dokun.');
     } else if (it.kind == kCropPlot) {
       _tip('farmPlot2', 'Tarlaya dokun, tohumu üstünden sürükle.');
-    } else if (kGrowthSpecs.containsKey(it.kind) && !_placementStock.free) {
+    } else if (kGrowthSpecs.containsKey(it.kind) &&
+        (!_placementStock.free || _placementStock.sapling)) {
       _tip('water', 'Dikildi! Her gün sula.');
     }
   }
@@ -1019,6 +1025,8 @@ class _GardenScreenState extends State<GardenScreen>
       } else {
         _pickSuggestion(barns.first.uid);
       }
+    }, onCarpenter: () {
+      if (mounted) unawaited(_openCarpenter());
     }));
   }
 
@@ -1163,6 +1171,21 @@ class _GardenScreenState extends State<GardenScreen>
         : null;
   }
 
+  /// Yem bekleyen hayvan yapıları.
+  Iterable<GardenItem> _hungry() sync* {
+    final st = _farm.state.value;
+    if (!st.loaded) return;
+    for (final kind in kAnimalBuildings) {
+      for (final it in _layout.itemsOfKind(kind)) {
+        if (!_ghosts.containsKey(it.uid) &&
+            !st.jobs.containsKey(it.uid) &&
+            !_upgradingUid(it.uid)) {
+          yield it;
+        }
+      }
+    }
+  }
+
   FarmStroke _newStroke(FarmTool tool, {String? recipe}) {
     final st = _farm.state.value, now = _farm.now();
     final pending = _ghosts.values
@@ -1205,6 +1228,15 @@ class _GardenScreenState extends State<GardenScreen>
                 cost: ready.$2));
           }
         }
+      case FarmTool.feed:
+        budget = max(0, st.have('feed') - pending);
+        for (final it in _hungry()) {
+          final need = recipesOf(it.kind).first.inputs.values.first;
+          targets.add(FarmTarget(it.uid, _layout.itemRect(it),
+              good: 'feed', need: need, cost: need));
+        }
+      case FarmTool.make || FarmTool.rush || FarmTool.cut:
+        break;
     }
     return FarmStroke(tool, targets, recipe: recipe, budget: budget);
   }
@@ -1227,13 +1259,7 @@ class _GardenScreenState extends State<GardenScreen>
     for (final t in k.moveTo(_screenToWorld(screen))) {
       _strokeHit(k, t);
     }
-    _flights.setCursor(
-        switch (k.tool) {
-          FarmTool.seed => 'good:${k.recipe}',
-          FarmTool.water => 'ui:wateringCan',
-          FarmTool.sickle => 'ui:sickle',
-        },
-        screen);
+    _flights.setCursor(farmToolImage(k.tool, k.recipe), screen);
   }
 
   static const _soilBits = [Color(0xFF9C7A54), Color(0xFF6B4430)];
@@ -1260,6 +1286,7 @@ class _GardenScreenState extends State<GardenScreen>
                   : it.kind == 'pastryTable'
                       ? 'cake_ding'
                       : 'heart_pop',
+            _ => 'feed_pour',
           },
           x: c.dx,
           y: c.dy,
@@ -1274,11 +1301,14 @@ class _GardenScreenState extends State<GardenScreen>
         switch (k.tool) {
           FarmTool.seed => _soilBits,
           FarmTool.water => _waterBits,
-          FarmTool.sickle => _reapBits,
+          _ => _reapBits,
         },
         spread: 8,
         up: 8);
-    if (k.tool == FarmTool.sickle) {
+    if (k.tool == FarmTool.feed) {
+      _refreshMarks();
+      _fx.hearts(c.dx, c.dy - 8, tap ? 3 : 2);
+    } else if (k.tool == FarmTool.sickle) {
       _refreshMarks();
       if (t.good case final good? when !_reduced) {
         final from = _pan + c * _u, to = _barnCenter;
@@ -1324,7 +1354,14 @@ class _GardenScreenState extends State<GardenScreen>
 
   Future<void> _commitStroke(FarmStroke k, {bool tap = false}) async {
     final uids = List.of(k.picked);
-    final shortText = k.tool == FarmTool.seed ? 'Altın yetmiyor' : 'Ambar dolu';
+    final shortText = switch (k.tool) {
+      FarmTool.seed => 'Altın yetmiyor',
+      FarmTool.feed => 'Yem yetmiyor',
+      _ => 'Ambar dolu',
+    };
+    if (k.tool == FarmTool.feed && uids.isNotEmpty) {
+      return _commitFeed(uids, k.short ? shortText : null);
+    }
     if (uids.isEmpty) {
       if (!k.short) return;
       _say(shortText);
@@ -1347,7 +1384,7 @@ class _GardenScreenState extends State<GardenScreen>
       r = await _farmQueued(() => switch (k.tool) {
             FarmTool.seed => _farm.plantMany(k.recipe!, near),
             FarmTool.water => _farm.waterMany(uids),
-            FarmTool.sickle => _farm.harvestMany(uids),
+            _ => _farm.harvestMany(uids),
           });
     } finally {
       uids.forEach(_ghosts.remove);
@@ -1383,12 +1420,49 @@ class _GardenScreenState extends State<GardenScreen>
         unawaited(showGuide(context, 'notifications'));
       case FarmTool.sickle:
         unawaited(showGuide(context, 'barn'));
-      case FarmTool.water:
+      default:
         break;
     }
   }
 
+  /// Hayvanlara sırayla yem: her yapı kendi isteğiyle başlar, ekranda hepsi
+  /// o an yemini almış görünür.
+  /// Yem verilen ahırdan gelecek yeme sesi: zamanı ve yeri.
+  (double, Offset)? _munch;
+
+  Future<void> _commitFeed(List<String> uids, String? note) async {
+    String? error;
+    for (final uid in uids) {
+      final it = _layout.itemByUid(uid);
+      try {
+        if (it == null) continue;
+        final r = await _farmQueued(
+            () => _farm.start(uid, recipesOf(it.kind).first.id));
+        error ??= r.error;
+        if (r.error == null) {
+          // Yem dökülür, bir an sonra yemeye başlarlar.
+          _munch = (_elapsed + .7, _layout.itemRect(it).center);
+        }
+      } finally {
+        _ghosts.remove(uid);
+        if (mounted) {
+          _refreshMarks();
+          _repaint.value++;
+        }
+      }
+    }
+    if ((error ?? note) case final text? when mounted) _say(text);
+  }
+
   // ── Tepsi ──
+
+  /// Onay dokunuşu bekleyen kutucuk (bitir, seviyeli ağacı kes); seçim
+  /// değişince düşer.
+  FarmTool? _trayArm;
+
+  /// Yola çıkmış üretimler: malzeme ve kuyruk hemen düşmüş görünür, art arda
+  /// dokunuşlar yanıt beklemez.
+  final _making = <(String uid, String recipe)>[];
 
   int? _trayPointer;
   FarmTrayItem? _trayItem;
@@ -1411,17 +1485,29 @@ class _GardenScreenState extends State<GardenScreen>
       return null;
     }
     final it = _layout.itemByUid(sel);
-    if (it == null || it.kind != kCropPlot) return null;
+    if (it == null) return null;
+    if (_cutSpec(it) case final c?) return (it, [_cutTile(it, c)], null);
+    if (!kFarmBuildings.contains(it.kind) ||
+        (it.kind != kCropPlot && !_farm.state.value.loaded)) {
+      return null;
+    }
     final now = _farm.now(), job = _farm.jobFor(sel);
+    if (kMachines.contains(it.kind)) return _machineTray(it, now);
+    if (it.kind != kCropPlot) return _animalTray(it, now);
     if (job != null) {
       final ready = job.readyAtTime(now);
       return (
         it,
         [
           if (ready)
-            const FarmTrayItem(FarmTool.sickle, label: 'Hasat et')
-          else if (!job.watered)
-            const FarmTrayItem(FarmTool.water, label: 'Sula'),
+            const FarmTrayItem(FarmTool.sickle,
+                label: 'Hasat et', caption: 'Hasat')
+          else ...[
+            if (!job.watered)
+              const FarmTrayItem(FarmTool.water,
+                  label: 'Sula', caption: 'Sula'),
+            _rushTile(job.readyAt - now),
+          ],
         ],
         FarmTrayStatus(job.recipe, job.progress(now), job.readyAt - now)
       );
@@ -1468,6 +1554,178 @@ class _GardenScreenState extends State<GardenScreen>
     );
   }
 
+  /// Süren işi altınla bitirme; altın gittiği için iki dokunuş ister.
+  FarmTrayItem _rushTile(int leftMs) {
+    final cost = farmRushCost(leftMs), armed = _trayArm == FarmTool.rush;
+    return FarmTrayItem(FarmTool.rush,
+        label: armed ? 'Onayla, $cost altın' : 'Hemen bitir, $cost altın',
+        caption: 'Bitir',
+        gold: cost,
+        armed: armed,
+        enabled: WalletStore.instance.gold.value >= cost);
+  }
+
+  (GardenItem, List<FarmTrayItem>, FarmTrayStatus?) _animalTray(
+      GardenItem it, int now) {
+    final r = recipesOf(it.kind).first;
+    if (_farm.jobFor(it.uid) case final job?) {
+      return (
+        it,
+        [
+          if (job.readyAtTime(now))
+            const FarmTrayItem(FarmTool.sickle,
+                label: 'Topla', caption: 'Topla')
+          else
+            _rushTile(job.readyAt - now),
+        ],
+        FarmTrayStatus(job.recipe, job.progress(now), job.readyAt - now)
+      );
+    }
+    final time = trayTime(_jobTime(it, r));
+    if (r.inputs.isEmpty) {
+      return (
+        it,
+        [
+          FarmTrayItem(FarmTool.make,
+              recipe: r.id, label: 'Büyüt', caption: 'Büyüt', lines: [time])
+        ],
+        null
+      );
+    }
+    final e = r.inputs.entries.first;
+    final have = max(
+        0,
+        _farm.state.value.have(e.key) -
+            _ghosts.values
+                .where((g) => g.tool == FarmTool.feed)
+                .fold<int>(0, (a, g) => a + g.cost));
+    final herd = _hungry().toList();
+    final total = herd.fold<int>(
+        0, (a, h) => a + recipesOf(h.kind).first.inputs.values.first);
+    return (
+      it,
+      [
+        FarmTrayItem(FarmTool.feed,
+            label: 'Yem ver',
+            caption: 'Yem ver',
+            needs: [(e.key, e.value, have)],
+            lines: [time],
+            enabled: have >= e.value),
+        if (herd.length > 1 && have >= total)
+          FarmTrayItem(FarmTool.feed,
+              label: 'Hepsine yem ver',
+              caption: 'Hepsine',
+              needs: [(e.key, total, have)],
+              lines: ['${herd.length} yapı'],
+              all: true),
+      ],
+      null
+    );
+  }
+
+  Duration _jobTime(GardenItem it, FarmRecipe r) => Duration(
+      milliseconds: jobMs(r,
+          buildingLevel: _farmLevel(it),
+          gardenLevel: _progress.progress.value.level,
+          shedLevel: _shedLevel,
+          perk: _land(it)?.perk));
+
+  /// Eldeki ürün, yola çıkmış üretimlerin harcayacağı düşülmüş.
+  int _haveGood(String good) =>
+      _farm.state.value.have(good) -
+      _making.fold<int>(
+          0, (a, m) => a + (kFarmRecipeById[m.$2]?.inputs[good] ?? 0));
+
+  int _queueLength(String uid) =>
+      _farm.state.value.queueOf(uid).length +
+      _making.where((m) => m.$1 == uid).length;
+
+  (GardenItem, List<FarmTrayItem>, FarmTrayStatus?) _machineTray(
+      GardenItem it, int now) {
+    final queue = _farm.state.value.queueOf(it.uid);
+    final slots = queueSlots(_farmLevel(it)), used = _queueLength(it.uid);
+    final running = queue.where((b) => b.runningAt(now)).firstOrNull;
+    final level = _progress.progress.value.level;
+    final recipes = recipesOf(it.kind);
+    FarmTrayItem tile(FarmRecipe r) {
+      final locked = r.unlockLevel > level;
+      final needs = [
+        for (final e in r.inputs.entries) (e.key, e.value, _haveGood(e.key))
+      ];
+      final name = kFarmGoodById[r.id]!.label, span = _jobTime(it, r);
+      return FarmTrayItem(FarmTool.make,
+          recipe: r.id,
+          label: locked
+              ? '$name, seviye ${r.unlockLevel} olunca açılır'
+              : '$name yap, ${formatUpgradeTime(span)}',
+          needs: needs,
+          lines: [trayTime(span)],
+          lockLevel: locked ? r.unlockLevel : null,
+          enabled: used < slots && needs.every((n) => n.$3 >= n.$2));
+    }
+
+    return (
+      it,
+      [
+        if (queue.any((b) => b.readyAtTime(now)))
+          const FarmTrayItem(FarmTool.sickle, label: 'Topla', caption: 'Topla'),
+        if (running != null) _rushTile(running.readyAt - now),
+        for (final r in recipes.where((r) => r.unlockLevel <= level)) tile(r),
+        for (final r in recipes.where((r) => r.unlockLevel > level).take(1))
+          tile(r),
+      ],
+      FarmTrayStatus(running?.recipe, running?.progress(now) ?? 0,
+          running == null ? 0 : running.readyAt - now,
+          slots: [
+            for (final b in queue)
+              FarmTraySlot(b.recipe,
+                  ready: b.readyAtTime(now), running: b.runningAt(now)),
+            for (final m in _making)
+              if (m.$1 == it.uid) FarmTraySlot(m.$2),
+            for (var i = used; i < slots; i++) const FarmTraySlot(null),
+          ])
+    );
+  }
+
+  // ── Kesme ve temizlik ──
+
+  /// Bu eşya kesilebilir ya da temizlenebilir mi. Pazardan parayla alınan taş
+  /// ve mantar temizlenmez (çantaya alınır); ağacın her türlüsü kesilir ama
+  /// önce büyümesi gerekir.
+  CutSpec? _cutSpec(GardenItem it) {
+    final c = kCutSpecs[it.kind];
+    if (c == null ||
+        _clearing.contains(it.uid) ||
+        _growing.containsKey(it.uid)) {
+      return null;
+    }
+    final bought =
+        it.uid.startsWith('shop-') && !(_invByUid[it.uid]?.free ?? false);
+    return bought && !kCutTrees.contains(it.kind) ? null : c;
+  }
+
+  FarmTrayItem _cutTile(GardenItem it, CutSpec c) {
+    final armed = _trayArm == FarmTool.cut;
+    final word = c.tool == CutTool.axe && c.cost == 0 ? 'Kes' : 'Temizle';
+    return FarmTrayItem(FarmTool.cut,
+        icon: switch (c.tool) {
+          CutTool.axe => 'axe',
+          CutTool.pick => 'pickaxe',
+          CutTool.hand => 'clear',
+        },
+        label: armed
+            ? 'Onayla'
+            : [word, if (c.cost > 0) '${c.cost} altın'].join(', '),
+        caption: word,
+        gold: c.cost > 0 ? c.cost : null,
+        gains: [
+          if (c.wood > 0) ('good:$kWood', c.wood),
+          ('ui:heart', c.xp),
+        ],
+        armed: armed,
+        enabled: WalletStore.instance.gold.value >= c.cost);
+  }
+
   Offset _local(Offset global) =>
       (context.findRenderObject() as RenderBox).globalToLocal(global);
 
@@ -1486,6 +1744,11 @@ class _GardenScreenState extends State<GardenScreen>
     final p = _local(e.position);
     if (_stroke == null) {
       if ((p - _trayStart).distance < kEditMoveSlop) return;
+      if (!item.tool.drags) {
+        // Yalnız dokunulan kutucuk: parmak uzağa kayarsa vazgeçilmiş sayılır.
+        if ((p - _trayStart).distance > 36) _trayItem = null;
+        return;
+      }
       if (item.lockLevel != null || !item.enabled) {
         _trayItem = null;
         _trayBlocked(item);
@@ -1512,16 +1775,90 @@ class _GardenScreenState extends State<GardenScreen>
     }
   }
 
-  void _trayBlocked(FarmTrayItem item) => _say(item.lockLevel != null
-      ? 'Seviye ${item.lockLevel} olunca açılır.'
-      : 'Altın yetmiyor');
+  void _trayBlocked(FarmTrayItem item) {
+    if (item.lockLevel case final l?) return _say('Seviye $l olunca açılır.');
+    final short = item.needs.where((n) => n.$3 < n.$2).firstOrNull;
+    if (short != null) {
+      final (good, need, have) = short;
+      final text = farmGoodSource(good).split(': ');
+      return _say('${text.first} yetmiyor: ${max(0, have)}/$need'
+          '${text.length > 1 ? ' · ${text.last}' : ''}');
+    }
+    _say(item.tool == FarmTool.make ? 'Kuyruk dolu' : 'Altın yetmiyor');
+  }
 
   void _trayTap(FarmTrayItem item) {
     final uid = _sel;
-    if (uid == null) return;
+    final it = uid == null ? null : _layout.itemByUid(uid);
+    if (uid == null || it == null) return;
     if (item.lockLevel != null || !item.enabled) return _trayBlocked(item);
-    _farmTapOne(item.tool, uid, recipe: item.recipe);
-    _select(null);
+    switch (item.tool) {
+      case FarmTool.make:
+        unawaited(_make(it, item.recipe!));
+      case FarmTool.rush || FarmTool.cut when _needsArm(it, item.tool):
+        setState(() => _trayArm = item.tool);
+        _sfx('fence_tap', 0, 0, gain: .6, rate: 1.3);
+      case FarmTool.rush:
+        unawaited(_rushJob(it));
+      case FarmTool.cut:
+        if (_cutSpec(it) case final c?) unawaited(_cut(it, c));
+      case FarmTool.feed when item.all:
+        final k = _newStroke(FarmTool.feed);
+        for (final h in _hungry().toList()) {
+          if (k.take(h.uid) case final t?) _strokeHit(k, t, tap: true);
+        }
+        _select(null);
+        unawaited(_commitStroke(k, tap: true));
+      default:
+        _farmTapOne(item.tool, uid, recipe: item.recipe);
+        // Toplayınca baloncuk açık kalır: hemen yenisi başlatılabilsin.
+        if (item.tool != FarmTool.sickle || it.kind == kCropPlot) _select(null);
+    }
+  }
+
+  /// Altın harcatan bitirme ve yükseltilmiş ağacı kesme iki dokunuş ister.
+  bool _needsArm(GardenItem it, FarmTool tool) =>
+      _trayArm != tool && (tool == FarmTool.rush || _shownLevel(it) > 1);
+
+  /// Atölyeye bir iş ekler (meyvede ilk büyümeyi başlatır). Yanıt gelmeden
+  /// kuyrukta görünür; art arda dokunulabilir.
+  Future<void> _make(GardenItem it, String recipe) async {
+    final entry = (it.uid, recipe);
+    setState(() => _making.add(entry));
+    final wy = _layout.worldY(it.y).toDouble();
+    _edit.triggerBounce(it.uid);
+    _sfx('ui_tick', it.x, wy - 8);
+    if (!kMachines.contains(it.kind)) _select(null);
+    final FarmResult r;
+    try {
+      r = await _farmQueued(() => _farm.start(it.uid, recipe));
+    } finally {
+      _making.remove(entry);
+      if (mounted) {
+        _refreshMarks();
+        setState(() {});
+      }
+    }
+    if (!mounted) return;
+    if (r.error case final msg?) return _say(msg);
+    if (kMachines.contains(it.kind)) unawaited(showGuide(context, 'queue'));
+  }
+
+  Future<void> _rushJob(GardenItem it) async {
+    setState(() => _trayArm = null);
+    final now = _farm.now();
+    final running = _farm.state.value
+        .queueOf(it.uid)
+        .where((b) => b.runningAt(now))
+        .firstOrNull;
+    final r = await _farmQueued(() => _farm.rush(it.uid, id: running?.id));
+    if (!mounted) return;
+    if (r.error case final msg?) return _say(msg);
+    final c = _layout.itemRect(it).center;
+    _sfx('gift_sparkle', c.dx, c.dy);
+    _fx.burst(c.dx, c.dy, 10, _reapBits, spread: 9, up: 0);
+    _refreshMarks();
+    setState(() {});
   }
 
   /// Tarlanın yanındaki tepsi; kamera kayınca tarlayla birlikte gider.
@@ -1532,14 +1869,30 @@ class _GardenScreenState extends State<GardenScreen>
     return Positioned.fill(
       child: ValueListenableBuilder<int>(
         valueListenable: _cam,
-        builder: (_, __, child) => CustomSingleChildLayout(
-          delegate: FarmTrayLayout(
-              Rect.fromLTRB(it.x - 15, _layout.worldY(it.y) - 24, it.x + 15,
-                      _layout.worldY(it.y) + 2)
-                  .scaled(_u, _pan),
-              EdgeInsets.only(top: hud.top + 42, bottom: hud.bottom + 56)),
-          child: child,
-        ),
+        builder: (_, __, child) {
+          final anchor = (it.kind == kCropPlot
+                  ? Rect.fromLTRB(it.x - 15, _layout.worldY(it.y) - 24,
+                      it.x + 15, _layout.worldY(it.y) + 2)
+                  : _layout.itemRect(it))
+              .scaled(_u, _pan);
+          // Eşya ekrandan çıktıysa baloncuğu da görünmez.
+          final seen = _stroke != null ||
+              _view.isEmpty ||
+              anchor.overlaps(Offset.zero & _view);
+          return IgnorePointer(
+            ignoring: !seen,
+            child: Opacity(
+              opacity: seen ? 1 : 0,
+              child: CustomSingleChildLayout(
+                delegate: FarmTrayLayout(
+                    anchor,
+                    EdgeInsets.fromLTRB(hud.sidePad, hud.top + 42, hud.sidePad,
+                        hud.bottom + 56)),
+                child: child,
+              ),
+            ),
+          );
+        },
         // Sürüklerken görünmez ama ağaçta kalır: parmak hâlâ ona bağlı.
         child: Opacity(
           opacity: _stroke == null ? 1 : 0,
@@ -1555,110 +1908,34 @@ class _GardenScreenState extends State<GardenScreen>
     );
   }
 
-  /// Çiftlik yapısına dokunuldu.
+  /// Çiftlik yapısına dokunuldu: hazırsa toplanır, değilse yanında baloncuk
+  /// açılır; ikinci dokunuş kapatır. Büyük sayfa yalnız "Ayrıntı"dan açılır.
   void _tapFarm(GardenItem it) {
     if (_ghosts.containsKey(it.uid)) return;
     final st = _farm.state.value, now = _farm.now();
-    if (kMachines.contains(it.kind)) {
-      // Atölye: hazır iş sığıyorsa toplanır, yoksa üretim sayfası açılır
-      // (ambar doluyken malzeme harcayıp yer açılabilsin). Seçili kalır:
-      // sayfa kapanınca yükselt ve döndür elinin altında.
-      final fits = st.queueOf(it.uid).any(
-          (b) => b.readyAtTime(now) && st.stored + b.yieldCount <= st.capacity);
-      if (fits) return _farmTapOne(FarmTool.sickle, it.uid);
-      if (_sel != it.uid) _select(it.uid);
-      unawaited(_openFarm(it));
-      return;
-    }
-    if (st.readyAt(it.uid, now)) {
+    final machine = kMachines.contains(it.kind);
+    // Atölyede yalnız sığan iş kendiliğinden toplanır (ambar doluyken malzeme
+    // harcayıp yer açılabilsin).
+    final ready = machine
+        ? st.queueOf(it.uid).any((b) =>
+            b.readyAtTime(now) && st.stored + b.yieldCount <= st.capacity)
+        : st.readyAt(it.uid, now);
+    if (ready) {
       _farmTapOne(FarmTool.sickle, it.uid);
+      // Tarlada sıradaki iş kaydırmaktır; ötekilerde yem ya da tarif seçmek.
+      if (it.kind != kCropPlot && _sel != it.uid) _select(it.uid);
       return;
     }
-    if (_sel != it.uid) {
-      _select(it.uid);
-      return;
-    }
-    // İkinci dokunuş: boş tarlada tepsiyi kapatır, ötekilerde ayrıntıyı açar.
-    if (it.kind == kCropPlot && _farm.jobFor(it.uid) == null) {
-      _select(null);
-    } else {
-      _openFarm(it);
-    }
+    if (_sel == it.uid) return _select(null);
+    _sfx('ui_pop', it.x, _layout.worldY(it.y));
+    _select(it.uid);
   }
 
-  /// Tek tarifli yapıyı kart açmadan başlatır: hayvana yem, ağaca ilk meyve.
-  Future<void> _feed(GardenItem it, FarmRecipe r) async {
-    final st = _farm.state.value;
-    if (!st.hasAll(r.inputs)) {
-      final e = r.inputs.entries.first;
-      _say('${kFarmGoodById[e.key]!.label} yetmiyor: '
-          '${st.have(e.key)}/${e.value}. Yem değirmeninde yapılır.');
-      return;
-    }
-    final res = await _farmQueued(() => _farm.start(it.uid, r.id));
-    if (!mounted) return;
-    if (res.error case final msg?) return _say(msg);
-    final y = _layout.worldY(it.y) - 10.0;
-    _sfx('bush_rustle', it.x, y);
-    _fx.hearts(it.x.toDouble(), y - 8, 3);
-    if (_sel == it.uid) _select(null);
-  }
-
-  List<GardenSelectAction> _farmActions(GardenItem it) {
-    final st = _farm.state.value, now = _farm.now();
-    final plot = it.kind == kCropPlot;
-    if (_ghosts.containsKey(it.uid)) return const [];
-    final working = st.workingAt(it.uid, now);
-    final status = GardenSelectAction(
-        Icons.schedule, 'Durum', () => _openFarm(it),
-        accent: true);
-    // Tarlanın araçları tepside durur.
-    if (plot) return [if (working) status];
-    final ready = st.readyAt(it.uid, now);
-    final collect = GardenSelectAction(
-        Icons.agriculture, 'Topla', () => _farmTapOne(FarmTool.sickle, it.uid),
-        accent: true);
-    if (kMachines.contains(it.kind)) {
-      return [
-        if (ready) collect,
-        GardenSelectAction(Icons.handyman, 'Üret', () => _openFarm(it),
-            accent: true),
+  List<GardenSelectAction> _farmActions(GardenItem it) => [
+        if (!_ghosts.containsKey(it.uid))
+          GardenSelectAction(
+              Icons.menu_book_rounded, 'Ayrıntı', () => _openFarm(it)),
       ];
-    }
-    if (ready) return [collect];
-    if (working) return [status];
-    final r = recipesOf(it.kind).first;
-    if (kFruitBuildings.contains(it.kind)) {
-      return [
-        GardenSelectAction(Icons.eco, 'Büyüt', () => unawaited(_feed(it, r)),
-            accent: true, enabled: !_upgradingUid(it.uid)),
-      ];
-    }
-    final need = r.inputs.entries.first;
-    return [
-      GardenSelectAction(Icons.grass, 'Yem ver', () => unawaited(_feed(it, r)),
-          glyph: FarmIcon(need.key, size: 18),
-          accent: st.hasAll(r.inputs),
-          enabled: !_upgradingUid(it.uid)),
-    ];
-  }
-
-  /// Seçim çubuğundaki durum: "Ekmek · 12 dk", sırada bekleyen varsa "+2".
-  (String, double)? _farmStatus(GardenItem it) {
-    if (it.kind == kCropPlot) return null;
-    final st = _farm.state.value, now = _farm.now();
-    final run = runningJob(st, it.uid, now);
-    if (run == null) return null;
-    final (good, from, to) = run;
-    final waiting =
-        st.queueOf(it.uid).where((b) => !b.readyAtTime(now)).length - 1;
-    return (
-      '${kFarmGoodById[good]?.label ?? 'Üretim'} · '
-          '${formatUpgradeTime(Duration(milliseconds: to - now))}'
-          '${waiting > 0 ? ' · +$waiting' : ''}',
-      to <= from ? 1.0 : ((now - from) / (to - from)).clamp(0.0, 1.0)
-    );
-  }
 
   /// İlk ziyaretçi ve ilk balon rehberi (cihazda bir kez).
   bool _visitorGuide = false, _balloonGuide = false;
@@ -1882,6 +2159,11 @@ class _GardenScreenState extends State<GardenScreen>
       if (added && mounted && _art == art) setState(() {});
     });
     final wanted = <String, PixelCanvas Function(GardenTime)>{};
+    for (final it in _layout.items) {
+      for (var f = 1; f < (kWoodFrames[it.kind] ?? 0); f++) {
+        wanted['wood:${it.kind}:$f'] = (t) => paintWoodFrame(it.kind, f, t);
+      }
+    }
     for (final i in _invByUid.values) {
       if (!kUpgradableKinds.contains(i.kind)) continue;
       final k = _layout.itemByUid(i.placedUid!)?.spec;
@@ -2303,6 +2585,9 @@ class _GardenScreenState extends State<GardenScreen>
   Offset _gWorld = Offset.zero, _focal = Offset.zero;
   int _gPointers = 0;
   Offset _fling = Offset.zero;
+
+  /// Kameranın kendiliğinden gideceği kalan yol ([_reveal]).
+  Offset _glide = Offset.zero;
   double _snapT = -1, _snapFrom = 0, _snapTo = 0;
 
   /// İlk açılış ipucu: cihazda bir kez gösterilir ([_tipOnce]).
@@ -2461,6 +2746,7 @@ class _GardenScreenState extends State<GardenScreen>
     super.didChangeDependencies();
     _route = ModalRoute.of(context);
     _reduced = MediaQuery.disableAnimationsOf(context);
+    _cutFx.reduced = _reduced;
   }
 
   /// Tabela yazıları (hediye başına bir kez dizilir) ve başlık.
@@ -2515,6 +2801,7 @@ class _GardenScreenState extends State<GardenScreen>
     _farm.state.removeListener(_farmChanged);
     _farmLife.dispose();
     _flights.dispose();
+    _cutFx.dispose();
     _barnBump.dispose();
     _sync.stopPolling();
     _lpTimer?.cancel();
@@ -2627,6 +2914,12 @@ class _GardenScreenState extends State<GardenScreen>
     }
     if (!changed) return;
     _layout = next;
+    // Seçili eşya kesildi ya da ortak kaldırdı: çubuk ve düğmeler geri gelsin.
+    if (_sel case final sel? when next.itemByUid(sel) == null) {
+      _sel = null;
+      _selRow = const {};
+      _trayArm = null;
+    }
     _edit.owned = next.owned;
     if (_placement case final p? when !p.busy) {
       if (p.moving && next.itemByUid(p.item.uid) == null) {
@@ -2745,6 +3038,11 @@ class _GardenScreenState extends State<GardenScreen>
       _farmLife.sendCart(_layout);
     }
     _flights.update(dt);
+    if (_cutFx.active) _cutFx.update(dt);
+    if (_munch case (final at, final where) when _elapsed >= at) {
+      _munch = null;
+      _sfx('eat_munch', where.dx, where.dy);
+    }
     if (_hammerSparks.isNotEmpty) {
       for (final p in _hammerSparks) {
         p[2] += dt;
@@ -2883,7 +3181,7 @@ class _GardenScreenState extends State<GardenScreen>
 
   void _scaleStart(ScaleStartDetails d) {
     if (_edit.isDragging || _strokeGesture) return;
-    _fling = Offset.zero;
+    _fling = _glide = Offset.zero;
     _snapT = -1;
     _gu = _u;
     _focal = d.localFocalPoint;
@@ -2984,13 +3282,43 @@ class _GardenScreenState extends State<GardenScreen>
     } else {
       _fling = Offset.zero;
     }
+    if (_glide != Offset.zero) {
+      final step = _reduced || _glide.distance < .6
+          ? _glide
+          : _glide * (1 - exp(-11 * dt));
+      _glide -= step;
+      final next = _clamp(_pan + step, _u);
+      // Dünya kenarına dayandı: kalan yol boşa gitmesin.
+      if (next == _pan) _glide = Offset.zero;
+      _pan = next;
+      changed = true;
+    }
     if (changed) _camChanged();
+  }
+
+  /// Seçilen eşya alttaki kutucukların altında ya da ekranın yanında
+  /// kaldıysa kamera onu görünecek kadar kaydırır.
+  void _reveal(GardenItem it) {
+    if (_view.isEmpty) return;
+    final hud = GardenHudLayout.of(_view, MediaQuery.paddingOf(context));
+    final r = _layout.itemRect(it).scaled(_u, _pan);
+    final low = _view.height - hud.bottom - 104, high = hud.toastTop;
+    var dy = 0.0;
+    if (r.bottom > low) dy = max(low - r.bottom, min(0.0, high - r.top));
+    var dx = 0.0;
+    if (r.width < _view.width - 24) {
+      if (r.left < 12) dx = 12 - r.left;
+      if (r.right > _view.width - 12) dx = _view.width - 12 - r.right;
+    }
+    _fling = Offset.zero;
+    _glide = Offset(dx, dy);
   }
 
   // ── Düzenleme modu (uzun basma + sürükle-bırak) ──
 
   void _pointerDown(PointerDownEvent e) {
     _pointers.add(e.pointer);
+    _glide = Offset.zero;
     // Sürükleme sürerken ikinci parmak (avuç, yakınlaştırma denemesi) yok
     // sayılır; yoksa ilk parmak kalkınca sürükleme hiç bitmezdi.
     if (_pointers.length > 1 && (_edit.isDragging || _stroke != null)) return;
@@ -3199,34 +3527,108 @@ class _GardenScreenState extends State<GardenScreen>
   }
 
   final Set<String> _clearing = {};
+  final _cutFx = GardenCutFx();
 
-  /// Engeli temizler (CoC'deki ağaç kesme gibi; burada altın kazandırır).
-  Future<void> _clearObstacle(GardenItem it) async {
+  /// Ağacı keser ya da fazlalığı temizler: animasyon hemen başlar, sunucu
+  /// geri çevirirse eşya yerine döner.
+  Future<void> _cut(GardenItem it, CutSpec c) async {
     final sync = _sync;
-    final id = int.tryParse(it.uid.substring(4));
-    if (sync is! GardenSync || id == null || !_clearing.add(it.uid)) return;
-    final foot = _layout.itemFoot(it);
-    final wx = foot.x.toDouble(), wy = foot.y - it.spec.h / 2;
-    _fx.puff(wx, wy);
-    _sfx(it.spec.sound, wx, wy);
-    final r = await sync.clearObstacle(id);
-    _clearing.remove(it.uid);
+    if (sync is! GardenSync || !_clearing.add(it.uid)) return;
+    final foot = _edit.visualVillageFoot(it);
+    final fx = foot.dx.roundToDouble();
+    final fy = (_layout.ground + foot.dy).roundToDouble();
+    final box = lookBox(it.kind, it.dir);
+    final mid = fy - it.spec.h / 2;
+    _select(null);
+    final img = _art?.lookSprite(_lookOf(it), _shownLevel(it));
+    final shown = Completer<void>();
+    final fells = img != null && _cutFx.fells(c.tool, img);
+    if (img == null) {
+      _fx.puff(fx, mid);
+      shown.complete();
+    } else {
+      _cutFx.start(it.uid, c.tool, img,
+          left: fx - box.ax,
+          top: fy - box.ay,
+          footX: fx,
+          footY: fy,
+          wood: c.wood,
+          time: _time, onHit: (hit) {
+        _sfx(
+            switch (c.tool) {
+              CutTool.axe => 'axe_hit',
+              CutTool.pick => 'pick_hit',
+              CutTool.hand => 'pluck',
+            },
+            fx,
+            mid);
+        // Gıcırtı ikinci vuruşta başlar; güm sesi ağacın yere indiği ana
+        // denk gelir (sesin 0,8. sn'si, animasyonun 1,46. sn'si).
+        if (hit == 1 && fells) {
+          _audio.play('tree_fall', x: fx, y: mid, rate: .9);
+        }
+      }, onDone: () {
+        _cutDone(it, c, Offset(fx, mid));
+        shown.complete();
+      });
+    }
+    final Map<String, dynamic> r;
+    try {
+      r = await sync.cut(it.uid);
+    } finally {
+      _clearing.remove(it.uid);
+    }
     if (!mounted) return;
-    if (r['connected'] == false) {
-      _say('Bağlantı yok; engeli sonra temizle.');
+    if (r['connected'] == false || r['error'] != null) {
+      _cutFx.cancel(it.uid);
+      _say('${r['error'] ?? 'Bağlantı yok, sonra yeniden dene.'}');
+      setState(() {});
       return;
     }
-    if (r['error'] != null) {
-      _say('${r['error']}');
-      return;
-    }
-    final n = (r['amount'] as num?)?.toInt() ?? 0;
-    await WalletStore.instance.noteServerGain(r, n, 'clear:${it.kind}');
+    await WalletStore.instance.noteCut(it.uid, r);
+    unawaited(_farm.refresh());
+    unawaited(_progress.refresh());
     if (!mounted) return;
-    _sfx('gift_sparkle', wx, wy);
-    _fx.burst(wx, wy, 8 + n * 2, const [Color(0xFFFFD86A), Color(0xFFFFF4C2)],
-        spread: 7, up: -8);
-    _say('${it.spec.label} temizlendi: +$n altın');
+    final wood = (r['wood'] as num?)?.toInt() ?? 0;
+    final xp = (r['xp'] as num?)?.toInt() ?? 0;
+    final sapling = r['sapling'] != null;
+    _say([
+      if (wood > 0) '+$wood Odun',
+      if (xp > 0) '+$xp aşk puanı',
+      if (sapling) 'Fidanı çantanda',
+    ].join(' · '));
+    // Rehber, ağaç devrilip bittikten sonra açılır; animasyonu örtmesin.
+    await shown.future;
+    if (mounted) unawaited(showGuide(context, wood > 0 ? 'wood' : 'clear'));
+  }
+
+  /// Ağaç yere indi, taş dağıldı: odunlar ambara uçar.
+  void _cutDone(GardenItem it, CutSpec c, Offset at) {
+    if (!mounted) return;
+    _fx.hearts(at.dx, at.dy, min(3, c.xp));
+    if (c.wood > 0) {
+      _sfx('wood_drop', at.dx, at.dy);
+      if (!_reduced) {
+        final from = _pan + at * _u, to = _barnCenter;
+        for (var i = 0; i < min(5, c.wood) && _flights.length < 12; i++) {
+          _flights.add('good:$kWood', from, to, delay: i * .08);
+        }
+      }
+    } else if (c.tool == CutTool.pick) {
+      _sfx('rock_break', at.dx, at.dy);
+    }
+  }
+
+  /// Marangoz: odunla yapılan yapılar. Yapılan eşya hemen yerleştirilir.
+  Future<void> _openCarpenter() async {
+    final made = await showCarpenterSheet(context,
+        gardenLevel: _progress.progress.value.level,
+        owned: (kind) => WalletStore.instance.inventory.value
+            .where((i) => i.kind == kind)
+            .length);
+    if (made == null || !mounted) return;
+    _sfx('craft_saw', 0, 0);
+    _placeFromBag(made);
   }
 
   /// Dokunulan hasat balonu; üst üste binenlerden öndeki (ayağı aşağıda).
@@ -3547,8 +3949,10 @@ class _GardenScreenState extends State<GardenScreen>
     final mov = _findMovableAt(p), o = _obstacleAt(p);
     final obs = o != null && (mov == null || o.y >= mov.y) ? o : null;
     if (obs != null) {
-      if (_sel != null) _select(null);
-      unawaited(_clearObstacle(obs));
+      _chain = null;
+      _fx.wob(obs.uid);
+      _sfx(obs.spec.sound, obs.x, l.worldY(obs.y) - 4);
+      _select(_sel == obs.uid ? null : obs.uid);
       return;
     }
     // Baloncuğun kendisi, arkada kalan eşyadan önce gelir.
@@ -3589,11 +3993,13 @@ class _GardenScreenState extends State<GardenScreen>
       _selRow = const {};
       _panelTargets = null;
       _armed = null;
+      _trayArm = null;
     });
     if (uid != null) {
       _edit.triggerBounce(uid);
       final it = _layout.itemByUid(uid);
       if (it == null) return;
+      _reveal(it);
       if (it.kind == kCropPlot) {
         final level = _progress.progress.value.level;
         _art?.ensureSeeds([
@@ -3607,7 +4013,9 @@ class _GardenScreenState extends State<GardenScreen>
               ? 'swipe'
               : kAnimalBuildings.contains(it.kind)
                   ? 'animals'
-                  : null;
+                  : kMachines.contains(it.kind)
+                      ? 'quickbar'
+                      : null;
       if (guide != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) unawaited(showGuide(context, guide));
@@ -3637,10 +4045,11 @@ class _GardenScreenState extends State<GardenScreen>
     _panelTargets = null;
     _armed = null;
     if (_chainKinds.contains(it.kind) || _chain != null) {
-      _startChain(it.kind, it.variant, it.x, it.y, next.dir);
+      _startChain(it.kind, it.variant, next.x, next.y, next.dir);
     }
     _sfx('fence_tap', it.x, _layout.worldY(it.y));
     _savePosition(next);
+    _reveal(next);
   }
 
   List<GardenItem> _rowOf(GardenItem it) =>
@@ -3702,6 +4111,9 @@ class _GardenScreenState extends State<GardenScreen>
             : 'Kaldırılamadı. İnternet bağlantını kontrol et.'));
   }
 
+  /// Marangozun açıldığı yapılar.
+  static const _carpenterKinds = {'toolShed', 'woodpile'};
+
   Widget? _selBar() {
     if (_placement case final p?) return _placementBar(p);
     final uid = _sel;
@@ -3719,15 +4131,12 @@ class _GardenScreenState extends State<GardenScreen>
     // Alt satır yalnız durum bilgisi (öğretici cümle yok; ipuçları bir kez
     // gösterilir).
     final land = _land(it);
-    final farm = upgrading ? null : _farmStatus(it);
     final String? subtitle;
     if (upgrading) {
       subtitle =
           '${formatUpgradeTime(Duration(milliseconds: inv.upgradeUntil! - now))} kaldı';
     } else if (rowOn) {
       subtitle = '${_selRow.length} parça';
-    } else if (farm != null) {
-      subtitle = farm.$1;
     } else if (inv != null && inv.placed && kProducers.containsKey(it.kind)) {
       final lv = inv.shownLevel(now);
       final honey = kProducers[it.kind]!.$1 == GardenResource.honey;
@@ -3763,13 +4172,17 @@ class _GardenScreenState extends State<GardenScreen>
               .whereType<String>()
               .join(' · '),
       level: look?.$1,
-      progress: look?.$2 ?? farm?.$2,
+      progress: look?.$2,
       onClose: () {
         _chain = null;
         _select(null);
       },
       actions: [
         if (kFarmBuildings.contains(it.kind)) ..._farmActions(it),
+        if (_carpenterKinds.contains(it.kind))
+          GardenSelectAction(Icons.carpenter_rounded, 'Marangoz',
+              () => unawaited(_openCarpenter()),
+              glyph: const FarmUiIcon('carpenter', size: 25), accent: true),
         if (_stored(uid) >= 1)
           GardenSelectAction(Icons.savings_rounded, 'Topla', () {
             unawaited(_collect(it));
@@ -3796,11 +4209,11 @@ class _GardenScreenState extends State<GardenScreen>
     cat.tap();
     if (wasAsleep || cat.state == CatState.roll) {
       _sfx('purr', cat.x, cat.y);
-      if (!wasAsleep) _fx.hearts(cat.x, cat.y - 14, 3);
+      if (!wasAsleep) _fx.hearts(cat.x, cat.y - 11, 3);
     } else {
       _sfx('meow${1 + _rng.nextInt(3)}', cat.x, cat.y, rate: _audio.vary(.07));
     }
-    _fx.hearts(cat.x, cat.y - 20, 3);
+    _fx.hearts(cat.x, cat.y - 15, 3);
   }
 
   /// Boş çimene dokunuldu: kedi oraya gelir.
@@ -3973,7 +4386,9 @@ class _GardenScreenState extends State<GardenScreen>
           if (grows && _plantStates.containsKey(uid)) {
             _say('Bu bitki tam boyda; artık sulamaya gerek yok.');
           }
-          if (_chainKinds.contains(it.kind)) {
+          // Çitin üst payı arkasındaki taşın üstüne taşar: sıra yalnız
+          // gerçekten seçilen çitte başlar.
+          if (_chainKinds.contains(it.kind) && _findMovableAt(p)?.uid == uid) {
             _startChain(it.kind, it.variant, it.x, it.y, it.dir);
           }
         });
@@ -4889,6 +5304,15 @@ class _GardenPainter extends CustomPainter {
   static final _barBack = Paint()..color = const Color(0xFF6B4A30);
   static final _barFill = Paint()..color = const Color(0xFF7CD65A);
 
+  /// Marangoz işinin kımıldayan karesi (sallanan salıncak, sincap,
+  /// güvercin); durağan görünüşteyse null.
+  ui.Image? _woodFrame(GardenItem it, bool lifted) {
+    if (lifted || s._reduced || !kWoodFrames.containsKey(it.kind)) return null;
+    final f = woodFrameAt(it.kind, s._fx.t,
+        seed: it.uid.hashCode % 97, busy: s._fx.touched(it.uid, 2.6));
+    return f == 0 ? null : art.props['wood:${it.kind}:$f'];
+  }
+
   void _drawItemSprite(
     Canvas canvas,
     GardenItem it,
@@ -4922,6 +5346,8 @@ class _GardenPainter extends CustomPainter {
           (amp, row, h) => _pendulumShift(amp, row - h + it.spec.h, it.spec.h));
     } else if (_bendKinds.contains(it.kind) && !lifted) {
       _sliced(canvas, img, x + wob, y, fx.bendOf(uid), _rowShift);
+    } else if (_woodFrame(it, lifted) case final frame?) {
+      _image(canvas, frame, x, y, flip: facingMirrored(it.dir));
     } else {
       _image(canvas, img, x + wob, y);
     }
@@ -5044,11 +5470,19 @@ class _GardenPainter extends CustomPainter {
     if (crop == null) return;
     final cx = x + (it.spec.w - kCropArtW) / 2;
     final cy = topY + it.spec.h - kCropArtLift - kCropArtH;
-    if (stage == 3 && !lifted && !s._reduced) {
-      _sliced(canvas, crop, cx, cy, 1.25 * sin(s._fx.t * 2 + it.x), _rowShift);
-    } else {
-      _image(canvas, crop, cx, cy);
+    if (stage < 2 || lifted || s._reduced) {
+      return _image(canvas, crop, cx, cy);
     }
+    final t = s._fx.t;
+    final sway =
+        art.props[cropSwayKey(recipe, stage, stage == 3 && cropGust(t, it.x))];
+    if (sway == null) return _image(canvas, crop, cx, cy);
+    canvas.drawImageRect(
+        sway,
+        Rect.fromLTWH(cropSwayFrame(t, it.x) * kCropArtW + 0.0, 0,
+            kCropArtW + 0.0, kCropArtH + 0.0),
+        Rect.fromLTWH(cx, cy, kCropArtW + 0.0, kCropArtH + 0.0),
+        _img);
   }
 
   static final _wet = Paint()..color = const Color(0x661e1827);
@@ -5190,10 +5624,18 @@ class _GardenPainter extends CustomPainter {
     // Seçili eşyanın (veya çit sırasının) ayak izi: yanıp sönen beyaz çerçeve.
     if (!edit.isDragging) _drawSelection(canvas, l);
 
+    for (final uid in s._cutFx.uids) {
+      add(s._cutFx.depthOf(uid), () => s._cutFx.paint(canvas, uid));
+    }
     final view = _cullRect();
     for (final it in l.items) {
       if (it.kind == 'snowman' && !art.time.winter) continue;
-      if (edit.isLifted(it.uid)) continue;
+      // Kesilen eşya, animasyon bitse de sunucu yanıtlayana dek görünmez.
+      if (edit.isLifted(it.uid) ||
+          s._cutFx.hides(it.uid) ||
+          s._clearing.contains(it.uid)) {
+        continue;
+      }
       final vf = edit.visualVillageFoot(it);
       final footX = vf.dx.roundToDouble();
       final footY = (l.ground + vf.dy).roundToDouble();
@@ -5238,7 +5680,7 @@ class _GardenPainter extends CustomPainter {
       add(cat.y, () {
         final x = cat.x.roundToDouble(), y = cat.y.roundToDouble();
         final hop = cat.hopOffset.roundToDouble();
-        final w = cat.sleeping ? 20.0 : 14.0;
+        final w = cat.sleeping ? kCatSleepShadowW : kCatShadowW;
         canvas.drawRect(Rect.fromLTWH(x - w / 2, y, w, 1), _shadow);
         canvas.drawRect(Rect.fromLTWH(x - w / 2 + 2, y + 1, w - 4, 1), _shadow);
         _image(
@@ -5777,18 +6219,26 @@ class _GardenFx {
 
   double _age(String k) => t - (_since[k] ?? -99);
 
-  /// Ağaç/çam eğilmesi: tepe noktasının yatay kayması.
+  /// Son [s] saniyede dokunuldu mu?
+  bool touched(String k, double s) => _age(k) < s;
+
+  /// Ağaç/çam eğilmesi: tepe noktasının yatay kayması. Tam sayıdır: ara
+  /// değerlerde kayma sınırı satır satır süzülüp resmi yırtılmış gösteriyordu.
   void bend(String k) => _since[k] = t;
   double bendOf(String k) {
     final a = _age(k);
-    return a < 1.8 ? 2.6 * exp(-2.2 * a) * sin(2 * pi * 1.4 * a) : 0;
+    return a < 1.8
+        ? (2.6 * exp(-2.2 * a) * sin(2 * pi * 1.4 * a)).roundToDouble()
+        : 0;
   }
 
   /// Salıncak sarkaç salınımı (2 sn).
   void pendulum(String k) => _since[k] = t;
   double pendulumOf(String k) {
     final a = _age(k);
-    return a < 2.0 ? 3.2 * exp(-1.1 * a) * sin(2 * pi * 1.15 * a) : 0;
+    return a < 2.0
+        ? (3.2 * exp(-1.1 * a) * sin(2 * pi * 1.15 * a)).roundToDouble()
+        : 0;
   }
 
   /// İplerinde sallanma (başlık tabelası).
@@ -5911,7 +6361,7 @@ class _GardenFx {
       _zTimer += dt;
       if (_zTimer > 1.4) {
         _zTimer = 0;
-        _zs.add([cat.x + (cat.faceLeft ? -9 : 8), cat.y - 13, 0]);
+        _zs.add([cat.x + (cat.faceLeft ? -7 : 6), cat.y - 9, 0]);
       }
     }
     _ageAll(_zs, dt, 2.2, (p) {

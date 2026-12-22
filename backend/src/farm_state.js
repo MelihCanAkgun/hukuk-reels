@@ -1,5 +1,6 @@
 // Çiftliğin ortak durumu: okuma, vadesi gelen istekleri yenileme ve
 // sözleşme yanıtı (lib/features/farm/farm_state.dart).
+import {NO_ROOM} from './wood.js';
 import {batch, istanbulDay} from './wallet.js';
 import {readGarden, contextSQL, placementSQL} from './progress.js';
 import {MACHINES, FARM_RECIPES, storeCapacity, orderSlots, visitorSlots, FARM_GOLD_DAILY_CAP,
@@ -17,6 +18,9 @@ export const capacity = garden => storeCapacity(highest(garden, 'barn', 0));
 /** Günlük sınıra giren çiftlik altını; tek bağ: gün. */
 export const earnedSQL = `(SELECT COALESCE(SUM(delta),0) FROM wallet_ledger
   WHERE day=? AND reason IN ('farm:order','farm:sell','farm:visitor','farm:balloon'))`;
+/** Ambarda yer kaplayan toplam (odun sayılmaz). */
+export const storedSQL = `(SELECT COALESCE(SUM(qty),0) FROM farm_goods
+  WHERE good NOT IN (${[...NO_ROOM].map(good => `'${good}'`)}))`;
 export const goldSQL = '(SELECT COALESCE(SUM(delta),0) FROM wallet_ledger)';
 
 /** Ayar satırı ya da varsayılanlar. */
@@ -49,6 +53,32 @@ export async function commit(env, [guard, ...args], writes) {
     db.prepare('DELETE FROM farm_ops'),
   ]);
   return rows[0].length === 1 ? rows.slice(1, -2) : null;
+}
+
+// ---- Ortak yazmalar ----
+
+/** Ambarda yeterli ürün var mı; bağ: {ürün: adet} JSON. */
+export const covered = `NOT EXISTS (SELECT 1 FROM json_each(?) i LEFT JOIN farm_goods g ON g.good=i.key
+  WHERE COALESCE(g.qty,0)<i.value)`;
+export const consume = (db, items) => db.prepare(`UPDATE farm_goods SET
+  qty=qty-(SELECT value FROM json_each(?) WHERE key=good)
+  WHERE good IN (SELECT key FROM json_each(?)) AND ${won}`).bind(items, items);
+export const addXp = (db, xp) => db.prepare(`UPDATE farm_meta SET xp=xp+? WHERE id=1 AND ${won}`).bind(xp);
+export const addGoods = (db, items) => db.prepare(`INSERT INTO farm_goods(good,qty) SELECT key,value FROM json_each(?)
+  WHERE ${won} ON CONFLICT(good) DO UPDATE SET qty=qty+excluded.qty`).bind(JSON.stringify(items));
+export const spend = (db, player, cost, reason, now) => db.prepare(`INSERT INTO wallet_ledger(player,delta,reason,day,at,ref)
+  SELECT ?,?,?,?,?,? WHERE ${won}`)
+  .bind(player.id, -cost, reason, istanbulDay(now), now, 'farm-' + crypto.randomUUID());
+
+/** Sayaçlar. good:<ürün> yalnız toplamda tutulur, günlük görevlerde yoktur. */
+export function count(db, now, stats, extra = '') {
+  const daily = Object.fromEntries(Object.entries(stats).filter(([k]) => !k.startsWith('good:')));
+  return [
+    db.prepare(`INSERT INTO farm_stats(key,n) SELECT key,value FROM json_each(?) WHERE ${won} ${extra}
+      ON CONFLICT(key) DO UPDATE SET n=n+excluded.n`).bind(JSON.stringify(stats)),
+    db.prepare(`INSERT INTO farm_day_stats(day,key,n) SELECT ?,key,value FROM json_each(?) WHERE ${won} ${extra}
+      ON CONFLICT(day,key) DO UPDATE SET n=n+excluded.n`).bind(istanbulDay(now), JSON.stringify(daily)),
+  ];
 }
 
 /** Satırları tek deyimde yazar: `tablo(sütunlar)` ve aynı sıradaki değerler. */

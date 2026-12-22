@@ -77,6 +77,7 @@ PixelCanvas paintGoodIcon(String good) => switch (good) {
       'cheesecake' => _cheesecake(),
       'weddingCake' => _weddingCake(),
       'teddy' => _teddy(),
+      'wood' => _wood(),
       _ => _unknownCrate(),
     };
 
@@ -86,8 +87,9 @@ PixelCanvas paintGoodIcon(String good) => switch (good) {
 /// 'quests' (görev defteri), 'balloon' (sıcak hava balonu), 'wateringCan'
 /// (sulama kabı), 'seedBag' (tohum torbası), 'chest' (sandık), 'badge1..3'
 /// (bronz, gümüş, altın rozet), 'cart' (teslimat arabası), 'settings' (dişli),
-/// 'merchant' (tüccar tezgâhı), 'guide' (el kitabı). Bilinmeyen kimlik soru
-/// işaretli kutudur.
+/// 'merchant' (tüccar tezgâhı), 'guide' (el kitabı), 'carpenter' (testere),
+/// 'axe' (balta), 'pickaxe' (kazma), 'clear' (temizlik süpürgesi). Bilinmeyen
+/// kimlik soru işaretli kutudur.
 PixelCanvas paintFarmUiIcon(String id) => switch (id) {
       'barn' => _barn(),
       'orders' => _orders(),
@@ -112,11 +114,15 @@ PixelCanvas paintFarmUiIcon(String id) => switch (id) {
       'settings' => _settings(),
       'merchant' => _merchant(),
       'guide' => _guide(),
+      'carpenter' => _carpenter(),
+      'axe' => _axe(),
+      'pickaxe' => _pickaxe(),
+      'clear' => _clear(),
       _ => _unknownCrate(),
     };
 
 // ============================================================================
-// ÜRÜNLER (34 adet + bilinmeyen soru işaretli kasa)
+// ÜRÜNLER (35 adet + bilinmeyen soru işaretli kasa)
 // ============================================================================
 
 /// Buğday demeti: sağ-üste açılan üç altın başak, kırmızı kurdele bağı ve saplar.
@@ -1640,5 +1646,128 @@ PixelCanvas _badge((Color, Color, Color) metal) => _icon(
         'W': const Color(0xFFFFFBEE),
         'R': const Color(0xFFE8505E),
         'r': const Color(0xFFA82A3E),
+      },
+    );
+
+/// Odun: önden görünen üç kütük; açık kesitte yıl halkası, çevresi kabuk.
+PixelCanvas _wood() => _icon(
+      const [
+        '............',
+        '....lbb.....',
+        '...lHHCb....',
+        '...bHcCd....',
+        '...bCCCd....',
+        '..lbdddbb...',
+        '.lHHCdlHHCb.',
+        '.bHcCdbHcCd.',
+        '.bCCCdbCCCd.',
+        '..ddd..ddd..',
+        '............',
+        '............',
+      ],
+      const {
+        'H': Color(0xFFFBE2B0),
+        'C': Color(0xFFE6B878),
+        'c': Color(0xFFA8683A),
+        'l': Color(0xFFA06A40),
+        'b': Color(0xFF7E4C2C),
+        'd': Color(0xFF5A3420),
+      },
+    );
+
+/// Marangoz: testere, ağzı altta dişli; ucunda kıvrık sap.
+PixelCanvas _carpenter() => _icon(
+      const [
+        '............',
+        '.......bbb..',
+        '......bBBbb.',
+        '....WWbB.Bb.',
+        '..WWSSbB.Bb.',
+        '.WSSSSbBBbd.',
+        '.SSSSSSbbd..',
+        '.S.S.S.S....',
+        '............',
+        '.HHHHHHHHH..',
+        '.CcCCCcCCC..',
+        '............',
+      ],
+      const {
+        'W': Color(0xFFF4FAFF),
+        'S': Color(0xFFB4C2D2),
+        'b': Color(0xFFC4703A),
+        'B': Color(0xFFE8A468),
+        'd': Color(0xFF8A4A26),
+        'H': Color(0xFFF2D09A),
+        'C': Color(0xFFDDA868),
+        'c': Color(0xFFB47A42),
+      },
+    );
+
+const _toolPal = {
+  'W': Color(0xFFF4FAFF),
+  'S': Color(0xFFC2CEDC),
+  's': Color(0xFF8A9AAE),
+  'R': Color(0xFFD9484A),
+  'L': Color(0xFFE8B070),
+  'w': Color(0xFFC4824A),
+  'b': Color(0xFF8E5830),
+};
+
+/// Balta: sola bakan geniş ağız, kırmızı kuşaklı sap.
+PixelCanvas _axe() => _icon(const [
+      '............',
+      '...WS.......',
+      '..WSSs.Lw...',
+      '.WSSSSsww...',
+      '.WSSSSRRb...',
+      '.WSSssLw....',
+      '..WS..Lw....',
+      '.....Lwb....',
+      '.....Lw.....',
+      '....Lwb.....',
+      '....wb......',
+      '............',
+    ], _toolPal);
+
+/// Kazma: iki ucu sivri kavisli demir, çapraz sap.
+PixelCanvas _pickaxe() => _icon(const [
+      '............',
+      '...WWWSS....',
+      '..WS..SSSs..',
+      '........RSs.',
+      '.......LwRS.',
+      '......Lwb.S.',
+      '.....Lwb..S.',
+      '....Lwb...s.',
+      '...Lwb......',
+      '..Lwb.......',
+      '..wb........',
+      '............',
+    ], _toolPal);
+
+/// Temizlik: çalı süpürgesi ve havalanan üç yaprak kırıntısı.
+PixelCanvas _clear() => _icon(
+      const [
+        '............',
+        '.........Lw.',
+        '........Lw..',
+        '.g.....Lw...',
+        '......Lw....',
+        '....RRw..g..',
+        '...YRRR.....',
+        '..YyYyR.....',
+        '.YyYyYy...g.',
+        '.yYyYyd.....',
+        '..dydd......',
+        '............',
+      ],
+      const {
+        'L': Color(0xFFE8B070),
+        'w': Color(0xFFC4824A),
+        'R': Color(0xFFD9484A),
+        'Y': Color(0xFFF8D878),
+        'y': Color(0xFFDCA644),
+        'd': Color(0xFFA87428),
+        'g': Color(0xFF6CC544),
       },
     );

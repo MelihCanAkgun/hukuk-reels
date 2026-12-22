@@ -3,9 +3,17 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hukuk_reels/core/utils/pixel_canvas.dart';
+import 'package:hukuk_reels/features/farm/farm_crops_art.dart';
 import 'package:hukuk_reels/features/garden/garden_cat_art.dart';
+import 'package:hukuk_reels/features/garden/garden_critters_water.dart';
+import 'package:hukuk_reels/features/garden/garden_farm_life_art.dart';
+import 'package:hukuk_reels/features/garden/garden_look.dart';
+import 'package:hukuk_reels/features/garden/garden_props.dart';
+import 'package:hukuk_reels/features/garden/garden_time.dart';
 
-const _previewDir = String.fromEnvironment('CAT_PREVIEW');
+import 'preview_sheet.dart';
+
+const _previewDir = 'build/previews/kedi';
 
 ui.Color _identity(ui.Color c) => c;
 
@@ -262,13 +270,13 @@ void main() {
       expect(opaque, greaterThan(0), reason: '${pose.name} boş');
       expect(
         maxRow,
-        inInclusiveRange(22, 23),
+        kCatH - 1,
         reason: '${pose.name} zemine basmıyor (en alt satır: $maxRow)',
       );
     }
   });
 
-  test('yukarı/aşağı yürüyüşler x=14 ekseninde ortalanır', () {
+  test('yukarı/aşağı yürüyüşler ayak ekseninde ortalanır', () {
     const centered = [
       CatPose.up0,
       CatPose.up1,
@@ -309,8 +317,7 @@ void main() {
     }
   });
 
-  test(
-      'yeni yürüyüşler temas karelerinde 23. satıra basar ve kareler farklıdır',
+  test('yeni yürüyüşler temas karelerinde zemine basar ve kareler farklıdır',
       () {
     bool differs(CatPose a, CatPose b) {
       final pa = paintCat(a, _identity), pb = paintCat(b, _identity);
@@ -342,15 +349,14 @@ void main() {
       return -1;
     }
 
-    // Temas kareleri 23. satıra basar ve geçiş karelerine göre 1 piksel çöker.
+    // Temas kareleri zemine basar ve geçiş karelerine göre 1 piksel çöker.
     for (final pose in const [
       CatPose.up2,
       CatPose.up6,
       CatPose.down2,
       CatPose.down6,
     ]) {
-      expect(bottomRow(pose), 23,
-          reason: '${pose.name} temas satırı 23 olmalı');
+      expect(bottomRow(pose), kCatH - 1, reason: pose.name);
     }
     expect(topRow(CatPose.up2), greaterThan(topRow(CatPose.up0)));
     expect(topRow(CatPose.down2), greaterThan(topRow(CatPose.down0)));
@@ -409,8 +415,76 @@ void main() {
     }
   });
 
+  test('ölçek: tavuktan az büyük, koyundan küçük, kapıdan geçer', () {
+    const t = GardenTime(GardenSeason.summer, GardenPhase.day, false, .5);
+    int area(PixelCanvas c) {
+      var n = 0;
+      for (var y = 0; y < c.height; y++) {
+        for (var x = 0; x < c.width; x++) {
+          if (c.pixel(x, y).a > .9) n++;
+        }
+      }
+      return n;
+    }
+
+    final cat = area(paintCat(CatPose.walk0, t.soft));
+    expect(cat, greaterThan(area(paintChicken(0, 0, t))));
+    expect(cat, lessThan(area(paintSheep(0, 0, 2, t))));
+    // Önden genişliği kulübe kapısının içine sığar (kapı 9-10 piksel).
+    final front = paintCat(CatPose.up2, t.soft);
+    var minX = kCatW, maxX = 0;
+    for (var y = 9; y < kCatH; y++) {
+      for (var x = 0; x < kCatW; x++) {
+        if (front.pixel(x, y).a == 0) continue;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+      }
+    }
+    expect(maxX - minX + 1, lessThanOrEqualTo(10));
+    expect(kCatShadowW, lessThan(kCatSleepShadowW));
+  });
+
+  test('önizleme: ölçek', () async {
+    for (final (name, t) in const [
+      (
+        'olcek_yaz',
+        GardenTime(GardenSeason.summer, GardenPhase.day, false, .5)
+      ),
+      (
+        'olcek_kis_gece',
+        GardenTime(GardenSeason.winter, GardenPhase.night, false, .5)
+      ),
+    ]) {
+      await writeSheet(
+          '$_previewDir/$name.png',
+          [
+            [
+              paintCottage(t).c,
+              paintCat(CatPose.walk0, t.soft),
+              paintLook('barn', 0, 0, 1, t),
+              paintCat(CatPose.sit, t.soft),
+              paintLook('catHouse', 0, 0, 1, t),
+            ],
+            [
+              paintCat(CatPose.down0, t.soft),
+              paintLook('bench', 0, 0, 1, t),
+              paintCat(CatPose.sleep0, t.soft),
+              paintChicken(0, 0, t),
+              paintDuck(0, t, drake: true),
+              paintCat(CatPose.sitLook, t.soft),
+              paintSheep(0, 0, 2, t),
+              paintCow(0, 0, t),
+            ],
+          ],
+          scale: 4,
+          bg: t.shade(t.winter
+              ? const ui.Color(0xFFDCE8F2)
+              : const ui.Color(0xFF7FB069)));
+    }
+  }, skip: !previewEnabled);
+
   test('önizleme sayfaları üretilir', () async {
-    if (_previewDir.isEmpty) return;
+    if (!previewEnabled) return;
     await _writeSheet('$_previewDir/cat_sheet.png', [
       // Yan yürüyüş (8 kare)
       [

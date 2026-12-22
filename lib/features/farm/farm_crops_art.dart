@@ -4,6 +4,7 @@
 // Tüm çizimler üstten-soldan ışıklı, koyu dış hatlı ve `t.soft` gün/mevsim
 // gölgelemesine duyarlıdır. İmzalar ve sabitler sözleşmedir.
 
+import 'dart:math';
 import 'dart:ui';
 
 import '../../core/utils/pixel_canvas.dart';
@@ -114,8 +115,12 @@ int _mod(int v, int n) => ((v % n) + n) % n;
 /// Tarlanın üstüne çizilen ekin katmanı: tam kCropArtW × kCropArtH.
 /// [crop] ekin kimliği (wheat, carrot, corn, tomato, strawberry, pumpkin),
 /// [stage] 0..3 (cropStage). Alt kenar tarlanın toprağına oturur.
-PixelCanvas paintCrop(String crop, int stage, GardenTime t) {
+PixelCanvas paintCrop(String crop, int stage, GardenTime t) =>
+    _paintCrop(crop, stage, t, null);
+
+PixelCanvas _paintCrop(String crop, int stage, GardenTime t, CropWind? wind) {
   final s = stage.clamp(0, 3);
+  _wind = wind == null ? null : (crop, wind, t.winter);
   final px = GPx.size(kCropArtW, kCropArtH, t.soft);
 
   switch (crop) {
@@ -135,12 +140,99 @@ PixelCanvas paintCrop(String crop, int stage, GardenTime t) {
       _paintGeneric(px, s, t);
   }
 
-  if (t.winter) {
+  _wind = null;
+
+  // Rüzgârlı karelerde kırağıyı bitkinin kendisi taşır ([_sway]); burada
+  // yeniden seçilseydi kareden kareye yer değiştirip titrerdi.
+  if (t.winter && wind == null) {
     _addWinterFrost(px, s, t);
   }
 
   return px.c;
 }
+
+// ── Rüzgâr ──
+//
+// Ekin eskiden tek resim olarak satır satır kaydırılıyordu: kayma sınırı
+// satırlar boyunca süründüğü için ekran yırtılıyor gibi görünüyordu. Şimdi her
+// bitki kökünden kendi başına bükülür, dış hat bükülmüş hâlin çevresine sonra
+// çekilir ve [kCropSwayFrames] kare baştan pişirilir.
+
+/// Bir salınım döngüsündeki kare sayısı.
+const int kCropSwayFrames = 8;
+
+/// Rüzgârın bir piksel sağa geçerken geciktiği döngü payı: komşu tarlalar
+/// tek dalga gibi sallanır (dalga boyu ~64 birim).
+const double kCropSwayLag = 1 / 64;
+
+/// Döngünün [frame]. karesi; [gust] esintide bükülme sapın aşağısına iner.
+class CropWind {
+  const CropWind(this.frame, {this.gust = false});
+  final int frame;
+  final bool gust;
+}
+
+(String crop, CropWind wind, bool frost)? _wind;
+
+/// Ekinin huyu: (sakin genlik, esinti genliği, bükülmenin uca toplanması).
+/// Mısır ve asma ağırdır, buğday en hafif olandır.
+const _swayOf = <String, (double, double, double)>{
+  'wheat': (.95, 1.45, 1.5),
+  'carrot': (.9, 1.35, 1.2),
+  'corn': (.75, 1.1, 1.8),
+  'tomato': (.7, .95, 2.4),
+  'strawberry': (.65, 1.0, 1.4),
+  'pumpkin': (.65, 1.0, 1.1),
+};
+
+/// [draw] ile çizilen bitkiyi kökünden ([cx], [rootY]) büker; [h] boyu.
+/// Kök satırı hiç kımıldamaz, tepe en çok bir piksel kayar.
+void _sway(GPx g, int cx, int rootY, int h, void Function(GPx g) draw) {
+  final w = _wind;
+  if (w == null) return draw(g);
+  final plant = GPx.size(kCropArtW, kCropArtH, g.tint);
+  draw(plant);
+  final (calm, gust, bend) = _swayOf[w.$1] ?? _swayOf['wheat']!;
+  final phase = w.$2.frame / kCropSwayFrames - cx * kCropSwayLag - rootY * .03;
+  final amp = (w.$2.gust ? gust : calm) * sin(2 * pi * phase);
+  // Kışın her bitkinin tepesinde tek kırağı pikseli; bitkiyle birlikte gider.
+  var frost = w.$3;
+  for (var y = 0; y < kCropArtH; y++) {
+    final up = ((rootY - y) / h).clamp(0.0, 1.0);
+    final dx = (amp * pow(up, bend)).round();
+    for (var x = 0; x < kCropArtW; x++) {
+      final c = plant.c.pixel(x, y);
+      if (c.a == 0) continue;
+      final to = Rect.fromLTWH(x + dx + 0.0, y + 0.0, 1, 1);
+      g.c.fillRect(to, frost ? g.tint(_frostHi) : c);
+      frost = false;
+    }
+  }
+}
+
+/// Salınımın bütün kareleri yan yana: ([kCropSwayFrames] × kCropArtW) ×
+/// kCropArtH. Kare [i] soldan i × kCropArtW'de durur.
+PixelCanvas paintCropSway(String crop, int stage, GardenTime t,
+    {bool gust = false}) {
+  final out = PixelCanvas(kCropArtW * kCropSwayFrames, kCropArtH);
+  for (var i = 0; i < kCropSwayFrames; i++) {
+    out.blit(
+        _paintCrop(crop, stage, t, CropWind(i, gust: gust)), i * kCropArtW, 0);
+  }
+  return out;
+}
+
+/// Pişirilen salınımlar: yarı boy ekin yalnız hafifçe kımıldar.
+const kCropSwaySets = [(2, false), (3, false), (3, true)];
+String cropSwayKey(String crop, int stage, bool gust) =>
+    'crop:$crop:$stage:${gust ? 'gust' : 'calm'}';
+
+/// Dünya x'i [x] olan tarlada, [t] saniyede hangi kare.
+int cropSwayFrame(double t, num x) =>
+    ((t / 1.9 - x * kCropSwayLag) * kCropSwayFrames).floor() % kCropSwayFrames;
+
+/// Esinti bahçeyi soldan sağa geçer; aradaki sürede ekin sakindir.
+bool cropGust(double t, num x) => sin(t * .55 - x * .012) > .45;
 
 /// Bir sırayı ayrı tuvalde çizip koyu dış hatla çevirir, sonra ana tuvale basar.
 /// Arka-orta-ön sıralar arasında temiz derinlik ayrımı sağlar.
@@ -297,17 +389,20 @@ void _paintWheat(GPx px, int stage, GardenTime t) {
 
     _drawRowLayer(px, t, (g) {
       for (var i = 0; i < backXs.length; i++) {
-        clump(g, backXs[i], 14, 6, i.isEven ? -1 : 0);
+        _sway(g, backXs[i], 14, 7,
+            (g) => clump(g, backXs[i], 14, 6, i.isEven ? -1 : 0));
       }
     });
     _drawRowLayer(px, t, (g) {
       for (var i = 0; i < midXs.length; i++) {
-        clump(g, midXs[i], 18, 7, i.isEven ? 0 : 1);
+        _sway(g, midXs[i], 18, 7,
+            (g) => clump(g, midXs[i], 18, 7, i.isEven ? 0 : 1));
       }
     });
     _drawRowLayer(px, t, (g) {
       for (var i = 0; i < frontXs.length; i++) {
-        clump(g, frontXs[i], 22, 7, i.isEven ? -1 : 1);
+        _sway(g, frontXs[i], 22, 7,
+            (g) => clump(g, frontXs[i], 22, 7, i.isEven ? -1 : 1));
       }
     });
     return;
@@ -347,17 +442,20 @@ void _paintWheat(GPx px, int stage, GardenTime t) {
 
   _drawRowLayer(px, t, (g) {
     for (var i = 0; i < backXs.length; i++) {
-      stalk(g, backXs[i], 14, 5, i.isEven ? 0 : 1);
+      _sway(g, backXs[i], 14, 9,
+          (g) => stalk(g, backXs[i], 14, 5, i.isEven ? 0 : 1));
     }
   });
   _drawRowLayer(px, t, (g) {
     for (var i = 0; i < midXs.length; i++) {
-      stalk(g, midXs[i], 18, 6, i.isOdd ? 1 : 0);
+      _sway(g, midXs[i], 18, 9,
+          (g) => stalk(g, midXs[i], 18, 6, i.isOdd ? 1 : 0));
     }
   });
   _drawRowLayer(px, t, (g) {
     for (var i = 0; i < frontXs.length; i++) {
-      stalk(g, frontXs[i], 22, 6, i.isEven ? 0 : 1);
+      _sway(g, frontXs[i], 22, 9,
+          (g) => stalk(g, frontXs[i], 22, 6, i.isEven ? 0 : 1));
     }
   });
 }
@@ -424,17 +522,17 @@ void _paintCarrot(GPx px, int stage, GardenTime t) {
 
     _drawRowLayer(px, t, (g) {
       for (final x in backXs) {
-        plume(g, x, 14, false);
+        _sway(g, x, 14, 5, (g) => plume(g, x, 14, false));
       }
     });
     _drawRowLayer(px, t, (g) {
       for (final x in midXs) {
-        plume(g, x, 18, true);
+        _sway(g, x, 18, 5, (g) => plume(g, x, 18, true));
       }
     });
     _drawRowLayer(px, t, (g) {
       for (final x in frontXs) {
-        plume(g, x, 22, true);
+        _sway(g, x, 22, 5, (g) => plume(g, x, 22, true));
       }
     });
     return;
@@ -466,12 +564,12 @@ void _paintCarrot(GPx px, int stage, GardenTime t) {
 
   _drawRowLayer(px, t, (g) {
     for (final x in const [5, 14, 23]) {
-      carrot(g, x, 13);
+      _sway(g, x, 8, 5, (g) => carrot(g, x, 13));
     }
   });
   _drawRowLayer(px, t, (g) {
     for (final x in const [5, 14, 23]) {
-      carrot(g, x, 22);
+      _sway(g, x, 17, 5, (g) => carrot(g, x, 22));
     }
   });
 }
@@ -539,17 +637,17 @@ void _paintCorn(GPx px, int stage, GardenTime t) {
 
     _drawRowLayer(px, t, (g) {
       for (final x in backXs) {
-        stalk(g, x, 14, 7);
+        _sway(g, x, 14, 9, (g) => stalk(g, x, 14, 7));
       }
     });
     _drawRowLayer(px, t, (g) {
       for (final x in midXs) {
-        stalk(g, x, 18, 8);
+        _sway(g, x, 18, 9, (g) => stalk(g, x, 18, 8));
       }
     });
     _drawRowLayer(px, t, (g) {
       for (final x in frontXs) {
-        stalk(g, x, 22, 9);
+        _sway(g, x, 22, 9, (g) => stalk(g, x, 22, 9));
       }
     });
     return;
@@ -585,12 +683,12 @@ void _paintCorn(GPx px, int stage, GardenTime t) {
 
   _drawRowLayer(px, t, (g) {
     for (final x in const [9, 18]) {
-      ripeCorn(g, x, 15, 12);
+      _sway(g, x, 15, 12, (g) => ripeCorn(g, x, 15, 12));
     }
   });
   _drawRowLayer(px, t, (g) {
     for (final x in const [5, 14, 23]) {
-      ripeCorn(g, x, 22, 12);
+      _sway(g, x, 22, 12, (g) => ripeCorn(g, x, 22, 12));
     }
   });
 }
@@ -671,17 +769,17 @@ void _paintTomato(GPx px, int stage, GardenTime t) {
 
     _drawRowLayer(px, t, (g) {
       for (final x in backXs) {
-        floweringVine(g, x, 14, 7);
+        _sway(g, x, 14, 9, (g) => floweringVine(g, x, 14, 7));
       }
     });
     _drawRowLayer(px, t, (g) {
       for (final x in midXs) {
-        floweringVine(g, x, 18, 7);
+        _sway(g, x, 18, 9, (g) => floweringVine(g, x, 18, 7));
       }
     });
     _drawRowLayer(px, t, (g) {
       for (final x in frontXs) {
-        floweringVine(g, x, 22, 8);
+        _sway(g, x, 22, 9, (g) => floweringVine(g, x, 22, 8));
       }
     });
     return;
@@ -717,19 +815,23 @@ void _paintTomato(GPx px, int stage, GardenTime t) {
 
   _drawRowLayer(px, t, (g) {
     for (final x in const [9, 18]) {
-      bush(g, x, 15, 9);
-      tomato(g, x - 3, 8);
-      tomato(g, x, 11);
+      _sway(g, x, 15, 11, (g) {
+        bush(g, x, 15, 9);
+        tomato(g, x - 3, 8);
+        tomato(g, x, 11);
+      });
     }
   });
   _drawRowLayer(px, t, (g) {
     for (final x in const [5, 14, 23]) {
-      bush(g, x, 22, 10);
-      tomato(g, x - 1, 13);
-      tomato(g, x - 3, 18);
-      g.p(x + 2, 19, _tomLt);
-      g.p(x + 3, 19, _tomMd);
-      g.r(x + 2, 20, 2, 1, _tomDk);
+      _sway(g, x, 22, 12, (g) {
+        bush(g, x, 22, 10);
+        tomato(g, x - 1, 13);
+        tomato(g, x - 3, 18);
+        g.p(x + 2, 19, _tomLt);
+        g.p(x + 3, 19, _tomMd);
+        g.r(x + 2, 20, 2, 1, _tomDk);
+      });
     }
   });
 }
@@ -806,20 +908,20 @@ void _paintStrawberry(GPx px, int stage, GardenTime t) {
     // Ayrı yuvarlak çilek çalıları + sarı özlü beyaz çiçekler!
     _drawRowLayer(px, t, (g) {
       for (final x in backXs) {
-        roundBush(g, x, 14, 2, 4);
-        whiteFlower(g, x, 12);
+        _sway(g, x, 14, 4, (g) => roundBush(g, x, 14, 2, 4));
+        _sway(g, x, 14, 4, (g) => whiteFlower(g, x, 12));
       }
     });
     _drawRowLayer(px, t, (g) {
       for (final x in const [9, 18]) {
-        roundBush(g, x, 18, 3, 4);
-        whiteFlower(g, x - 1, 16);
+        _sway(g, x, 18, 4, (g) => roundBush(g, x, 18, 3, 4));
+        _sway(g, x - 1, 18, 4, (g) => whiteFlower(g, x - 1, 16));
       }
     });
     _drawRowLayer(px, t, (g) {
       for (final x in frontXs) {
-        roundBush(g, x, 22, 2, 4);
-        whiteFlower(g, x, 19);
+        _sway(g, x, 22, 4, (g) => roundBush(g, x, 22, 2, 4));
+        _sway(g, x, 21, 4, (g) => whiteFlower(g, x, 19));
       }
     });
     return;
@@ -842,10 +944,10 @@ void _paintStrawberry(GPx px, int stage, GardenTime t) {
 
   _drawRowLayer(px, t, (g) {
     for (final x in const [5, 14, 23]) {
-      roundBush(g, x, 11, 4, 4);
+      _sway(g, x, 11, 4, (g) => roundBush(g, x, 11, 4, 4));
     }
-    whiteFlower(g, 9, 9);
-    whiteFlower(g, 19, 9);
+    _sway(g, 9, 11, 4, (g) => whiteFlower(g, 9, 9));
+    _sway(g, 19, 11, 4, (g) => whiteFlower(g, 19, 9));
   });
   _drawRowLayer(px, t, (g) {
     for (final x in const [3, 12, 21]) {
@@ -854,10 +956,10 @@ void _paintStrawberry(GPx px, int stage, GardenTime t) {
   });
   _drawRowLayer(px, t, (g) {
     for (final x in const [5, 14, 23]) {
-      roundBush(g, x, 19, 4, 4);
+      _sway(g, x, 19, 4, (g) => roundBush(g, x, 19, 4, 4));
     }
-    whiteFlower(g, 10, 17);
-    whiteFlower(g, 18, 17);
+    _sway(g, 10, 19, 4, (g) => whiteFlower(g, 10, 17));
+    _sway(g, 18, 19, 4, (g) => whiteFlower(g, 18, 17));
   });
   _drawRowLayer(px, t, (g) {
     for (final x in const [3, 12, 21]) {
@@ -939,26 +1041,26 @@ void _paintPumpkin(GPx px, int stage, GardenTime t) {
     // Dalgalı sarmaşıklar, iri kabak yaprakları ve altın kabak çiçekleri!
     _drawRowLayer(px, t, (g) {
       wavyVine(g, 4, 23, 13);
-      broadLeaf(g, 6, 12);
-      broadLeaf(g, 14, 11);
-      broadLeaf(g, 22, 12);
+      _sway(g, 6, 13, 2, (g) => broadLeaf(g, 6, 12));
+      _sway(g, 14, 12, 2, (g) => broadLeaf(g, 14, 11));
+      _sway(g, 22, 13, 2, (g) => broadLeaf(g, 22, 12));
       pumpkinFlower(g, 10, 12);
       pumpkinFlower(g, 18, 12);
     });
     _drawRowLayer(px, t, (g) {
       wavyVine(g, 3, 24, 17);
-      broadLeaf(g, 5, 16);
-      broadLeaf(g, 12, 15);
-      broadLeaf(g, 20, 16);
+      _sway(g, 5, 17, 2, (g) => broadLeaf(g, 5, 16));
+      _sway(g, 12, 16, 2, (g) => broadLeaf(g, 12, 15));
+      _sway(g, 20, 17, 2, (g) => broadLeaf(g, 20, 16));
       pumpkinFlower(g, 8, 16);
       pumpkinFlower(g, 16, 16);
       pumpkinFlower(g, 23, 16);
     });
     _drawRowLayer(px, t, (g) {
       wavyVine(g, 4, 23, 21);
-      broadLeaf(g, 7, 20);
-      broadLeaf(g, 15, 19);
-      broadLeaf(g, 21, 20);
+      _sway(g, 7, 21, 2, (g) => broadLeaf(g, 7, 20));
+      _sway(g, 15, 20, 2, (g) => broadLeaf(g, 15, 19));
+      _sway(g, 21, 21, 2, (g) => broadLeaf(g, 21, 20));
       pumpkinFlower(g, 11, 20);
       pumpkinFlower(g, 19, 20);
     });
@@ -985,9 +1087,9 @@ void _paintPumpkin(GPx px, int stage, GardenTime t) {
   // Arka sıra: 2 orta boy balkabağı + yapraklı sarmaşık.
   _drawRowLayer(px, t, (g) {
     wavyVine(g, 3, 24, 13);
-    broadLeaf(g, 4, 12);
-    broadLeaf(g, 14, 12);
-    broadLeaf(g, 24, 12);
+    _sway(g, 4, 13, 2, (g) => broadLeaf(g, 4, 12));
+    _sway(g, 14, 13, 2, (g) => broadLeaf(g, 14, 12));
+    _sway(g, 24, 13, 2, (g) => broadLeaf(g, 24, 12));
     drawPumpkinFruit(g, 8.5, 12.2, 3.0, 2.2);
     drawPumpkinFruit(g, 19.5, 12.2, 3.0, 2.2);
   });
@@ -995,8 +1097,8 @@ void _paintPumpkin(GPx px, int stage, GardenTime t) {
   // Orta sıra: merkezde iri balkabağı + yan yapraklar ve kıvrık filizler.
   _drawRowLayer(px, t, (g) {
     wavyVine(g, 3, 24, 17);
-    broadLeaf(g, 5, 16);
-    broadLeaf(g, 23, 16);
+    _sway(g, 5, 17, 2, (g) => broadLeaf(g, 5, 16));
+    _sway(g, 23, 17, 2, (g) => broadLeaf(g, 23, 16));
     drawPumpkinFruit(g, 14.0, 16.0, 3.6, 2.6);
     g.p(9, 17, _pLeafHi);
     g.p(19, 17, _pLeafLt);
@@ -1005,7 +1107,7 @@ void _paintPumpkin(GPx px, int stage, GardenTime t) {
   // Ön sıra: iki iri yuvarlak kahraman balkabağı!
   _drawRowLayer(px, t, (g) {
     wavyVine(g, 3, 24, 21);
-    broadLeaf(g, 14, 20);
+    _sway(g, 14, 21, 2, (g) => broadLeaf(g, 14, 20));
     g.p(2, 20, _pLeafLt);
     g.p(25, 20, _pLeafMd);
     drawPumpkinFruit(g, 7.8, 19.5, 3.8, 2.8);

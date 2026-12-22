@@ -30,7 +30,18 @@ bool debugGardenCull = true;
 /// Tek istekte en çok bu kadar yapı (sunucu sınırı).
 const int kFarmBatchMax = 40;
 
-enum FarmTool { seed, water, sickle }
+enum FarmTool {
+  seed,
+  water,
+  sickle,
+  feed,
+  make,
+  rush,
+  cut;
+
+  /// Parmakla birkaç yapının üstünden sürülebilir (ötekiler yalnız dokunuş).
+  bool get drags => index <= feed.index;
+}
 
 /// Parmağın değebileceği bir yapı (dünya birimi).
 class FarmTarget {
@@ -350,41 +361,83 @@ String trayTime(Duration d) {
   return halves.isEven ? '${halves ~/ 2} sa' : '${halves ~/ 2},5 sa';
 }
 
-/// Tepside bir araç: tohum, sulama kabı ya da orak.
+/// Baloncuktaki malzeme: ürün, gereken, eldeki.
+typedef FarmNeed = (String good, int need, int have);
+
+/// Yapının yanındaki baloncukta bir kutucuk: tohum, yem, tarif, balta…
 class FarmTrayItem {
   const FarmTrayItem(this.tool,
       {this.recipe,
+      this.icon,
       required this.label,
+      this.caption,
       this.lines = const [],
+      this.needs = const [],
+      this.gains = const [],
       this.gold,
       this.lockLevel,
-      this.enabled = true});
+      this.enabled = true,
+      this.armed = false,
+      this.all = false});
   final FarmTool tool;
   final String? recipe;
+
+  /// Arayüz simgesi (verilmezse alet ya da tarif belirler).
+  final String? icon;
   final String label;
+
+  /// Simgenin altındaki kalın kısa ad ("Yem ver", "Kes").
+  final String? caption;
 
   /// Simgenin altındaki kısa yazı (süre).
   final List<String> lines;
+  final List<FarmNeed> needs;
+
+  /// Kazandıracakları: ('ui:heart', 2), ('good:wood', 5).
+  final List<(String key, int n)> gains;
   final int? gold;
 
   /// Doluysa kilitli: bu seviyede açılır.
   final int? lockLevel;
   final bool enabled;
 
+  /// İkinci onay dokunuşunu bekliyor (altın harcatan ya da geri alınmayan).
+  final bool armed;
+
+  /// Uygun bütün yapılara birden ("Hepsine").
+  final bool all;
+
   /// Uçuş ve imleç resminin anahtarı.
-  String get imageKey => switch (tool) {
-        FarmTool.seed => 'good:$recipe',
-        FarmTool.water => 'ui:wateringCan',
-        FarmTool.sickle => 'ui:sickle',
-      };
+  String get imageKey => farmToolImage(tool, recipe);
 }
 
-/// Büyüyen ekinin adı, çubuğu ve kalan süresi.
+/// Aletin parmağın ucundaki resmi (GardenArt props anahtarı).
+String farmToolImage(FarmTool tool, String? recipe) => switch (tool) {
+      FarmTool.seed || FarmTool.make => 'good:$recipe',
+      FarmTool.water => 'ui:wateringCan',
+      FarmTool.sickle => 'ui:sickle',
+      FarmTool.feed => 'good:feed',
+      FarmTool.rush => 'ui:coin',
+      FarmTool.cut => 'ui:axe',
+    };
+
+/// Atölye kuyruğunda bir yuva; [good] null ise boş.
+class FarmTraySlot {
+  const FarmTraySlot(this.good, {this.ready = false, this.running = false});
+  final String? good;
+  final bool ready, running;
+}
+
+/// Süren işin adı, çubuğu ve kalan süresi; atölyede kuyruk yuvaları.
 class FarmTrayStatus {
-  const FarmTrayStatus(this.good, this.progress, this.leftMs);
-  final String good;
+  const FarmTrayStatus(this.good, this.progress, this.leftMs,
+      {this.slots = const []});
+
+  /// Süren ürün; boş atölyede null.
+  final String? good;
   final double progress;
   final int leftMs;
+  final List<FarmTraySlot> slots;
 }
 
 class FarmTray extends StatelessWidget {
@@ -407,36 +460,73 @@ class FarmTray extends StatelessWidget {
   /// Ekran okuyucudan dokunuş (parmakla dokunuşu [onEnd] ayırt eder).
   final void Function(FarmTrayItem item) onTap;
 
+  /// Bir sırada en çok bu kadar kutucuk; fazlası alt sıraya iner.
+  static const _perRow = 6;
+
   @override
-  Widget build(BuildContext context) => FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Listener(
-          behavior: HitTestBehavior.opaque,
-          child: Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: _paper,
-              borderRadius: BorderRadius.circular(9),
-              border: Border.all(color: _wood, width: 2),
-              boxShadow: const [
-                BoxShadow(color: Color(0x452E2018), offset: Offset(0, 2)),
-              ],
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (status case final s?) _status(s),
-              for (final it in items) _item(it),
-            ]),
+  Widget build(BuildContext context) {
+    // Durum satırının sağında duran (bitir, hasat, sula) ve alttaki tarifler.
+    bool aside(FarmTrayItem it) =>
+        status != null && it.tool != FarmTool.make && it.tool != FarmTool.seed;
+    final top = items.where(aside).toList();
+    final rest = items.where((it) => !aside(it)).toList();
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          padding: const EdgeInsets.all(5),
+          decoration: BoxDecoration(
+            color: _paper,
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(color: _wood, width: 2),
+            boxShadow: const [
+              BoxShadow(color: Color(0x452E2018), offset: Offset(0, 2)),
+            ],
           ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (status case final s?)
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                s.slots.isEmpty ? _status(s) : _slots(s),
+                for (final it in top) _item(it),
+              ]),
+            for (var i = 0; i < rest.length; i += _perRow)
+              Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final it in rest.skip(i).take(_perRow)) _item(it)
+                  ]),
+          ]),
         ),
-      );
+      ),
+    );
+  }
 
   static const _small = TextStyle(
       fontFamily: 'PixelifySans', fontSize: 10, height: 1.1, color: _ink);
+  static const _bad = Color(0xFFAE3122);
+
+  static Widget _bar(double value, double width) => SizedBox(
+        width: width,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(2),
+          child: LinearProgressIndicator(
+              value: value,
+              minHeight: 4,
+              backgroundColor: const Color(0xFFE3CFA8),
+              color: const Color(0xFF6BBF4E)),
+        ),
+      );
+
+  static String _left(FarmTrayStatus s) => s.leftMs <= 0
+      ? 'Hazır'
+      : formatUpgradeTime(Duration(milliseconds: s.leftMs));
 
   Widget _status(FarmTrayStatus s) => Padding(
         padding: const EdgeInsets.fromLTRB(4, 2, 6, 2),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          FarmIcon(s.good, size: 24),
+          if (s.good case final g?) FarmIcon(g, size: 28),
           const SizedBox(width: 6),
           Column(
               mainAxisSize: MainAxisSize.min,
@@ -446,29 +536,89 @@ class FarmTray extends StatelessWidget {
                     style: _small.copyWith(
                         fontSize: 12, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 3),
-                SizedBox(
-                  width: 72,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(2),
-                    child: LinearProgressIndicator(
-                        value: s.progress,
-                        minHeight: 4,
-                        backgroundColor: const Color(0xFFE3CFA8),
-                        color: const Color(0xFF6BBF4E)),
-                  ),
-                ),
+                _bar(s.progress, 72),
                 const SizedBox(height: 2),
-                Text(
-                    s.leftMs <= 0
-                        ? 'Hazır'
-                        : formatUpgradeTime(Duration(milliseconds: s.leftMs)),
-                    style: _small),
+                Text(_left(s), style: _small),
               ]),
         ]),
       );
 
+  /// Atölye kuyruğu: küçük yuvalar, pişenin altında çubuk ve kalan süre.
+  Widget _slots(FarmTrayStatus s) => Padding(
+        padding: const EdgeInsets.fromLTRB(3, 1, 6, 3),
+        child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                for (final (i, slot) in s.slots.indexed) ...[
+                  if (i > 0) const SizedBox(width: 3),
+                  Container(
+                    width: 28,
+                    height: 28,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: slot.ready
+                          ? const Color(0xFFD9EDC2)
+                          : const Color(0xFFF3E2C0),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                          width: slot.running ? 2 : 1.2,
+                          color: slot.ready
+                              ? const Color(0xFF3F9A43)
+                              : slot.running
+                                  ? _wood
+                                  : const Color(0xFFD2B88A)),
+                    ),
+                    child: switch (slot.good) {
+                      final g? => Opacity(
+                          opacity: slot.ready || slot.running ? 1 : .55,
+                          child: FarmIcon(g, size: 20)),
+                      null => const SizedBox(),
+                    },
+                  ),
+                ]
+              ]),
+              if (s.good != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    _bar(s.progress, 58),
+                    const SizedBox(width: 5),
+                    Text(_left(s), style: _small),
+                  ]),
+                ),
+            ]),
+      );
+
+  /// Simge ve sayı: "[yem] 1/2" ya da "[odun] +5".
+  static Widget _count(String key, String text, {Color color = _ink}) =>
+      Row(mainAxisSize: MainAxisSize.min, children: [
+        key.startsWith('ui:')
+            ? FarmUiIcon(key.substring(3), size: 11)
+            : FarmIcon(key.substring(5), size: 11),
+        const SizedBox(width: 1),
+        Text(text,
+            style: _small.copyWith(fontWeight: FontWeight.w700, color: color)),
+      ]);
+
+  Widget _icon(FarmTrayItem it) {
+    if (it.icon case final id?) return FarmUiIcon(id, size: 30);
+    return switch (it.tool) {
+      FarmTool.seed || FarmTool.make => FarmIcon(it.recipe!, size: 30),
+      FarmTool.water => const FarmUiIcon('wateringCan', size: 30),
+      FarmTool.sickle => const FarmUiIcon('sickle', size: 30),
+      FarmTool.feed => const FarmIcon('feed', size: 30),
+      FarmTool.rush => const FarmUiIcon('clock', size: 26),
+      FarmTool.cut => const FarmUiIcon('axe', size: 30),
+    };
+  }
+
   Widget _item(FarmTrayItem it) {
     final locked = it.lockLevel != null;
+    // Asıl iş (yem, topla, kes) sarı; seçmelik tohum ve tarifler sade.
+    final main = it.tool != FarmTool.seed && it.tool != FarmTool.make;
+    final ink = it.armed ? const Color(0xFFFFF8EC) : _ink;
     return Semantics(
       button: true,
       enabled: it.enabled && !locked,
@@ -481,35 +631,68 @@ class FarmTray extends StatelessWidget {
         onPointerMove: onMove,
         onPointerUp: onEnd,
         onPointerCancel: onEnd,
-        child: Opacity(
-          opacity: locked || !it.enabled ? .45 : 1,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 44, minHeight: 46),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                switch (it.tool) {
-                  FarmTool.seed => FarmIcon(it.recipe!, size: 28),
-                  FarmTool.water => const FarmUiIcon('wateringCan', size: 30),
-                  FarmTool.sickle => const FarmUiIcon('sickle', size: 30),
-                },
-                if (locked)
-                  Text('Sv ${it.lockLevel}', style: _small)
-                else ...[
-                  if (it.gold case final g?)
-                    Row(mainAxisSize: MainAxisSize.min, children: [
-                      const FarmUiIcon('coin', size: 11),
-                      const SizedBox(width: 2),
-                      Text('$g',
+        child: Padding(
+          padding: const EdgeInsets.all(1.5),
+          child: Opacity(
+            opacity: locked || !it.enabled ? .5 : 1,
+            child: Container(
+              constraints: BoxConstraints(minWidth: main ? 58 : 50),
+              padding: const EdgeInsets.fromLTRB(4, 3, 4, 4),
+              decoration: BoxDecoration(
+                color: it.armed
+                    ? const Color(0xFFE8613C)
+                    : main
+                        ? const Color(0xFFFFD873)
+                        : const Color(0xFFF8E6C2),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                    color: main ? _wood : const Color(0xFFD9BE8E), width: 1.5),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _icon(it),
+                  const SizedBox(height: 1),
+                  if (locked)
+                    Text('Sv ${it.lockLevel}', style: _small)
+                  else ...[
+                    if (it.caption case final c?)
+                      Text(it.armed ? 'Onayla' : c,
                           style: _small.copyWith(
+                              fontSize: 11,
                               fontWeight: FontWeight.w700,
-                              color:
-                                  it.enabled ? _ink : const Color(0xFFAE3122))),
-                    ]),
-                  for (final l in it.lines) Text(l, style: _small),
+                              color: ink)),
+                    if (it.gold case final g?)
+                      Row(mainAxisSize: MainAxisSize.min, children: [
+                        const FarmUiIcon('coin', size: 11),
+                        const SizedBox(width: 2),
+                        Text('$g',
+                            style: _small.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: it.enabled ? ink : _bad)),
+                      ]),
+                    if (it.needs.isNotEmpty)
+                      Row(mainAxisSize: MainAxisSize.min, children: [
+                        for (final (i, (good, need, have))
+                            in it.needs.indexed) ...[
+                          if (i > 0) const SizedBox(width: 3),
+                          _count('good:$good',
+                              it.needs.length == 1 ? '$have/$need' : '$need',
+                              color: have < need ? _bad : ink),
+                        ]
+                      ]),
+                    if (it.gains.isNotEmpty)
+                      Row(mainAxisSize: MainAxisSize.min, children: [
+                        for (final (i, (key, n)) in it.gains.indexed) ...[
+                          if (i > 0) const SizedBox(width: 4),
+                          _count(key, '+$n', color: ink),
+                        ]
+                      ]),
+                    for (final l in it.lines)
+                      Text(l, style: _small.copyWith(color: ink)),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -532,13 +715,25 @@ class FarmTrayLayout extends SingleChildLayoutDelegate {
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
-    final x = (anchor.center.dx - childSize.width / 2)
-        .clamp(8.0, max(8.0, size.width - childSize.width - 8))
-        .toDouble();
-    var y = anchor.top - childSize.height - 8;
-    if (y < safe.top) y = anchor.bottom + 8;
+    const gap = 8.0;
+    final left = max(gap, safe.left);
+    final right =
+        max(left, size.width - max(gap, safe.right) - childSize.width);
     final low = max(safe.top, size.height - safe.bottom - childSize.height);
-    return Offset(x, y.clamp(safe.top, low).toDouble());
+    final x =
+        (anchor.center.dx - childSize.width / 2).clamp(left, right).toDouble();
+    final above = anchor.top - childSize.height - gap;
+    if (above >= safe.top) return Offset(x, min(above, low));
+    final below = anchor.bottom + gap;
+    if (below <= low) return Offset(x, max(below, safe.top));
+    // Alçak ekran (yatay telefon): eşyayı örtmesin, yanında açılsın.
+    final y = (anchor.center.dy - childSize.height / 2)
+        .clamp(safe.top, low)
+        .toDouble();
+    if (anchor.right + gap <= right) return Offset(anchor.right + gap, y);
+    final before = anchor.left - gap - childSize.width;
+    if (before >= left) return Offset(before, y);
+    return Offset(x, below.clamp(safe.top, low).toDouble());
   }
 
   @override

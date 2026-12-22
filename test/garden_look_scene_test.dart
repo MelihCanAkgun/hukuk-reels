@@ -161,7 +161,9 @@ void main() {
     await tap(200, 108);
     expect(can, findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);
-    await tap(200, 108);
+    await tester.tap(find.text('Ayrıntı'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(BottomSheet), findsOneWidget);
     Navigator.of(tester.element(find.byType(GardenScreen))).pop();
     await tester.pump();
@@ -172,7 +174,7 @@ void main() {
         jobs: {...jobs, 'shop-1': jobs['shop-1']!.copyWith(watered: true)}));
     await tester.pump();
     expect(can, findsNothing);
-    expect(find.text('Durum'), findsOneWidget);
+    expect(find.text('Bitir'), findsOneWidget);
     farm.debugSet(FarmState(
         loaded: true,
         jobs: {...jobs, 'shop-1': jobs['shop-1']!.copyWith(readyAt: now - 1)}));
@@ -181,7 +183,7 @@ void main() {
     // Olgun tarlaya dokunmak pano açmaz, hasat ister (testte bağlantı yok).
     await tap(200, 108);
     expect(find.text('Bağlantı yok.'), findsOneWidget);
-    expect(find.text('Hasat'), findsNothing);
+    expect(find.byType(BottomSheet), findsNothing);
     farm.debugSet(const FarmState(loaded: true));
     await tester.pump();
     expect(find.bySemanticsLabel(RegExp('^Buğday ek')), findsOneWidget);

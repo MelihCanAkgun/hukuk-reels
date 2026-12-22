@@ -39,5 +39,9 @@ export const WOOD_BUILDS = [
   ['dovecote', 40, 140, 6, 2],
   ['treeHouse', 60, 250, 7, 1],
 ];
-/** Eşyanın değeri (aşk puanı ve satış bundan hesaplanır). */
-export const woodPrice = ([, wood, gold]) => gold + 10 * wood;
+/** Bir odunun eşya değerindeki payı. Satışta geri dönmez: odun altına çevrilmesin. */
+export const WOOD_WORTH = 10;
+/** Eşyanın değeri (aşk puanı bundan hesaplanır). */
+export const woodPrice = ([, wood, gold]) => gold + WOOD_WORTH * wood;
+/** Eşyanın değerindeki odun payı; marangoz işi değilse 0. */
+export const woodPart = kind => WOOD_WORTH * (WOOD_BUILDS.find(b => b[0] === kind)?.[1] ?? 0);

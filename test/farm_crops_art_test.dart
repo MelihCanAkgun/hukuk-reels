@@ -211,8 +211,85 @@ void main() {
         _sig(paintChicken(0, 0, _summerDay)));
   });
 
+  // Bir karenin [i]. salınım resmi.
+  PixelCanvas frameOf(PixelCanvas strip, int i) {
+    final out = PixelCanvas(kCropArtW, kCropArtH);
+    for (var y = 0; y < kCropArtH; y++) {
+      for (var x = 0; x < kCropArtW; x++) {
+        final c = strip.pixel(i * kCropArtW + x, y);
+        if (c.a > 0) {
+          out.fillRect(ui.Rect.fromLTWH(x + 0.0, y + 0.0, 1, 1), c);
+        }
+      }
+    }
+    return out;
+  }
+
+  test('salınım: kök sabit, kare kareye en çok bir piksel, dış hat kapalı', () {
+    for (final crop in _crops) {
+      for (final (stage, gust) in kCropSwaySets) {
+        for (final t in _times) {
+          final strip = paintCropSway(crop, stage, t, gust: gust);
+          expect(strip.width, kCropArtW * kCropSwayFrames);
+          final frames = [
+            for (var i = 0; i < kCropSwayFrames; i++) frameOf(strip, i)
+          ];
+          expect({for (final f in frames) _sig(f)}.length, greaterThan(1),
+              reason: '$crop $stage $gust kımıldamıyor');
+          final still = _opaqueCount(paintCrop(crop, stage, t));
+          for (final (i, f) in frames.indexed) {
+            // Hiçbir karede parça kopmaz ya da kaybolmaz.
+            expect(_opaqueCount(f), closeTo(still, still * .1),
+                reason: '$crop $stage $gust kare $i');
+            // Toprak hizası (en alt iki satır) hiç oynamaz.
+            for (var y = kCropArtH - 2; y < kCropArtH; y++) {
+              for (var x = 0; x < kCropArtW; x++) {
+                expect(f.pixel(x, y), frames[0].pixel(x, y),
+                    reason: '$crop $stage kare $i ($x,$y)');
+              }
+            }
+            // Ardışık karelerde dolu her piksel, sonraki karede en çok bir
+            // yanındadır (son kare başa bağlanır).
+            final next = frames[(i + 1) % kCropSwayFrames];
+            for (var y = 0; y < kCropArtH; y++) {
+              for (var x = 1; x < kCropArtW - 1; x++) {
+                if (f.pixel(x, y).a == 0) continue;
+                expect(
+                    next.pixel(x - 1, y).a +
+                        next.pixel(x, y).a +
+                        next.pixel(x + 1, y).a,
+                    greaterThan(0),
+                    reason: '$crop $stage $gust kare $i ($x,$y)');
+              }
+            }
+          }
+        }
+      }
+    }
+    // Komşu tarlada dalga sürer: 28 birim sağdaki tarla geriden gelir.
+    expect(cropSwayFrame(3, 0), isNot(cropSwayFrame(3, 28)));
+    for (var t = 0.0; t < 40; t += .7) {
+      expect(cropSwayFrame(t, 412), inInclusiveRange(0, kCropSwayFrames - 1));
+    }
+  });
+
   test('PREVIEW=1: ekin ve tavuk önizleme sayfalarını yazar', () async {
     if (!previewEnabled) return;
+
+    await writeSheet(
+      'build/previews/farm/crops_sway.png',
+      [
+        for (final crop in _crops)
+          for (final gust in const [false, true])
+            [
+              for (var i = 0; i < kCropSwayFrames; i++)
+                _compositeOnPlot(
+                    frameOf(paintCropSway(crop, 3, _summerDay, gust: gust), i),
+                    _summerDay),
+            ],
+      ],
+      scale: 5,
+    );
 
     // 1) Ekinler × aşamalar (30×16 tarlanın üstünde, yaz gündüz).
     final cropRowsDay = <List<PixelCanvas>>[

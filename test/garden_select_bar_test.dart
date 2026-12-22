@@ -93,7 +93,7 @@ void main() {
           width: 320));
       expect(find.text('Döndür'), enabled ? findsOneWidget : findsNothing);
       expect(tester.getSize(find.byType(GardenSelectBar)).height,
-          lessThanOrEqualTo(84));
+          lessThanOrEqualTo(100));
     }
     await tester.tap(find.byIcon(Icons.rotate_right_rounded));
     await tester.pumpAndSettle();
@@ -102,7 +102,7 @@ void main() {
 
   setUpAll(_loadFonts);
 
-  testWidgets('yükseklik ilerleme olmadan <= 48, ilerlemeyle <= 52',
+  testWidgets('ad etiketi ve kutucuklar birlikte en çok 104 px',
       (tester) async {
     void noop() {}
 
@@ -114,7 +114,7 @@ void main() {
           actions: const [],
           onClose: noop,
         ),
-        88,
+        104,
       ),
       (
         'düzey + alt başlık + 2 eylem',
@@ -125,7 +125,7 @@ void main() {
           actions: _sampleActions(2),
           onClose: noop,
         ),
-        88,
+        104,
       ),
       (
         '4 eylem (onay + devre dışı)',
@@ -136,7 +136,7 @@ void main() {
           actions: _sampleActions(4),
           onClose: noop,
         ),
-        88,
+        104,
       ),
       (
         'ilerleme çubuklu (eylemli)',
@@ -148,7 +148,7 @@ void main() {
           actions: _sampleActions(2),
           onClose: noop,
         ),
-        88,
+        104,
       ),
       (
         'ilerleme çubuklu (eylemsiz)',
@@ -160,7 +160,7 @@ void main() {
           actions: const [],
           onClose: noop,
         ),
-        88,
+        104,
       ),
     ];
 
@@ -205,12 +205,8 @@ void main() {
           final h = tester.getSize(find.byType(GardenSelectBar)).height;
           expect(
             h,
-            // Dar yerde ad kendi satırına çıkar.
-            lessThanOrEqualTo(count < 2
-                ? withProgress
-                    ? 52
-                    : 48
-                : 90),
+            // Kutucuk yoksa yalnız ad etiketi kalır.
+            lessThanOrEqualTo(count == 0 ? 46 : 104),
             reason: 'width=$width count=$count progress=$withProgress h=$h',
           );
         }

@@ -27,6 +27,8 @@
 | İşlemler (`FarmTransport`) | Worker'a istek | Aynı arayüzü uygulayan yerel bir `FarmTransport` |
 | İş mantığı (`backend/src/farm*.js`) | Yalnız sunucuda | Dart'a taşınmalı. **En büyük iş budur.** Saf işlevler (`farm_requests.js`) kolay, SQL koşulları tek kişilikte gerekmez |
 | Cüzdan, market, çanta (`WalletStore`, `wallet.js`) | Sunucuda | Aynı kalıpta yerel depo gerekir |
+| Ağaç kesme ve temizlik (`garden_wood.dart` ↔ `wood.js`, `cut.js`) | Tablolar saf Dart, işlem sunucuda | Tablolar aynen kalır; `sync.cut` yerel uygulanır (odun, aşk puanı, fidan) |
+| Marangoz (`kWoodBuilds`, `craft.js`) | Tablo saf Dart, işlem sunucuda | Aynı tabloyla yerel işlem |
 | Yerleşim (`GardenSyncApi`) | Eşitleme | Yerel kayıt; arayüz zaten soyut |
 | Bildirimler (`garden_push.js`) | Web push | Yerel zamanlanmış bildirim |
 | Web'e özgü köprüler (`social_bridge`, `web/*.js`) | Tarayıcı | Native karşılıkları |
@@ -38,6 +40,7 @@
 3. Rastgelelik ve saat dışarıdan verilir (`rng`, `now`), böylece Dart'a taşınıp sınanabilir.
 4. "İkiniz", "partnerin" gibi sözler özelliğin çalışması için şart olmaz; tek oyuncuda metni değişen, kuralı aynı kalan bir özellik tasarlanır.
 5. Her özelliğin bir açılma seviyesi olur.
+6. Sık yapılan iş eşyanın yanındaki baloncuktan (`FarmTray`), ikinci derecedeki iş alttaki kutucuklardan (`GardenSelectBar`) yapılır; büyük sayfa yalnız "Ayrıntı"dan açılır. Bu düzen dokunmatik native sürümde de aynen kalır.
 
 ## Partnerliğe bağlı özellikler ve tek kişilik karşılığı
 
@@ -62,7 +65,7 @@
 | 5 | İlk atölye (fırın) ve iş sırası |
 | 6 | Ziyaretçiler, görev defteri |
 | 7 | Yükseltmeler ve ustalar |
-| 8 | Tüccar, meyveler, mandıra |
+| 8 | Tüccar, meyveler, mandıra, ağaç kesme ve marangoz |
 | 9 | Balon, araziler, pasta tezgâhı ve özel siparişler |
 | 10 | Bahçe ayarları, süslerin etki alanları |
 

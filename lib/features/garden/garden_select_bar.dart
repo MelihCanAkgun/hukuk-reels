@@ -1,5 +1,6 @@
-// Clash of Clans usulü kompakt seçim çubuğu: bahçede dokunulan eşyanın adı,
-// düzeyi ve eylem düğmeleri ekranın altında tek ince satırda belirir.
+// Bahçede dokunulan eşyanın seçenekleri: altta, yüzen küçük bir ad etiketi ve
+// yan yana kare kutucuklar. Arkalarında büyük pano yoktur; aradaki boşluktan
+// bahçe görünür ve sürüklenir.
 
 import 'dart:math' as math;
 
@@ -13,7 +14,7 @@ const _font = 'PixelifySans';
 const _paper = Color(0xFFFFF4DE);
 const _ink = Color(0xFF2E2018);
 const _border = Color(0xFF7A4A2E);
-const _btnBg = Color(0xFFF0DDB8);
+const _btnBg = Color(0xFFFBEBCB);
 const _accentBg = Color(0xFFFFCB45);
 const _armedBg = Color(0xFFE8613C);
 const _armedBorder = Color(0xFF8C1D0A);
@@ -41,7 +42,7 @@ class GardenSelectAction {
 
   final IconData icon;
 
-  /// Verilirse [icon] yerine çizilen piksel simge (18 px).
+  /// Verilirse [icon] yerine çizilen piksel simge (25 px).
   final Widget? glyph;
   final String label;
   final VoidCallback onTap;
@@ -83,69 +84,58 @@ class GardenSelectBar extends StatelessWidget {
   final VoidCallback? onRotate;
   final VoidCallback? onInfo;
 
+  /// Kutucuk kenarı: sığdıkça büyür, sığmazsa hepsi birlikte daralır.
+  static const double _tileMax = 62, _tileMin = 44, _gap = 5;
+
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(9, 2, 4, 3),
-      decoration: BoxDecoration(
-        color: _paper,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: _border, width: 2),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x452E2018),
-            blurRadius: 0,
-            offset: Offset(0, 2),
-          ),
-          BoxShadow(
-            color: Color(0x3D000000),
-            blurRadius: 8,
-            offset: Offset(0, 3),
+    final tiles = [
+      ...actions,
+      if (onRotate != null)
+        GardenSelectAction(Icons.rotate_right_rounded, 'Döndür', onRotate!),
+    ];
+    return LayoutBuilder(builder: (context, box) {
+      final n = tiles.length;
+      final w = n == 0
+          ? _tileMax
+          : ((box.maxWidth - _gap * (n - 1)) / n).clamp(_tileMin, _tileMax);
+      return Column(mainAxisSize: MainAxisSize.min, children: [
+        _pill(),
+        if (n > 0) ...[
+          const SizedBox(height: 5),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              for (final (i, a) in tiles.indexed) ...[
+                if (i > 0) const SizedBox(width: _gap),
+                _ActionButton(a, w.toDouble()),
+              ],
+            ]),
           ),
         ],
-      ),
-      child: LayoutBuilder(builder: (context, box) {
-        final title = _title();
-        final buttons = [
-          if (onInfo != null) KindInfoButton(onTap: onInfo!),
-          if (onRotate != null)
-            _ActionButton(GardenSelectAction(
-                Icons.rotate_right_rounded, 'Döndür', onRotate!)),
-          if (actions.isNotEmpty) ...[
-            const SizedBox(width: 5),
-            for (var i = 0; i < actions.length; i++) ...[
-              if (i > 0) const SizedBox(width: 3),
-              _ActionButton(actions[i]),
-            ],
-          ],
-        ];
-        // Düğmeler çoksa ad kendi satırına çıkar; kırpılmaz.
-        final used = (onInfo != null ? 40 : 0) +
-            (onRotate != null ? 46 : 0) +
-            actions.length * 49 +
-            38;
-        if (box.maxWidth - used < 92) {
-          return Column(mainAxisSize: MainAxisSize.min, children: [
-            Row(children: [
-              Expanded(child: title),
-              const SizedBox(width: 4),
-              _CloseButton(onClose: onClose),
-            ]),
-            const SizedBox(height: 3),
-            FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(mainAxisSize: MainAxisSize.min, children: buttons)),
-          ]);
-        }
-        return Row(children: [
-          Expanded(child: title),
-          ...buttons,
-          const SizedBox(width: 4),
-          _CloseButton(onClose: onClose),
-        ]);
-      }),
-    );
+      ]);
+    });
   }
+
+  Widget _pill() => Container(
+        padding: const EdgeInsets.fromLTRB(11, 2, 3, 2),
+        decoration: BoxDecoration(
+          color: _paper,
+          borderRadius: BorderRadius.circular(17),
+          border: Border.all(color: _border, width: 2),
+          boxShadow: const [
+            BoxShadow(color: Color(0x452E2018), offset: Offset(0, 2)),
+          ],
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Flexible(child: _title()),
+          if (onInfo != null)
+            KindInfoButton(onTap: onInfo!)
+          else
+            const SizedBox(width: 6),
+          _CloseButton(onClose: onClose),
+        ]),
+      );
 
   Widget _title() => Padding(
         padding: const EdgeInsets.symmetric(vertical: 1),
@@ -154,6 +144,7 @@ class GardenSelectBar extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Flexible(
@@ -199,8 +190,8 @@ class GardenSelectBar extends StatelessWidget {
             ],
             if (progress != null) ...[
               SizedBox(height: subtitle != null ? 3 : 4),
-              Padding(
-                padding: const EdgeInsets.only(right: 2),
+              SizedBox(
+                width: 110,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(1.5),
                   child: LinearProgressIndicator(
@@ -248,9 +239,10 @@ class _LevelChip extends StatelessWidget {
 }
 
 class _ActionButton extends StatelessWidget {
-  const _ActionButton(this.a);
+  const _ActionButton(this.a, this.width);
 
   final GardenSelectAction a;
+  final double width;
 
   @override
   Widget build(BuildContext context) {
@@ -292,13 +284,13 @@ class _ActionButton extends StatelessWidget {
                 scale: 1 + 0.03 * pulse,
                 child: AnimatedContainer(
                   duration: colorDuration,
-                  width: 46,
-                  height: 39,
-                  padding: const EdgeInsets.fromLTRB(1.5, 0, 1.5, 2),
+                  width: width,
+                  height: 54,
+                  padding: const EdgeInsets.fromLTRB(3, 2, 3, 3),
                   decoration: BoxDecoration(
                     color: bg,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: borderCol, width: 1.5),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: borderCol, width: 2),
                     boxShadow: armedActive
                         ? [
                             const BoxShadow(
@@ -317,9 +309,9 @@ class _ActionButton extends StatelessWidget {
                         : a.enabled
                             ? const [
                                 BoxShadow(
-                                  color: Color(0x307A4A2E),
+                                  color: Color(0x552E2018),
                                   blurRadius: 0,
-                                  offset: Offset(0, 1),
+                                  offset: Offset(0, 2),
                                 ),
                               ]
                             : null,
@@ -332,8 +324,8 @@ class _ActionButton extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                a.glyph ?? Icon(a.icon, size: 18, color: fg),
-                const SizedBox(height: 1),
+                a.glyph ?? Icon(a.icon, size: 25, color: fg),
+                const SizedBox(height: 2),
                 SizedBox(
                   width: double.infinity,
                   child: FittedBox(
@@ -344,8 +336,7 @@ class _ActionButton extends StatelessWidget {
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontFamily: _font,
-                          fontSize: 9,
-                          letterSpacing: -0.15,
+                          fontSize: 11,
                           fontWeight:
                               a.armed ? FontWeight.w700 : FontWeight.w400,
                           color: fg,
@@ -381,7 +372,7 @@ class _CloseButton extends StatelessWidget {
           height: 28,
           decoration: BoxDecoration(
             color: _closeBg,
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: _border.withValues(alpha: 0.45),
               width: 1,

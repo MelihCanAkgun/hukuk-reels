@@ -54,8 +54,8 @@ const Map<String, FacingSide> kFacingSides = {
   'hammock': FacingSide(12, 44, fw: 4, fh: 36),
   'picnic': FacingSide(14, 32, fw: 10, fh: 28),
   // ── Çit ve çalı: derinliğe doğru uzanan sıra ──
-  'picketFence': FacingSide(6, 34, fw: 3, fh: 24),
-  'hedge': FacingSide(8, 32, fw: 5, fh: 24),
+  'picketFence': FacingSide(10, 38, fw: 3, fh: 24),
+  'hedge': FacingSide(12, 32, fw: 5, fh: 24),
   // ── Taşıtlar ──
   'barrow': FacingSide(12, 24, fw: 6, fh: 16),
   'sled': FacingSide(10, 22, fw: 6, fh: 14),

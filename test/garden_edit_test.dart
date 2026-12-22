@@ -140,6 +140,20 @@ void main() {
             winter: true),
         isNull);
   });
+  test('Dönünce komşusuna hafifçe değen çit en az kayarak dikey durur', () {
+    final v = _testVillage();
+    const it = GardenItem('f', 'picketFence', 140, 80);
+    // Yan çit 24 px yukarı uzanır; üstteki lamba 2 px'ine değer.
+    const lamp = GardenItem('l', 'lamp', 140, 58);
+    final turned = nextFittingFacing(it, v, [it, lamp], winter: true)!;
+    expect(turned.dir, 1);
+    final moved = (turned.x - it.x).abs() + (turned.y - it.y).abs();
+    expect(moved, inInclusiveRange(1, 6));
+    expect(rectsOverlap(turned.footprint, lamp.footprint), isFalse);
+    // Yer varsa hiç kaymaz.
+    final free = nextFittingFacing(it, v, [it], winter: true)!;
+    expect((free.x, free.y, free.dir), (it.x, it.y, 1));
+  });
   test('Çit sırası ve iki uç yönü korur', () {
     for (final kind in ['picketFence', 'hedge']) {
       final a = GardenItem('a', kind, 50, 60, dir: 3);
@@ -419,6 +433,31 @@ void main() {
           ('picketFence', 2, 2 * fences.unitCost));
       expect(find.text('Onayla'), findsOneWidget);
       expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('Alttaki kutucukların örttüğü eşya seçilince yukarı kayar',
+        (tester) async {
+      final (layout, _) = await pumpFullVillage(tester);
+      const w = 390.0, h = 844.0;
+      tester.view.physicalSize = const Size(w, h);
+      await tester.pump();
+      final it = layout.items
+          .where((it) => it.spec.movable && it.y < layout.village.h - 60)
+          .reduce((a, b) => a.y > b.y ? a : b);
+      Offset at() => _worldToScreen(tester, layout.itemRect(it).center);
+      // Bankı ekranın altına, düğmelerin arasına getir.
+      await tester.dragFrom(
+          Offset(w / 2, h / 2), Offset(w * .55, h - 70) - at());
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      final before = at();
+      expect(before.dy, greaterThan(h - 104));
+      await tester.tapAt(before);
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(at().dy, lessThan(h - 104));
       await tester.pumpWidget(const SizedBox.shrink());
     });
 

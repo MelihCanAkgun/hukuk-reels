@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../shop/gold_amount.dart';
+import '../garden/garden_wood.dart' show kWood;
 import '../guide/kind_info.dart';
 import 'farm_icon.dart';
 import 'farm_rules.dart';
@@ -208,6 +209,7 @@ const _places = {
 /// "Yem: yem değirmeninde".
 String farmGoodSource(String good) {
   final label = kFarmGoodById[good]?.label ?? good;
+  if (good == kWood) return '$label: ağaç, kütük ve dal keserek';
   final place = _places[kFarmRecipeById[good]?.building];
   return place == null ? label : '$label: $place';
 }

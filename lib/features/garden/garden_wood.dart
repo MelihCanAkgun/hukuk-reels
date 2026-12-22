@@ -5,8 +5,9 @@
 // TEMİZLİK: taş, mantar, ot gibi fazlalıklar istenince kaldırılır. Bedeli
 // ortak kumbaradan ödenir, aşk puanı (farm_meta.xp) kazandırır.
 // AĞAÇ KESME: meyve vermeyen TAM BOY ağaç kesilir; bedelsizdir, odun ve aşk
-// puanı verir. Yerine çantaya bir FİDAN gelir (inventory.free = 2): dikilince
-// sulanıp büyür, tam boy olunca yeniden kesilebilir. Odun böyle tükenmez.
+// puanı verir. Yerine çantaya bir FİDAN gelir (inventory.free = 2; parayla
+// alınmış ağaçta 0): dikilince sulanıp büyür, tam boy olunca yeniden
+// kesilebilir. Odun böyle tükenmez.
 // ODUN: `wood` ürünü. Ambarda tutulur ama kapasiteden yer YEMEZ ([kNoRoom]).
 // MARANGOZ: odun + altınla, PAZARDA SATILMAYAN yapılar yapılır; yapılan eşya
 // çantaya girer ve hemen yerleştirilir. Yükseltilmezler.
@@ -84,8 +85,12 @@ const String kWood = 'wood';
 /// Ambarda yer kaplamayan ürünler.
 const Set<String> kNoRoom = {kWood};
 
-/// Marangozda yapılan bir yapı. [price]: aşk puanı ve satış için değeri
-/// (pazar fiyatı gibi davranır; ödenen bedel [wood] + [gold]).
+/// Bir odunun eşya değerindeki payı.
+const int kWoodWorth = 10;
+
+/// Marangozda yapılan bir yapı. [price]: aşk puanı için değeri (pazar fiyatı
+/// gibi davranır; ödenen bedel [wood] + [gold]). Geri satışta odunun payı
+/// dönmez, yalnız altının yarısı döner.
 @immutable
 class WoodBuild {
   const WoodBuild(this.kind, this.wood, this.gold, this.unlock, this.limit);
@@ -98,7 +103,7 @@ class WoodBuild {
   /// Bahçe + çanta toplamı en çok.
   final int limit;
 
-  int get price => gold + 10 * wood;
+  int get price => gold + kWoodWorth * wood;
 }
 
 /// Marangoz listesi, açılış sırasıyla.

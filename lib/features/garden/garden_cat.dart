@@ -46,7 +46,7 @@ class GardenCat {
 
   /// Zıplama anında dikey yükselme (çizimde gölge yerde kalır, kedi yükselir).
   double get hopOffset =>
-      _hopT < 0 ? 0 : sin((_hopT / _hopDur).clamp(0.0, 1.0) * pi) * 7.0;
+      _hopT < 0 ? 0 : sin((_hopT / _hopDur).clamp(0.0, 1.0) * pi) * 6.0;
 
   /// 0 yandan, 1 arkadan (yukarı), 2 önden (aşağı).
   int get _facing {
@@ -175,8 +175,7 @@ class GardenCat {
         final dx = tg.x - x, dy = tg.y - y;
         final dist = sqrt(dx * dx + dy * dy);
         // Yavaş kalkış, varınca yavaşlama; adım karesi yola bağlı, kaymaz.
-        final speed =
-            11.0 * min(1.0, .35 + _t * 2.2) * min(1.0, .45 + dist / 6);
+        final speed = 9.0 * min(1.0, .35 + _t * 2.2) * min(1.0, .45 + dist / 6);
         _walked += min(dist, speed * dt);
         if (dist <= speed * dt) {
           x = tg.x.toDouble();
@@ -293,13 +292,14 @@ class GardenCat {
     _set(CatState.stretch, 1.8);
   }
 
-  /// Kediye dokunuldu mu? ([px], [py] birim.)
+  /// Kediye dokunuldu mu? ([px], [py] birim.) Alan kediden geniştir:
+  /// kedi küçük olsa da parmakla kolay yakalansın.
   bool hits(double px, double py) =>
       visible &&
-      px >= x - 12 &&
-      px <= x + 12 &&
-      py >= y - (sleeping ? 12 : 20) &&
-      py <= y + 3;
+      px >= x - 11 &&
+      px <= x + 11 &&
+      py >= y - (sleeping ? 15 : 18) &&
+      py <= y + 5;
 
   /// Dokunuş: uyuyorsa gerinir; otururken bazen sırtüstü yuvarlanıp
   /// kıvrılır ([CatState.roll]); değilse miyavlar.

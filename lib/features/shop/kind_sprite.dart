@@ -1,4 +1,4 @@
-import 'dart:math' show min;
+import 'dart:math' show max, min;
 import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
@@ -17,8 +17,9 @@ GardenTime shopTime([DateTime? now]) {
 }
 
 /// Bahçe türünün piksel çizimi (işlemcide üretilir, önbelleğe alınır),
-/// en-yakın-komşu ile [scale] kat büyütülmüş. [fill] açıkken kat, verilen
-/// alana sığan en büyük tam sayı olur (en çok [maxScale]).
+/// en-yakın-komşu ile [scale] kat büyütülmüş. [fill] açıkken verilen alana
+/// sığan en büyük kat seçilir (en çok [maxScale]); her piksel ekranda tam
+/// sayıda noktaya denk gelir, yani büyük yapılar da bozulmadan alanı doldurur.
 class KindSprite extends StatelessWidget {
   const KindSprite(this.kind,
       {super.key,
@@ -52,6 +53,7 @@ class KindSprite extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = time ?? shopTime();
+    final dots = max(1.0, MediaQuery.devicePixelRatioOf(context));
     return FutureBuilder<ui.Image>(
       future: _image(t),
       builder: (context, snap) {
@@ -60,7 +62,8 @@ class KindSprite extends StatelessWidget {
         if (!fill) return _raw(img, scale);
         return LayoutBuilder(builder: (context, box) {
           final s = min(box.maxWidth / img.width, box.maxHeight / img.height);
-          return _raw(img, s >= 1 ? min(maxScale, s.floorToDouble()) : s);
+          final whole = (s * dots + 1e-6).floorToDouble() / dots;
+          return _raw(img, whole > 0 ? min(maxScale, whole) : s);
         });
       },
     );

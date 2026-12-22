@@ -32,6 +32,10 @@ const List<String> _uiIconIds = [
   'settings',
   'merchant',
   'guide',
+  'carpenter',
+  'axe',
+  'pickaxe',
+  'clear',
 ];
 
 bool _samePixels(PixelCanvas a, PixelCanvas b) {
@@ -73,7 +77,7 @@ PixelCanvas _onTile(PixelCanvas icon, ui.Color bg) {
 void main() {
   test('kGoodIconSize 12 ve bütün ürünler + arayüz simgeleri geçerli', () {
     expect(kGoodIconSize, 12);
-    expect(kFarmGoods, hasLength(34));
+    expect(kFarmGoods, hasLength(35));
 
     final allNamed = <(String, PixelCanvas)>[
       for (final g in kFarmGoods) ('good:${g.id}', paintGoodIcon(g.id)),
@@ -122,13 +126,13 @@ void main() {
     }
   });
 
-  test('34 ürün + 23 arayüz simgesi + bilinmeyen kutu çift olarak farklı', () {
+  test('35 ürün + 27 arayüz simgesi + bilinmeyen kutu çift olarak farklı', () {
     final items = <(String, PixelCanvas)>[
       for (final g in kFarmGoods) ('good:${g.id}', paintGoodIcon(g.id)),
       for (final id in _uiIconIds) ('ui:$id', paintFarmUiIcon(id)),
       ('good:__unknown__', paintGoodIcon('__unknown__')),
     ];
-    expect(items, hasLength(58));
+    expect(items, hasLength(63));
 
     for (var i = 0; i < items.length; i++) {
       for (var j = i + 1; j < items.length; j++) {

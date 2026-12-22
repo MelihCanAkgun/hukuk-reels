@@ -11,6 +11,7 @@ import '../../core/services/sfx_service.dart';
 import '../../core/widgets/pressable.dart';
 import '../game/arcade/arcade_kit.dart' show SpriteBank;
 import '../garden/garden_progress_api.dart';
+import '../garden/garden_wood.dart' show kWood;
 import '../guide/guide_lawyer_sprites.dart';
 import '../guide/guide_overlay.dart';
 import '../shop/gold_coin.dart';
@@ -74,6 +75,7 @@ String? storyHint(StoryStep s, int gardenLevel) {
 
   if (s.own case final kind?) return market(kind);
   final stat = s.stat!;
+  if (stat == 'good:$kWood') return 'Bahçede bir ağaca dokunup kes';
   if (stat.startsWith('good:')) {
     final r = kFarmRecipeById[stat.substring(5)];
     if (r == null) return null;
@@ -87,6 +89,8 @@ String? storyHint(StoryStep s, int gardenLevel) {
     'order' => 'Sipariş panosuna bak',
     'visitor' => 'Bekleyen ziyaretçiye dokun',
     'merchant' => 'Tüccar gelince tezgâhına dokun',
+    'build' => 'Odun biriktir, marangozdan bir yapı seç',
+    'clear' => 'Taşa, mantara ya da ağaca dokun',
     'water' => 'Ekili tarlaya dokun, kuyu yanına ekmek de sayılır',
     'plant' => 'Boş tarlaya dokun',
     'harvest' => 'Olgun ekine dokun',
@@ -110,6 +114,8 @@ Widget questIcon(String? stat, {String? own, double size = 28}) {
     'order' => FarmUiIcon('orders', size: size),
     'visitor' => FarmUiIcon('heart', size: size),
     'merchant' => FarmUiIcon('merchant', size: size),
+    'clear' => FarmUiIcon('clear', size: size),
+    'build' => FarmUiIcon('carpenter', size: size),
     'crate' || 'balloon' => FarmUiIcon('balloon', size: size),
     'animal' => FarmIcon('egg', size: size),
     'fruit' => FarmIcon('apple', size: size),
@@ -436,10 +442,12 @@ class _QuestBookState extends State<QuestBook> {
 
 /// Rozetin hedef cümlesi: "100 ekin hasat edin".
 String badgeText(FarmBadge b, int n) {
+  if (b.stat == 'good:$kWood') return '$n odun toplayın';
   if (b.stat.startsWith('good:')) {
     return '$n ${goodLower(b.stat.substring(5))} yapın';
   }
   if (b.stat == 'balloon') return '$n balonu tam dolu uçurun';
+  if (b.stat == 'clear') return '$n kez temizlik yapın ya da ağaç kesin';
   if (b.stat == 'merchant') return 'Tüccardan $n kez alışveriş edin';
   for (final q in kDailyPool) {
     if (q.stat == b.stat) return q.label(n);

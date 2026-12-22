@@ -349,6 +349,7 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
         'upgrade_by': i.upgradeBy,
         'collected_at': i.collectedAt,
         if (i.free) 'free': true,
+        if (i.sapling) 'sapling': true,
       };
 
   static InventoryItem? _itemFromJson(Object? j) {
@@ -374,6 +375,7 @@ class WalletStore with WidgetsBindingObserver implements WalletApi {
       upgradeBy: (j['upgrade_by'] as num?)?.toInt(),
       collectedAt: (j['collected_at'] as num?)?.toInt(),
       free: j['free'] == true || j['free'] == 1,
+      sapling: j['sapling'] == true,
     );
   }
 

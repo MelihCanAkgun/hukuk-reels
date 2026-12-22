@@ -1,73 +1,134 @@
-# Aşk Bahçesi (Cozy Garden) Ses Paketi Raporu
+# Aşk Bahçesi sesleri
 
-Bu paket yalnız Python standart kütüphanesiyle (`tools/garden_sfx.py`)
-deterministik tohumlarla üretilmiştir.
+Hepsi `python3 tools/garden_sounds.py` ile üretilir (hesap çekirdeği
+`tools/garden_dsp.c`, clang ile kendiliğinden derlenir). Kayıt ya da örnek yok;
+aynı tohum aynı sesi verir. Eski `garden_sfx*.py` betikleri artık
+kullanılmıyor: çalıştırılırlarsa yeni seslerin üstüne yazarlar.
 
-## Özet
+## Eskiler neden yapaydı (ölçüm)
 
-- **Toplam dosya sayısı:** 43 (8 ortam döngüsü, 35 tekil efekt)
-- **Ortam döngüleri (22050 Hz, 16-bit mono, tam 12.00 sn):** 4134.7 KiB (4.23 MB)
-- **Tekil efektler (44100 Hz, 16-bit mono):** 2041.0 KiB (2.09 MB)
-- **Toplam boyut:** 6,323,972 bayt (6.03 MiB / 6.32 MB)
+- **Vuruşlar neredeyse saf sinüstü.** `fence_tap`, `knock_*`, `lamp_tink`,
+  `cake_ding`, `place_snap`: enerjinin %98-100'ü yalnız 12 frekans diliminde;
+  temas pürüzü yok.
+- **Hışırtılar düz gürültü bloğuydu.** `bush_rustle`, `sign_creak`
+  spektrogramda baştan sona aynı dolu dikdörtgen; içinde tek tek yaprak ya da
+  sürtünme yok.
+- **Hayvanlar org gibiydi.** `meow*`, `cow_moo`, `sheep_baa`: kusursuz düzgün
+  harmonikler, çok az nefes, titreme ve formant kayması.
+- **Parıltı fazlaydı.** `gift_sparkle`, `bulbs_twinkle`, `season_chime` farklı
+  çalgı ve dizilerde cam gibi çınlıyordu; çam ve lambaya da süs çanı eklenmişti.
+- **Her ses kuruydu ve hep aynı kayıttı**; tek değişken rastgele perdeydi.
+- **Denge dosyadan dosyaya oynuyordu** (yükseklik -11 ile -21 dB arası).
+  Pazar, görev defteri ve ayarlar sesi karışım tablosunu hiç kullanmadan tam
+  seviyede çalıyordu.
 
-> **Boyut bütçesi notu:** 16-bit sıkıştırılmamış PCM WAV biçiminde 8 adet 12.0 sn × 22050 Hz ortam
-> döngüsü tek başına **4.04 MiB (4.23 MB)** tutar.
-> 35 tekil efektin istenen doğal süreleri (44100 Hz) toplam ~23.6 sn (~2.08 MB) olduğundan,
-> sabit biçim ve süre kuralları bozulmadan toplam boyutun 5.0 MB altına indirilmesi matematiksel
-> olarak mümkün değildir (5 MB tavanı için 35 efektin toplamı en fazla ~8.7 sn olabilirdi).
-> Biçim ve ses kalitesi kuralları eksiksiz korunmuş, ölü kuyruk bırakılmamıştır.
+## Şimdi
 
-## Ses Tablosu
+- Tahta, taş, metal, buz: uyumsuz kipler, kip başına sönüm, kısa temas darbesi.
+- Yaprak, kar, çimen, toprak, yem: binlerce küçük çarpma, gezen süzgeç.
+- Su: Minnaert kabarcıkları. Gıcırtı ve testere: tutup bırakan sürtünme.
+- Hayvanlar: gırtlak kaynağı, nefes, titreme, kayan formant.
+- Ödüller: tek kalimba, tek dizi (sol pentatonik).
+- Ortak son işlem: açık hava yansıması, sese göre 3-9 kHz üstü yumuşatma, 3 ms
+  açılış, sıfırda biten kuyruk, eşit yükseklik (-19 dB, tepe en çok -3,6 dBFS).
+- Denge yalnız `GardenAudio.mix` tablosunda; çeşitleri `SfxService` seçer.
 
-| Dosya | Tür | Örnekleme | Süre (sn) | RMS (dBFS) | Tepe (dBFS) | Boyut (KiB) | Açıklama |
-|---|---|---:|---:|---:|---:|---:|---|
-| `amb_air.wav` | ambient | 22050 Hz | 12.00 | -22.00 | -9.82 | 516.8 | Yumuşak dış mekân oda tonu (tıssız kahverengi/pembe yatak) |
-| `amb_wind.wav` | ambient | 22050 Hz | 12.00 | -22.00 | -7.28 | 516.8 | Yavaş esintili sakin rüzgâr ve çok hafif alçak ıslık |
-| `amb_snow.wav` | ambient | 22050 Hz | 12.00 | -22.00 | -8.34 | 516.8 | Boğuk kış kar sessizliği + seyrek kristal parıltılar |
-| `amb_birds.wav` | ambient | 22050 Hz | 12.00 | -22.00 | -4.14 | 516.8 | Seyrek gündüz kuşları (3 tür: cıvıltı, iki notalı ıslık, tril) |
-| `amb_crickets.wav` | ambient | 22050 Hz | 12.00 | -22.00 | -3.90 | 516.8 | Ilık gece: farklı ritimlerde yumuşak cırcır böcekleri + gece havası |
-| `amb_water.wav` | ambient | 22050 Hz | 12.00 | -22.00 | -3.28 | 516.8 | Sakin gölet şıpırtısı ve kabarcıklı su akıntısı |
-| `amb_fire.wav` | ambient | 22050 Hz | 12.00 | -22.00 | -9.24 | 516.8 | Kulübe dışından boğuk şömine uğultusu ve çıtırtılar |
-| `amb_bees.wav` | ambient | 22050 Hz | 12.00 | -22.00 | -5.12 | 516.8 | Kovan çevresinde sıcak, huzurlu arı uğultusu (~180-260 Hz) |
-| `meow1.wav` | one-shot | 44100 Hz | 0.56 | -20.00 | -8.77 | 48.3 | Kedi miyavı 1: klasik "mi-YAAV" (i→a→u formant kayması) |
-| `meow2.wav` | one-shot | 44100 Hz | 0.46 | -20.00 | -9.82 | 39.7 | Kedi miyavı 2: kısa soru tonlu mırlamalı "mrrp?" |
-| `meow3.wav` | one-shot | 44100 Hz | 0.66 | -20.00 | -9.54 | 56.9 | Kedi miyavı 3: içli, şefkatli "miii-aw" |
-| `purr.wav` | one-shot | 44100 Hz | 1.80 | -20.00 | -3.53 | 155.1 | 1.8 sn nefes döngülü kadifemsi kedi mırlaması (~25 Hz) |
-| `step_snow1.wav` | one-shot | 44100 Hz | 0.11 | -20.00 | -6.31 | 9.9 | Taze karda küçük kedi adımı 1 |
-| `step_snow2.wav` | one-shot | 44100 Hz | 0.13 | -20.00 | -5.52 | 11.7 | Taze karda küçük kedi adımı 2 |
-| `step_snow3.wav` | one-shot | 44100 Hz | 0.10 | -20.00 | -3.38 | 8.7 | Taze karda küçük kedi adımı 3 |
-| `step_snow4.wav` | one-shot | 44100 Hz | 0.14 | -20.00 | -2.72 | 12.3 | Taze karda küçük kedi adımı 4 |
-| `step_grass1.wav` | one-shot | 44100 Hz | 0.08 | -20.00 | -6.44 | 7.4 | Çimende hafif kedi adımı 1 |
-| `step_grass2.wav` | one-shot | 44100 Hz | 0.10 | -20.00 | -4.03 | 9.1 | Çimende hafif kedi adımı 2 |
-| `step_grass3.wav` | one-shot | 44100 Hz | 0.09 | -20.00 | -7.03 | 8.0 | Çimende hafif kedi adımı 3 |
-| `step_grass4.wav` | one-shot | 44100 Hz | 0.11 | -20.00 | -7.08 | 9.9 | Çimende hafif kedi adımı 4 |
-| `knock_house.wav` | one-shot | 44100 Hz | 0.35 | -20.00 | -5.67 | 30.2 | Küçük oyuk ahşap kedi kulübesine iki "tok tok" |
-| `knock_door.wav` | one-shot | 44100 Hz | 0.56 | -20.00 | -5.91 | 48.3 | Masif kır evi kapısına üç tok vuruş |
-| `pine_rustle.wav` | one-shot | 44100 Hz | 1.25 | -20.00 | -6.11 | 107.7 | Çam iğneleri hışırtısı + cam yılbaşı süsü şıngırtıları |
-| `tree_rustle.wav` | one-shot | 44100 Hz | 1.05 | -20.00 | -5.39 | 90.5 | Dolgun yapraklı ağaç dalı sallanışı |
-| `bush_rustle.wav` | one-shot | 44100 Hz | 0.48 | -20.00 | -5.17 | 41.4 | Kısa çalı hışırtısı |
-| `lamp_tink.wav` | one-shot | 44100 Hz | 0.78 | -20.00 | -5.53 | 67.2 | Dökme demir lamba direği tınlaması + elektrik titremesi |
-| `snow_poof.wav` | one-shot | 44100 Hz | 0.56 | -20.00 | -2.83 | 48.3 | Kar öbeğinin düşüp yumuşakça konması ("fff-pof") |
-| `ice_tap.wav` | one-shot | 44100 Hz | 0.68 | -20.00 | -2.42 | 58.6 | Donmuş gölete vuruş + buz çınlaması + minik çatlak |
-| `water_plop.wav` | one-shot | 44100 Hz | 0.72 | -20.00 | -3.86 | 62.1 | Gölete taş/parmak düşüşü + kabarcık blipleri |
-| `sign_creak.wav` | one-shot | 44100 Hz | 0.96 | -20.00 | -4.15 | 82.7 | Halatta sallanan ahşap tabela (iki kuru gıcırtı) |
-| `fence_tap.wav` | one-shot | 44100 Hz | 0.24 | -20.00 | -5.75 | 20.7 | Ahşap çit kazığına hafif tıklama |
-| `bulbs_twinkle.wav` | one-shot | 44100 Hz | 1.18 | -20.00 | -11.67 | 101.7 | Yılbaşı ışıkları için büyülü pentatonik celesta arpeji |
-| `soil_dig.wav` | one-shot | 44100 Hz | 0.48 | -20.00 | -6.74 | 41.4 | Bahçe toprağına yumuşak el pıtırtısı ve eşeleme |
-| `string_pluck.wav` | one-shot | 44100 Hz | 0.68 | -20.00 | -8.12 | 58.6 | Bahçe işaretleme ipini çekme (Karplus-Strong) |
-| `bee_buzz.wav` | one-shot | 44100 Hz | 1.25 | -20.00 | -2.95 | 107.7 | Yanından uçup geçen tek arı (Doppler kayması) |
-| `hive_buzz.wav` | one-shot | 44100 Hz | 1.45 | -20.00 | -4.86 | 124.9 | Hareketlenip yatışan arı kovanı uğultusu |
-| `bird_chirp.wav` | one-shot | 44100 Hz | 0.48 | -20.00 | -11.59 | 41.4 | Çalıdan ürküp kalkan küçük kuş "cik-cik"i |
-| `owl_hoot.wav` | one-shot | 44100 Hz | 1.48 | -20.00 | -11.28 | 127.5 | Uzak, nefesli, yankılı gece baykuşu "huu... hu-huu" |
-| `gift_sparkle.wav` | one-shot | 44100 Hz | 1.48 | -20.00 | -7.72 | 127.5 | Aşk hediyesi açılışı: arp + celesta yükselen parıltı |
-| `heart_pop.wav` | one-shot | 44100 Hz | 0.20 | -20.00 | -8.59 | 17.3 | Sevimli, yumuşak kalp "pıp / blup" |
-| `well_bucket.wav` | one-shot | 44100 Hz | 1.26 | -20.00 | -1.58 | 108.6 | Kuyu halat gıcırtısı + taş kuyuda kova sıçraması |
-| `chimney_puff.wav` | one-shot | 44100 Hz | 0.56 | -20.00 | -7.87 | 48.3 | Bacadan yumuşak duman "puf"u |
-| `door_bell.wav` | one-shot | 44100 Hz | 1.18 | -20.00 | -9.77 | 101.7 | Sıcak pirinç kır evi kapı çıngırağı |
+Toplam 146 dosya, 9.06 MB (eskisi 61 dosya, 7,94 MB).
 
-## Teknik Doğrulama
+| Ses | Çeşit | Süre (sn) | Tepe (dBFS) | Karışım | KB |
+|---|--:|--:|--:|--:|--:|
+| `place_snap` | 3 | 0.11 | -5.5 | 0.12 | 16 |
+| `settings_tap` | 2 | 0.13 | -5.9 | 0.12 | 12 |
+| `ui_tick` | 3 | 0.08 | -4.9 | 0.12 | 11 |
+| `ui_pop` | 3 | 0.15 | -12.8 | 0.1 | 21 |
+| `step_snow1` | 1 | 0.15 | -7.7 | 0.14 | 7 |
+| `step_snow2` | 1 | 0.16 | -7.8 | 0.14 | 8 |
+| `step_snow3` | 1 | 0.14 | -5.6 | 0.14 | 7 |
+| `step_snow4` | 1 | 0.17 | -8.9 | 0.14 | 8 |
+| `step_grass1` | 1 | 0.11 | -6.0 | 0.12 | 5 |
+| `step_grass2` | 1 | 0.12 | -7.3 | 0.12 | 6 |
+| `step_grass3` | 1 | 0.11 | -5.9 | 0.12 | 5 |
+| `step_grass4` | 1 | 0.13 | -8.3 | 0.12 | 6 |
+| `heart_pop` | 3 | 0.43 | -10.3 | 0.46 | 58 |
+| `gift_sparkle` | 2 | 0.77 | -11.6 | 0.5 | 72 |
+| `bulbs_twinkle` | 3 | 0.78 | -10.3 | 0.46 | 105 |
+| `build_done` | 2 | 0.97 | -10.6 | 0.5 | 90 |
+| `cake_ding` | 1 | 0.65 | -12.2 | 0.46 | 31 |
+| `season_chime` | 1 | 1.61 | -12.7 | 0.5 | 75 |
+| `door_bell` | 2 | 0.57 | -10.1 | 0.38 | 54 |
+| `merchant_bell` | 1 | 0.79 | -7.6 | 0.38 | 37 |
+| `coins_pay` | 3 | 0.54 | -5.5 | 0.46 | 75 |
+| `fence_tap` | 4 | 0.38 | -4.8 | 0.42 | 71 |
+| `knock_house` | 2 | 0.50 | -7.4 | 0.42 | 49 |
+| `knock_door` | 2 | 0.78 | -4.6 | 0.42 | 73 |
+| `tree_rustle` | 3 | 1.22 | -6.3 | 0.36 | 176 |
+| `bush_rustle` | 4 | 0.61 | -8.2 | 0.36 | 126 |
+| `pine_rustle` | 2 | 1.15 | -6.8 | 0.36 | 111 |
+| `snow_poof` | 2 | 0.68 | -4.0 | 0.36 | 63 |
+| `soil_dig` | 4 | 0.51 | -7.8 | 0.42 | 101 |
+| `lamp_tink` | 2 | 0.38 | -5.8 | 0.36 | 36 |
+| `ice_tap` | 3 | 0.52 | -5.0 | 0.42 | 72 |
+| `water_plop` | 4 | 0.50 | -13.7 | 0.42 | 107 |
+| `fish_splash` | 2 | 0.70 | -10.7 | 0.36 | 70 |
+| `well_bucket` | 1 | 1.75 | -12.3 | 0.42 | 82 |
+| `rain_patter` | 2 | 1.27 | -5.4 | 0.36 | 117 |
+| `sign_creak` | 3 | 1.04 | -4.5 | 0.42 | 143 |
+| `string_pluck` | 3 | 0.42 | -8.7 | 0.36 | 53 |
+| `hammer_tap` | 3 | 0.32 | -6.5 | 0.24 | 45 |
+| `chimney_puff` | 2 | 0.77 | -9.0 | 0.36 | 73 |
+| `bunny_hop` | 2 | 0.35 | -4.4 | 0.32 | 33 |
+| `meow1` | 1 | 0.76 | -10.6 | 0.5 | 36 |
+| `meow2` | 1 | 0.60 | -11.1 | 0.5 | 28 |
+| `meow3` | 1 | 0.90 | -13.8 | 0.5 | 42 |
+| `purr` | 1 | 1.94 | -4.2 | 0.46 | 91 |
+| `cow_moo` | 2 | 1.47 | -9.4 | 0.32 | 138 |
+| `sheep_baa` | 2 | 0.89 | -9.2 | 0.32 | 83 |
+| `duck_quack` | 2 | 0.58 | -6.1 | 0.32 | 56 |
+| `duckling_peep` | 2 | 0.38 | -16.1 | 0.32 | 36 |
+| `frog_croak` | 2 | 0.66 | -5.5 | 0.32 | 62 |
+| `owl_hoot` | 2 | 1.89 | -14.9 | 0.32 | 174 |
+| `squirrel_chitter` | 2 | 0.63 | -6.3 | 0.32 | 57 |
+| `hedgehog_sniff` | 2 | 0.58 | -7.1 | 0.32 | 56 |
+| `bird_chirp` | 4 | 0.48 | -16.8 | 0.32 | 108 |
+| `bee_buzz` | 2 | 1.29 | -10.4 | 0.24 | 122 |
+| `hive_buzz` | 1 | 1.46 | -10.1 | 0.32 | 68 |
+| `axe_hit` | 3 | 0.51 | -5.4 | 0.52 | 73 |
+| `tree_fall` | 1 | 1.89 | -7.0 | 0.52 | 89 |
+| `wood_drop` | 3 | 0.69 | -5.8 | 0.42 | 94 |
+| `pick_hit` | 3 | 0.46 | -5.6 | 0.52 | 65 |
+| `rock_break` | 2 | 0.99 | -7.1 | 0.52 | 92 |
+| `pluck` | 3 | 0.41 | -9.2 | 0.42 | 58 |
+| `feed_pour` | 2 | 1.02 | -5.4 | 0.42 | 96 |
+| `eat_munch` | 3 | 0.67 | -7.9 | 0.42 | 100 |
+| `craft_saw` | 2 | 1.20 | -6.6 | 0.42 | 111 |
+| `amb_air` | 1 | 8.00 | -8.5 |  | 345 |
+| `amb_wind` | 1 | 12.00 | -9.6 |  | 517 |
+| `amb_snow` | 1 | 8.00 | -5.9 |  | 345 |
+| `amb_birds` | 1 | 22.00 | -9.6 |  | 948 |
+| `amb_crickets` | 1 | 11.00 | -9.6 |  | 474 |
+| `amb_water` | 1 | 11.00 | -8.9 |  | 474 |
+| `amb_fire` | 1 | 10.00 | -4.7 |  | 431 |
+| `amb_bees` | 1 | 10.00 | -8.7 |  | 431 |
+| `amb_rain` | 1 | 7.00 | -6.6 |  | 302 |
+| `amb_storm_wind` | 1 | 8.00 | -8.6 |  | 345 |
 
-- **Döngü kesintisizliği:** Tüm 8 ortam döngüsü tam 264.600 örnek (12.0000 sn), 12 sn periyodik LFO, 1.0 sn eşit güçlü çapraz geçiş ve sınır korumalı periyodik filtreleme ile üretildi.
-- **DC temizliği:** Tekil efektlerde 2. derece ≥30 Hz yüksek geçirgen filtre + 3–8 ms yumuşak giriş; ortam döngülerinde yüksek geçirgen filtre + tam ortalama sıfırlama.
-- **Ses yüksekliği tutarlılığı:** Tekil efektler aktif bölge (tepe zarfın 30 dB içi) RMS **−20.0 dBFS**, tepe **≤ −1.5 dBFS**; ortam döngüleri tam döngü RMS **−22.0 dBFS**, tepe **≤ −3.0 dBFS** (sert kırpmasız yumuşak tanh sınırlayıcı).
-- **iPhone Safari uyumluluğu:** Aşırı alt-bas yığılması olmadan sıcak orta-bant dengesi, yumuşatılmış üst frekanslar (sert dijital tıslama yok).
+## Sentezin yetmediği yerler ve CC0 adayları
+
+Miyav, inek, koyun ve kuş sentezle "gerçek" olmaz; en iyi ihtimalle sevimli
+durur. Ördek, sincap ve ağaç devrilmesi sınırda. Aşağıdakiler İNDİRİLMEDİ;
+lisans ve boyut 22.12.2026'da kendi sayfalarından okundu.
+
+| Ses | Kaynak | Lisans | Boyut |
+|---|---|---|---|
+| Miyav, mırlama | [Cat Purr & Meow](https://opengameart.org/content/cat-purr-meow) | CC0 | 6 dosya, 99-733 KB |
+| Yavru kedi | [Kitten meows, Luke100000](https://freesound.org/people/Luke100000/sounds/476918/) | CC0 | 1,9 MB |
+| İnek | [Cow moo #1, spurioustransients](https://freesound.org/s/513559/) | CC0 | 2,2 MB |
+| İnek (yedek) | [Mournful Cows, kilgore54](https://freesound.org/s/353682/) | CC0 | 2,4 MB |
+| Koyun, keçi | [Goats and sheep, Garuda1982](https://freesound.org/people/Garuda1982/sounds/755876/) | CC0 | 45,6 MB |
+| Kuşlar | [Forest bird sounds](https://opengameart.org/content/forest-bird-sounds) | CC0 | 2,7 MB |
+| Kuş ve dere ortamı | [Park ambiences](https://opengameart.org/content/park-ambiences) | CC0 | 74-99 MB |
+| Tahta kırılma, düşme | [100 CC0 metal and wood SFX](https://opengameart.org/content/100-cc0-metal-and-wood-sfx) | CC0 | 2 MB |
+
+Boyutlar kaynağınki; kırpılıp tek kanala inince her biri 30-150 KB tutar.
+Aramada çıkan şu kayıtlar CC0 DEĞİL: Benboncan "Cow" (CC BY), arnaud coutancier
+"Sheeps bleating" (CC BY-NC), "Tree Falling (Yo Frankie!)" (CC BY).

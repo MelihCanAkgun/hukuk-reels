@@ -25,8 +25,10 @@ class ChainStep {
 }
 
 /// [good] ürününden [qty] adet için yapılacaklar, ilk işten son ürüne. Son
-/// adım hep [good]; öncekiler yalnız ambarda eksik kalanlar.
+/// adım hep [good]; öncekiler yalnız ambarda eksik kalanlar. Tarifi olmayan
+/// üründe (odun) boştur.
 List<ChainStep> recipeChain(String good, int qty, int Function(String) have) {
+  if (kFarmRecipeById[good] == null) return const [];
   final order = <String>[];
   void visit(String id) {
     if (order.contains(id)) return;

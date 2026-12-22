@@ -782,21 +782,42 @@ class GardenEditController {
 /// Aynı türden komşusuyla boşluksuz birleşenler.
 const _joinKinds = {'cropPlot', 'picketFence', 'hedge'};
 
-/// Mevcut yönü atlayarak ilk sığan yönü bulur.
+/// Mevcut yönü atlayarak ilk sığan yönü bulur. Çit ve çalı dönünce yola ya da
+/// komşusuna birkaç piksel değiyorsa en az kayarak sığar; yoksa dikey yön
+/// sebebi görünmeden atlanırdı.
 GardenItem? nextFittingFacing(
     GardenItem it, GardenVillage village, List<GardenItem> items,
     {required bool winter, Set<String> owned = const {}}) {
+  final slides = it.kind == 'picketFence' || it.kind == 'hedge';
   var dir = it.dir;
   for (var n = 1; n < facingCycle(it.kind).length; n++) {
     dir = nextFacing(it.kind, dir);
     final candidate = it.turned(dir);
-    if (canPlaceGardenItem(candidate, it.x, it.y, village, items,
-        owned: owned, winter: winter)) {
-      return candidate;
+    for (final (dx, dy) in slides ? _turnSlides : const [(0, 0)]) {
+      final x = it.x + dx, y = it.y + dy;
+      if (canPlaceGardenItem(candidate, x, y, village, items,
+          owned: owned, winter: winter)) {
+        return candidate.moved(x, y);
+      }
     }
   }
   return null;
 }
+
+/// Dönen çitin deneyeceği kaymalar, en yakından uzağa.
+const _turnSlideMax = 14;
+final List<(int, int)> _turnSlides = [
+  for (var y = -_turnSlideMax; y <= _turnSlideMax; y++)
+    for (var x = -_turnSlideMax; x <= _turnSlideMax; x++)
+      if (x * x + y * y <= _turnSlideMax * _turnSlideMax) (x, y)
+]..sort((a, b) {
+    final d = a.$1 * a.$1 + a.$2 * a.$2 - b.$1 * b.$1 - b.$2 * b.$2;
+    if (d != 0) return d;
+    // Eşitlikte düz kayma, sonra aşağı/sağa olan: sonuç hep aynı çıksın.
+    final straight = (a.$1 * a.$2).abs() - (b.$1 * b.$2).abs();
+    if (straight != 0) return straight;
+    return b.$2 != a.$2 ? b.$2 - a.$2 : b.$1 - a.$1;
+  });
 
 /// Yan çitler derinliğe, ön ve arka çitler enine uzar.
 List<GardenItem> gardenRow(GardenItem it, List<GardenItem> items) {

@@ -20,6 +20,7 @@ import 'garden_decor_growth.dart';
 import 'garden_extras.dart';
 import 'garden_items.dart';
 import 'garden_land_art.dart';
+import 'garden_land_blend.dart';
 import 'garden_lands.dart';
 import 'garden_look.dart';
 import 'garden_props.dart';
@@ -29,7 +30,8 @@ import 'garden_terrain.dart';
 import 'garden_time.dart';
 import 'garden_village.dart';
 
-export 'garden_cat_art.dart' show CatPose, kCatW, kCatH, kCatFootX;
+export 'garden_cat_art.dart'
+    show CatPose, kCatW, kCatH, kCatFootX, kCatShadowW, kCatSleepShadowW;
 export 'garden_props.dart' show kPlantSize, kBigTreeH, kBigTreeW, kBigTreeCx;
 export 'garden_time.dart';
 
@@ -657,14 +659,27 @@ PixelCanvas paintGardenBackground(GardenLayout l, GardenTime t) {
       _groundColors(t.season).$1);
   paintTerrain(px, l.village, t, oy: l.ground, worldW: l.w);
   if (l.w == kLandWorldW) {
+    // Araziler ortak zeminin üstüne oturur; kenarları o zemine karışır.
+    final vh = l.village.h;
+    final blend = LandBlend(px.c, oy: l.ground, villageH: vh);
+    int seedOf(Rectangle<int> r) => r.left * 31 + r.top;
     for (final land in kGardenLands) {
-      final r = land.rect(l.village.h);
-      final seed = r.left * 31 + r.top;
-
-      paintLandGround(px, land, r, t, oy: l.ground, seed: seed);
-      if (!l.owned.contains(land.id)) {
-        paintLandLocked(px, land, r, t, oy: l.ground, seed: seed);
-      }
+      final r = land.rect(vh);
+      paintLandGround(px, land, r, t,
+          oy: l.ground, seed: seedOf(r), base: false);
+    }
+    blend.apply();
+    paintLandSeams(px, t, oy: l.ground, villageH: vh);
+    bool locked(int col, int row) => kGardenLands
+        .any((o) => o.col == col && o.row == row && !l.owned.contains(o.id));
+    for (final land in kGardenLands) {
+      if (l.owned.contains(land.id)) continue;
+      final r = land.rect(vh);
+      paintLandLocked(px, land, r, t,
+          oy: l.ground,
+          seed: seedOf(r),
+          left: !locked(land.col - 1, land.row),
+          top: !locked(land.col, land.row - 1));
     }
   }
   _fence(px, l, t);
@@ -1147,6 +1162,10 @@ class GardenArt {
           wanted['crop:${job.recipe}:$stage'] =
               (t) => paintCrop(job.recipe, stage, t);
         }
+        for (final (stage, gust) in kCropSwaySets) {
+          wanted[cropSwayKey(job.recipe, stage, gust)] =
+              (t) => paintCropSway(job.recipe, stage, t, gust: gust);
+        }
       }
     }
     for (final queue in state.queues.values) {
@@ -1170,6 +1189,8 @@ class GardenArt {
       wanted['ui:wateringCan'] = (_) => paintFarmUiIcon('wateringCan');
       wanted['buff:scarecrow'] = (t) => paintLook('scarecrow', 0, 0, 1, t);
     }
+    // Kesilen ağacın odunu ambara uçar.
+    wanted['good:wood'] = (_) => paintGoodIcon('wood');
     return ensureExtras(wanted);
   }
 

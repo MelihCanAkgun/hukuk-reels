@@ -21,6 +21,7 @@ import '../../core/widgets/pixel_text.dart';
 import '../garden/garden_growth.dart';
 import '../garden/garden_shop_kinds.dart';
 import '../garden/garden_time.dart';
+import '../garden/garden_wood.dart';
 import 'bag_sheet.dart';
 import 'gold_amount.dart';
 import 'gold_coin.dart';
@@ -452,6 +453,8 @@ class _ShopScreenState extends State<ShopScreen> {
       'upgrade' => '${gardenKind(v)?.label} yükseltildi',
       'collect' => '${gardenKind(v)?.label} hasadı',
       'rush' => '${gardenKind(v)?.label} hızlandırıldı',
+      'cut' => kCutTrees.contains(v) ? 'Ağaç kesme' : 'Temizlik',
+      'craft' => 'Marangoz: ${gardenKind(v)?.label ?? v}',
       'farm' => switch (v) {
           'order' => 'Sipariş teslim edildi',
           'sell' => 'Ambardan satış',

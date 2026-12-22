@@ -15,6 +15,7 @@ import 'package:hukuk_reels/features/garden/garden_lands.dart';
 import 'package:hukuk_reels/features/garden/garden_shop_kinds.dart';
 import 'package:hukuk_reels/features/garden/garden_select_bar.dart';
 import 'package:hukuk_reels/features/farm/farm_rules.dart';
+import 'package:hukuk_reels/features/garden/garden_wood.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _previewEnabled =
@@ -76,7 +77,12 @@ void main() {
 
   test('Her eşyanın kendi anlatımı ve güncel etki yarıçapı var', () {
     final fallback = kindInfo('unknown').pages.first.text;
-    for (final kind in [...kGardenKinds.keys, ...kShopOnlyKinds.keys]) {
+    for (final kind in [
+      ...kGardenKinds.keys,
+      ...kShopOnlyKinds.keys,
+      ...kWoodKinds.keys,
+      ...kCutSpecs.keys
+    ]) {
       final pages = kindInfo(kind, level: 3).pages;
       expect(pages.length, inInclusiveRange(1, 2));
       expect(pages.first.text, isNot(fallback), reason: kind);
@@ -88,6 +94,23 @@ void main() {
         expect(pages.last.text, contains('${auraRadius(kind, 3)} birim'));
       }
     }
+  });
+
+  test('Odun, temizlik ve marangoz bilgisi kural sayılarını izler', () {
+    String text(String kind) => kindInfo(kind).pages.last.text;
+    for (final e in kCutSpecs.entries) {
+      expect(text(e.key), contains('${e.value.xp} aşk puanı'));
+      if (e.value.wood > 0) {
+        expect(text(e.key), contains('${e.value.wood} odun'));
+      }
+      if (e.value.cost > 0) {
+        expect(text(e.key), contains('${e.value.cost} altına'));
+      }
+    }
+    for (final b in kWoodBuilds) {
+      expect(text(b.kind), contains('${b.wood} odun ve ${b.gold} altınla'));
+    }
+    expect(text('bigPine'), isNot(contains('kesersen')));
   });
 
   test('Korkuluk bonusu güncel seviyeyi izler', () {
@@ -145,7 +168,7 @@ void main() {
     await tester.tap(find.text('i'));
     expect(count, 1);
     expect(tester.getSize(find.byType(GardenSelectBar)).height,
-        lessThanOrEqualTo(88));
+        lessThanOrEqualTo(104));
   });
 
   for (final size in [const Size(320, 568), const Size(568, 200)]) {
@@ -187,8 +210,12 @@ void main() {
     });
   }
 
-  test('katalogda 24 rehber var ve sayfalar 1-3 aralığında', () {
+  test('katalogda 28 rehber var ve sayfalar 1-3 aralığında', () {
     const expectedIds = [
+      'clear',
+      'wood',
+      'carpenter',
+      'quickbar',
       'settings',
       'merchant',
       'special_orders',

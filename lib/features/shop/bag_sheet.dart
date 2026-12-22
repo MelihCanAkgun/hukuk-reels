@@ -38,9 +38,17 @@ Future<void> showBag(BuildContext outer,
           ];
           // Aynı tür, görünüm, düzey ve satış değeri tek satırda: "Çit ×4"
           // (KOY/SAT birini işler).
-          final groups = <(String, int, int, bool, int), List<InventoryItem>>{};
+          final groups =
+              <(String, int, int, bool, bool, int), List<InventoryItem>>{};
           for (final i in bag) {
-            (groups[(i.kind, i.variant, i.level, i.free, i.stashDir)] ??= [])
+            (groups[(
+              i.kind,
+              i.variant,
+              i.level,
+              i.free,
+              i.sapling,
+              i.stashDir
+            )] ??= [])
                 .add(i);
           }
           final placed = [
@@ -144,8 +152,10 @@ class _BagRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final back = item.sellBack;
-    // Köyden alınan ağaç zaten büyümüştür: fidan/tohum değil.
-    final grows = kGrowthSpecs.containsKey(item.kind) && !item.free;
+    // Köyden alınan ağaç zaten büyümüştür; kesilen ağacın yerine gelen ise
+    // fidandır.
+    final growth = kGrowthSpecs[item.kind];
+    final grows = growth != null && (!item.free || item.sapling);
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(8),
@@ -157,8 +167,8 @@ class _BagRow extends StatelessWidget {
       child: Row(children: [
         Stack(clipBehavior: Clip.none, children: [
           Container(
-            width: 80,
-            height: 80,
+            width: 66,
+            height: 66,
             decoration: BoxDecoration(
                 color: const Color(0xFFBFE3A0),
                 borderRadius: BorderRadius.circular(4)),
@@ -166,6 +176,8 @@ class _BagRow extends StatelessWidget {
             padding: const EdgeInsets.all(4),
             child: KindSprite(item.kind,
                 variant: item.variant,
+                // Dikilecek ağaç, dikilince görüneceği gibi fidan olarak.
+                stage: grows && growth.stages >= 4 ? 1 : null,
                 dir: item.stashDir,
                 level: item.level,
                 fill: true),
@@ -196,7 +208,7 @@ class _BagRow extends StatelessWidget {
           child: Text(
               grows
                   ? '${gardenKind(item.kind)?.label ?? item.kind} '
-                      '${kGrowthSpecs[item.kind]!.stages >= 4 ? 'fidanı' : 'tohumu'}'
+                      '${growth.stages >= 4 ? 'fidanı' : 'tohumu'}'
                   : gardenKind(item.kind)?.label ?? item.kind,
               style: const TextStyle(
                   fontFamily: _font,
@@ -207,11 +219,11 @@ class _BagRow extends StatelessWidget {
         ),
         if (onPlace != null) ...[
           SizedBox(
-              width: 92, child: woodButton('KOY', onPlace!, primary: true)),
+              width: 82, child: woodButton('KOY', onPlace!, primary: true)),
           const SizedBox(width: 6),
         ],
         SizedBox(
-          width: 92,
+          width: 82,
           child: woodButton(back > 0 ? 'SAT ${formatGold(back)}' : 'KALDIR',
               () async {
             final ok = await showDialog<bool>(

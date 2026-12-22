@@ -200,23 +200,39 @@ class SfxService {
   /// Bahçe kedisi miyavlar; her seferinde perdesi biraz değişir.
   void meow() => _play('miyav', rate: 0.9 + _rng.nextDouble() * 0.25);
 
-  // ── Aşk Bahçesi (tools/garden_sfx.py üretir; bahçe açılınca yüklenir) ──
+  // ── Aşk Bahçesi (tools/garden_sounds.py üretir; bahçe açılınca yüklenir) ──
   bool _gardenLoaded = false;
+  Map<String, double> _gardenMix = const {};
+  final _gardenVoices = GardenVoices();
+  final _gardenClock = Stopwatch()..start();
 
-  /// Bahçe seslerini (efektler ve ortam döngüleri) bir kez yükler.
-  void loadGarden(Iterable<String> names) {
+  /// Bahçe seslerini (efektler, çeşitleri ve ortam döngüleri) bir kez yükler.
+  /// [mix]: seviyesi verilmeden çalınanların varsayılanı; [variants]: bir
+  /// adın kaç ayrı kaydı olduğu (`ad`, `ad_2`, …).
+  void loadGarden(Iterable<String> names,
+      {Map<String, double> mix = const {},
+      Map<String, int> variants = const {},
+      Set<String> tuned = const {}}) {
     if (_gardenLoaded || !kIsWeb) return;
     _gardenLoaded = true;
+    _gardenMix = mix;
+    _gardenVoices
+      ..variants = variants
+      ..tuned = tuned;
     for (final n in names) {
       bridge.sfxLoad(
           n, Uri.base.resolve('assets/assets/sfx/garden/$n.wav').toString());
     }
   }
 
-  /// Bahçe efekti: [gain] karışım seviyesi, [pan] -1 (sol) … 1 (sağ).
-  void garden(String name, {double gain = 1, double pan = 0, double rate = 1}) {
+  /// Bahçe efekti: [gain] karışım seviyesi (boşsa adın kendi seviyesi),
+  /// [pan] -1 (sol) … 1 (sağ).
+  void garden(String name, {double? gain, double pan = 0, double rate = 1}) {
     if (!enabled || !kIsWeb) return;
-    bridge.sfxPlayEx(name, rate, gain, pan);
+    final v = _gardenVoices.next(name, _gardenClock.elapsedMilliseconds);
+    if (v == null) return;
+    bridge.sfxPlayEx(
+        v.file, rate * v.rate, (gain ?? _gardenMix[name] ?? .4) * v.gain, pan);
   }
 
   /// Ortam sesi katmanını [gain]'e [seconds] içinde yumuşakça getirir.
@@ -318,4 +334,46 @@ class SfxService {
   void reflect() => _play('reflect');
   void shrink() => _play('shrink');
   void tick({double rate = 1}) => _play('tick', rate: rate);
+}
+
+/// Bahçe efektlerinin çalınışı: aynı ad her seferinde başka kayıt, biraz
+/// başka perde ve yükseklikte gelir; üst üste binenler birbirini boğmaz.
+class GardenVoices {
+  GardenVoices([Random? rng]) : _rng = rng ?? Random();
+
+  final Random _rng;
+
+  Map<String, int> variants = const {};
+
+  /// Ezgili sesler: aralıkları bozulmasın diye perdeleri oynatılmaz.
+  Set<String> tuned = const {};
+
+  final _last = <String, int>{};
+  final _at = <String, int>{};
+  final _recent = <int>[];
+
+  /// Aynı ad bu kadar ms içinde yeniden istenirse tek ses sayılır.
+  static const minGap = 35;
+  static const _crowd = 180;
+
+  ({String file, double gain, double rate})? next(String name, int nowMs) {
+    final before = _at[name];
+    if (before != null && nowMs - before < minGap) return null;
+    _at[name] = nowMs;
+    _recent.removeWhere((t) => nowMs - t > _crowd);
+    final gain = (.93 + _rng.nextDouble() * .1) / (1 + .55 * _recent.length);
+    _recent.add(nowMs);
+    final n = variants[name] ?? 1;
+    var i = 0;
+    if (n > 1) {
+      final last = _last[name];
+      i = last == null ? _rng.nextInt(n) : (last + 1 + _rng.nextInt(n - 1)) % n;
+      _last[name] = i;
+    }
+    return (
+      file: i == 0 ? name : '${name}_${i + 1}',
+      gain: gain,
+      rate: tuned.contains(name) ? 1 : .975 + _rng.nextDouble() * .05,
+    );
+  }
 }

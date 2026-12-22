@@ -6,6 +6,7 @@ import 'package:hukuk_reels/features/farm/farm_rules.dart';
 import 'package:hukuk_reels/features/farm/farm_settings.dart';
 import 'package:hukuk_reels/features/farm/farm_state.dart';
 import 'package:hukuk_reels/features/garden/garden_time.dart';
+import 'package:hukuk_reels/features/garden/garden_wood.dart';
 import 'package:hukuk_reels/features/garden/garden_progress_api.dart';
 import 'package:hukuk_reels/features/shop/shop_contract.dart';
 import 'package:flutter/material.dart';
@@ -221,6 +222,12 @@ void main() {
           findsOneWidget);
       expect(
           findGold('55 altın eksik'), n == 10 ? findsOneWidget : findsNothing);
+    }
+  });
+
+  test('marangoz yapıları pazarda satılmaz', () {
+    for (final i in kShopItems) {
+      expect(kWoodKinds, isNot(contains(i.kind)));
     }
   });
 

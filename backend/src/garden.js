@@ -6,6 +6,7 @@
 import {checkLand, landAt, collectorMul} from './lands.js';
 import {VILLAGE_ITEMS} from './village.js';
 import {batch, listPlants, waterPlant, SHOP_ITEMS} from './wallet.js';
+import {cut} from './cut.js';
 import {listObstacles, spawnObstacle, clearObstacle} from './obstacles.js';
 
 const UID_RE = /^[a-z0-9-]{1,48}$/;
@@ -127,6 +128,7 @@ export async function gardenRoute(env, player, url, method, data) {
   }
 
   if (path === '/garden/water' && method === 'POST') return waterPlant(env, player, data);
+  if (path === '/garden/cut' && method === 'POST') return cut(env, player, data);
   if (path === '/garden/obstacle/spawn' && method === 'POST') return spawnObstacle(env, player, data);
   if (path === '/garden/obstacle/clear' && method === 'POST') return clearObstacle(env, player, data);
 

@@ -18,6 +18,7 @@ import 'package:hukuk_reels/features/farm/farm_visitor_sheet.dart';
 import 'package:hukuk_reels/features/garden/garden_alerts.dart';
 import 'package:hukuk_reels/features/garden/garden_farm_life_art.dart';
 import 'package:hukuk_reels/features/garden/garden_time.dart';
+import 'package:hukuk_reels/features/garden/garden_wood.dart';
 import 'package:hukuk_reels/features/guide/guide_book.dart';
 import 'package:hukuk_reels/features/guide/guide_overlay.dart';
 import 'package:hukuk_reels/features/guide/guide_store.dart';
@@ -105,7 +106,9 @@ void main() {
           for (final g in kFarmGoods) FarmIcon(g.id).build(c),
           for (final id in const [
             'settings', 'merchant', 'guide', 'orders', 'coin', 'heart', //
-            'clock', 'hammer', 'seedBag', 'chest', 'water', 'balloon', 'barn'
+            'clock', 'hammer', 'seedBag', 'chest', 'water', 'balloon',
+            'barn', //
+            'axe'
           ])
             FarmUiIcon(id).build(c),
           for (final kind in kFarmBuildings) KindSprite(kind).build(c),
@@ -121,7 +124,9 @@ void main() {
     int none(String _) => 0;
 
     test('her ürünün zinciri kapanır ve sonuncu adım üründür', () {
+      expect(recipeChain(kWood, 2, none), isEmpty); // tarifi yok
       for (final g in kFarmGoods) {
+        if (g.id == kWood) continue;
         final steps = recipeChain(g.id, 2, none);
         expect(steps.last.recipe.output, g.id);
         final done = <String>{};

@@ -13,6 +13,7 @@ import 'package:hukuk_reels/features/farm/farm_rules.dart';
 import 'package:hukuk_reels/features/farm/farm_state.dart';
 import 'package:hukuk_reels/features/farm/farm_store_sheet.dart';
 import 'package:hukuk_reels/features/farm/farm_visitor_sheet.dart';
+import 'package:hukuk_reels/features/garden/garden_wood.dart';
 import 'package:hukuk_reels/features/garden/garden_farm_life_art.dart'
     show visitorPortrait;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -313,6 +314,36 @@ void main() {
     expect(find.byType(BottomSheet), findsNothing);
   });
 
+  testWidgets('Ambar: odun yer kaplamaz, satılır, marangoza götürür',
+      (t) async {
+    var visits = 0;
+    final c = await setup(
+        t, const FarmState(loaded: true, goods: {'wheat': 4, kWood: 1200}));
+    unawaited(showFarmStoreSheet(c, onCarpenter: () => visits++));
+    await t.pumpAndSettle();
+    expect(find.text('Dolu: 4/$kStoreBase'), findsOneWidget);
+    expect(find.text('1200 odun'), findsOneWidget);
+    expect(find.text('Yer kaplamaz'), findsOneWidget);
+    await t.tap(find.text('1200 odun'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Hepsi'));
+    await t.pump();
+    expect(find.text('999'), findsOneWidget); // tek satışın sunucu sınırı
+    await t.ensureVisible(find.text('Marangoz'));
+    await t.tap(find.text('Marangoz'));
+    await t.pumpAndSettle();
+    expect(visits, 1);
+    expect(find.byType(BottomSheet), findsNothing);
+
+    // Yalnız odun varken ambar boş sayılır; geçiş verilmezse düğme yoktur.
+    store.debugSet(const FarmState(loaded: true, goods: {kWood: 3}));
+    unawaited(showFarmStoreSheet(c));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Ambar boş'), findsOneWidget);
+    expect(find.text('3 odun'), findsOneWidget);
+    expect(find.text('Marangoz'), findsNothing);
+  });
+
   testWidgets('Siparişler: hazır olan, eksik yapı, sayaç, geri çevirme',
       (t) async {
     final c = await setup(
@@ -420,6 +451,7 @@ void main() {
     expect(farmClock(80 * _min + 5000), '1:20:05');
     expect(farmClock(9000), '00:09');
     for (final g in kFarmGoods) {
+      if (g.id == kWood) continue; // ağaçtan gelir, tarifi yok
       expect(farmGoodSource(g.id), startsWith('${g.label}: '));
     }
   });

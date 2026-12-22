@@ -16,62 +16,153 @@ class GardenAudio {
 
   static const _fxLevel = 1.4, _ambLevel = .6;
 
-  /// Efekt seviyeleri (0..1, dosya seviyesine çarpan).
+  /// Efekt seviyeleri (0..1). Dosyaların hepsi kulağa aynı yükseklikte
+  /// üretilir (tools/garden_sounds.py); dengeyi yalnız bu tablo kurar.
   static const mix = <String, double>{
-    'meow1': .6,
-    'meow2': .6,
-    'meow3': .6,
-    'purr': .55,
-    'step_snow1': .16,
-    'step_snow2': .16,
-    'step_snow3': .16,
-    'step_snow4': .16,
+    // Arayüz: en kısık
+    'place_snap': .12,
+    'settings_tap': .12,
+    'ui_tick': .12,
+    'ui_pop': .1,
+    // Adımlar
+    'step_snow1': .14,
+    'step_snow2': .14,
+    'step_snow3': .14,
+    'step_snow4': .14,
     'step_grass1': .12,
     'step_grass2': .12,
     'step_grass3': .12,
     'step_grass4': .12,
-    'knock_house': .55,
-    'knock_door': .5,
-    'pine_rustle': .5,
-    'tree_rustle': .45,
-    'bush_rustle': .42,
-    'lamp_tink': .38,
-    'snow_poof': .42,
-    'ice_tap': .45,
-    'water_plop': .45,
-    'sign_creak': .42,
-    'fence_tap': .42,
-    'bulbs_twinkle': .34,
-    'soil_dig': .42,
-    'string_pluck': .4,
-    'bee_buzz': .26,
-    'hive_buzz': .38,
-    'bird_chirp': .32,
-    'duck_quack': .34,
-    'squirrel_chitter': .3,
-    'bunny_hop': .32,
-    'owl_hoot': .28,
-    'gift_sparkle': .36,
-    'heart_pop': .36,
-    'rain_patter': .3,
-    'hammer_tap': .2,
-    'build_done': .36,
-    'duckling_peep': .28,
-    'hedgehog_sniff': .3,
-    'frog_croak': .3,
-    'fish_splash': .3,
-    'well_bucket': .45,
-    'chimney_puff': .36,
+    // Ödül ve olay: biraz önde, hepsi aynı kalimba
+    'heart_pop': .46,
+    'gift_sparkle': .5,
+    'bulbs_twinkle': .46,
+    'build_done': .5,
+    'cake_ding': .46,
+    'season_chime': .5,
     'door_bell': .38,
-    'cow_moo': .34,
-    'sheep_baa': .3,
-    'merchant_bell': .34,
-    'coins_pay': .34,
-    'cake_ding': .34,
-    'season_chime': .36,
-    'place_snap': .16,
-    'settings_tap': .22,
+    'merchant_bell': .38,
+    'coins_pay': .46,
+    // Dünya
+    'fence_tap': .42,
+    'knock_house': .42,
+    'knock_door': .42,
+    'tree_rustle': .36,
+    'bush_rustle': .36,
+    'pine_rustle': .36,
+    'snow_poof': .36,
+    'soil_dig': .42,
+    'lamp_tink': .36,
+    'ice_tap': .42,
+    'water_plop': .42,
+    'fish_splash': .36,
+    'well_bucket': .42,
+    'rain_patter': .36,
+    'sign_creak': .42,
+    'string_pluck': .36,
+    'hammer_tap': .24,
+    'chimney_puff': .36,
+    'bunny_hop': .32,
+    'meow1': .5,
+    'meow2': .5,
+    'meow3': .5,
+    'purr': .46,
+    'cow_moo': .32,
+    'sheep_baa': .32,
+    'duck_quack': .32,
+    'duckling_peep': .32,
+    'frog_croak': .32,
+    'owl_hoot': .32,
+    'squirrel_chitter': .32,
+    'hedgehog_sniff': .32,
+    'bird_chirp': .32,
+    'bee_buzz': .24,
+    'hive_buzz': .32,
+    'axe_hit': .52,
+    'tree_fall': .52,
+    'wood_drop': .42,
+    'pick_hit': .52,
+    'rock_break': .52,
+    'pluck': .42,
+    'feed_pour': .42,
+    'eat_munch': .42,
+    'craft_saw': .42,
   };
+
+  /// Birden çok kaydı olanlar: `ad`, `ad_2`, `ad_3`… Sık duyulan ses art
+  /// arda aynı kayıtla gelmez (SfxService seçer).
+  static const variants = <String, int>{
+    'fence_tap': 4,
+    'knock_house': 2,
+    'knock_door': 2,
+    'tree_rustle': 3,
+    'bush_rustle': 4,
+    'pine_rustle': 2,
+    'snow_poof': 2,
+    'soil_dig': 4,
+    'lamp_tink': 2,
+    'ice_tap': 3,
+    'water_plop': 4,
+    'fish_splash': 2,
+    'rain_patter': 2,
+    'sign_creak': 3,
+    'string_pluck': 3,
+    'hammer_tap': 3,
+    'chimney_puff': 2,
+    'bunny_hop': 2,
+    'cow_moo': 2,
+    'sheep_baa': 2,
+    'duck_quack': 2,
+    'duckling_peep': 2,
+    'frog_croak': 2,
+    'owl_hoot': 2,
+    'squirrel_chitter': 2,
+    'hedgehog_sniff': 2,
+    'bird_chirp': 4,
+    'bee_buzz': 2,
+    'heart_pop': 3,
+    'gift_sparkle': 2,
+    'bulbs_twinkle': 3,
+    'build_done': 2,
+    'door_bell': 2,
+    'coins_pay': 3,
+    'place_snap': 3,
+    'settings_tap': 2,
+    'ui_tick': 3,
+    'ui_pop': 3,
+    'axe_hit': 3,
+    'wood_drop': 3,
+    'pick_hit': 3,
+    'rock_break': 2,
+    'pluck': 3,
+    'feed_pour': 2,
+    'eat_munch': 3,
+    'craft_saw': 2,
+  };
+
+  /// Ezgili sesler (sol pentatonik): perdeleri rastgele oynatılmaz.
+  static const tuned = {
+    'heart_pop',
+    'gift_sparkle',
+    'bulbs_twinkle',
+    'build_done',
+    'cake_ding',
+    'season_chime',
+    'door_bell',
+    'merchant_bell',
+  };
+
+  /// Ortamı kısmayan küçük arayüz sesleri.
+  static const _quiet = {'ui_tick', 'ui_pop', 'settings_tap', 'place_snap'};
+
+  /// `assets/sfx/garden/` içindeki bütün dosyaların adları.
+  static List<String> get files => [
+        for (final n in mix.keys) ...[
+          n,
+          for (var i = 2; i <= (variants[n] ?? 1); i++) '${n}_$i',
+        ],
+        ...ambients,
+      ];
 
   static const ambients = [
     'amb_air',
@@ -96,7 +187,10 @@ class GardenAudio {
   /// Tipi şiddeti 0..1: rüzgâr uğultusu yükselir.
   double storm = 0;
 
-  void load() => SfxService.instance.loadGarden([...mix.keys, ...ambients]);
+  void load() => SfxService.instance.loadGarden(files,
+      mix: {for (final e in mix.entries) e.key: e.value * _fxLevel},
+      variants: variants,
+      tuned: tuned);
 
   /// [x], [y]: sesin dünyadaki yeri (sağ-sol ve uzaklık için).
   void play(String name,
@@ -121,7 +215,7 @@ class GardenAudio {
     }
     SfxService.instance.garden(name,
         gain: (mix[name] ?? .4) * _fxLevel * gain * dist, pan: pan, rate: rate);
-    if (duck) SfxService.instance.duck(.7, .6);
+    if (duck && !_quiet.contains(name)) SfxService.instance.duck(.7, .6);
   }
 
   /// Hafif rastgele perde: aynı ses her seferinde birebir aynı duyulmasın.

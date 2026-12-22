@@ -6,6 +6,7 @@ import 'package:hukuk_reels/features/farm/farm_rules.dart';
 import 'package:hukuk_reels/features/garden/garden_shop_kinds.dart';
 import 'package:hukuk_reels/features/garden/garden_wood.dart';
 import 'package:hukuk_reels/features/shop/shop_catalog.dart';
+import 'package:hukuk_reels/features/shop/shop_contract.dart';
 
 void main() {
   test('Kesme, temizlik ve marangoz kuralları Worker ile aynı', () async {
@@ -15,7 +16,8 @@ void main() {
       '''
 import * as w from './backend/src/wood.js';
 console.log(JSON.stringify({trees: [...w.CUT_TREES], cut: w.CUT_SPECS,
-  noRoom: [...w.NO_ROOM], builds: w.WOOD_BUILDS, prices: w.WOOD_BUILDS.map(w.woodPrice)}));
+  noRoom: [...w.NO_ROOM], builds: w.WOOD_BUILDS, prices: w.WOOD_BUILDS.map(w.woodPrice),
+  woodParts: [...w.WOOD_BUILDS.map(b => b[0]), 'oak'].map(w.woodPart)}));
 '''
     ]);
     expect(r.exitCode, 0, reason: '${r.stderr}');
@@ -30,7 +32,16 @@ console.log(JSON.stringify({trees: [...w.CUT_TREES], cut: w.CUT_SPECS,
         for (final b in kWoodBuilds) [b.kind, b.wood, b.gold, b.unlock, b.limit]
       ],
       'prices': [for (final b in kWoodBuilds) b.price],
+      'woodParts': [for (final b in kWoodBuilds) b.wood * kWoodWorth, 0],
     });
+  });
+
+  test('Marangoz işi geri satılınca kâr bırakmaz', () {
+    for (final b in kWoodBuilds) {
+      final item = InventoryItem(
+          id: 1, kind: b.kind, variant: 0, price: b.price, boughtBy: 1, at: 0);
+      expect(item.sellBack, (b.gold * kSellBack).round(), reason: b.kind);
+    }
   });
 
   test('Kurallar bahçeyle tutarlı', () {

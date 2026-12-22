@@ -258,7 +258,10 @@ _SeasonPal _palFor(GardenSeason s) => switch (s) {
 
 /// Dikdörtgen sınırlarına kırpılmış hızlı piksel fırçası (yerel 0..w, 0..h).
 class _LandBrush {
-  _LandBrush(this.px, this.ox, this.oy, this.w, this.h);
+  _LandBrush(this.px, this.ox, this.oy, this.w, this.h, {this.bare = false});
+
+  /// Kendi tabanı yok: yamalar sol kenarda kesilmez (kenarı LandBlend karıştırır).
+  final bool bare;
 
   final GPx px;
   final int ox, oy, w, h;
@@ -344,7 +347,7 @@ class _LandBrush {
     final padR = feather + max(rx, ry) * warp + 2;
     final y0 = max(0, (cy - ry - padR).floor());
     final y1 = min(h - 1, (cy + ry + padR).ceil());
-    final xMin = max(minX, (cx - rx - padR).floor());
+    final xMin = max(bare ? 0 : minX, (cx - rx - padR).floor());
     final xMax = min(w - 1, (cx + rx + padR).ceil());
     if (xMin > xMax || y0 > y1) return;
 
@@ -409,23 +412,25 @@ int _landSeed(GardenLand land, int seed, int salt) =>
 
 /// Arazinin zemini (sahipli ya da değil, her zaman çizilir). [rect]: köy
 /// koordinatı; [oy]: köy y = 0'ın tuvaldeki satırı (arka planda zemin
-/// çizgisi, paintTerrain'deki `oy` ile aynı). Kenar geçişi: köyle birleştiği
-/// sol kenar yumuşak (çim dokusu kesintisiz) olsun.
+/// çizgisi, paintTerrain'deki `oy` ile aynı). [base] kapalıysa düz çim tabanı
+/// çizilmez: bahçede bütün araziler paintTerrain'in sürekli zeminine oturur,
+/// kenarlarını LandBlend karıştırır.
 void paintLandGround(GPx px, GardenLand land, Rectangle<int> rect, GardenTime t,
-    {required int oy, required int seed}) {
+    {required int oy, required int seed, bool base = true}) {
   final w = rect.width;
   final h = rect.height;
   if (w <= 0 || h <= 0) return;
 
-  final b = _LandBrush(px, rect.left, oy + rect.top, w, h);
+  final b = _LandBrush(px, rect.left, oy + rect.top, w, h, bare: !base);
   final pal = _palFor(t.season);
   final rng = Random(_landSeed(land, seed, 11));
   final winter = t.winter;
 
   // 1. Köy zeminiyle birebir aynı temel zemin rengi + Bayer noktalamalı doku.
-  final baseCol = winter ? pal.g3 : pal.g2;
-  b.r(0, 0, w, h, baseCol);
-  _paintBaseUndulation(b, pal, rng, winter);
+  if (base) {
+    b.r(0, 0, w, h, winter ? pal.g3 : pal.g2);
+    _paintBaseUndulation(b, pal, rng, winter);
+  }
 
   // 2. Araziye özgü karakter (sol kenardan yumuşakçe içeri başlar).
   switch (land.perk) {
@@ -822,8 +827,15 @@ void _paintCreekGround(
     return baseX + sin(fy * pi * 2.2 + phase) * amp + sin(fy * pi * 5.0) * 1.6;
   }
 
+  // Dere arazinin içinde, taşların arasındaki bir kaynaktan doğar; komşu
+  // arazinin sınırında kesilmiş gibi durmaz.
+  final spring = min(30, b.h ~/ 5);
+  final sx0 = creekCenter(spring);
+  b.ditherPatch(sx0, spring + 1.0, 10, 7, winter ? pal.g2 : pal.o2,
+      phase: phase, warp: .2, feather: 2.6);
+
   // 1. Organik nemli dere kıyısı çimi (kışın kabarmış kar kıyısı).
-  for (var y = 0; y < b.h; y++) {
+  for (var y = spring; y < b.h; y++) {
     final cx = creekCenter(y);
     final halfW = 1.7 + 0.75 * sin(y * 0.09 + phase);
     final outer = halfW + 4.0 + sin(y * 0.21) * 1.2;
@@ -848,7 +860,7 @@ void _paintCreekGround(
   }
 
   // 2. Dere suyu (2..5 px genişlik) veya kışın belirgin donmuş buz şeridi.
-  for (var y = 0; y < b.h; y++) {
+  for (var y = spring; y < b.h; y++) {
     final cx = creekCenter(y);
     final wPx = (3.4 + 1.3 * sin(y * 0.08 + phase)).round().clamp(2, 5).toInt();
     final x0 = (cx - wPx * 0.5).round();
@@ -897,8 +909,15 @@ void _paintCreekGround(
     }
   }
 
+  b.ellipse(sx0, spring + .5, 5.4, 3.6, winter ? _iceRim : _waterEdge);
+  b.ellipse(sx0, spring + .5, 4.2, 2.5, winter ? _iceBase : _waterMid);
+  b.r(sx0.round() - 2, spring - 1, 3, 1, winter ? _iceHi : _waterHi);
+  _paintRock(b, sx0.round() - 8, spring - 4, 6, 4, winter);
+  _paintRock(b, sx0.round() - 2, spring - 6, 7, 4, winter);
+  _paintRock(b, sx0.round() + 5, spring - 2, 4, 3, winter);
+
   // 3. Dere kenarı taşları ve sazlık öbekleri.
-  for (var y = 7; y < b.h - 7; y += 9 + rng.nextInt(6)) {
+  for (var y = spring + 9; y < b.h - 7; y += 9 + rng.nextInt(6)) {
     final cx = creekCenter(y);
     final sideSign = rng.nextBool() ? -1 : 1;
     final sx = (cx + sideSign * (3.6 + rng.nextDouble() * 3.2)).round();
@@ -924,7 +943,7 @@ void _paintCreekGround(
 
   // 4. Mevsimsel kıyı süsleri.
   if (season == GardenSeason.spring) {
-    for (var y = 12; y < b.h - 10; y += 15) {
+    for (var y = spring + 8; y < b.h - 10; y += 15) {
       final cx = creekCenter(y);
       final fx = (cx - 6 - rng.nextInt(4)).round();
       b.p(fx, y, const Color(0xFF94C8FF));
@@ -933,7 +952,7 @@ void _paintCreekGround(
     }
   } else if (season == GardenSeason.autumn) {
     const leafCols = [Color(0xFFE08A2E), Color(0xFFC9452A), Color(0xFFF2B33A)];
-    for (var y = 10; y < b.h - 8; y += 11) {
+    for (var y = spring + 8; y < b.h - 8; y += 11) {
       final cx = creekCenter(y);
       final side = rng.nextBool() ? -1 : 1;
       final lx = (cx + side * (5 + rng.nextInt(6))).round();
@@ -1125,7 +1144,12 @@ void _paintBlossomGround(
 ) {
   final winter = season == GardenSeason.winter;
 
-  // Yumuşak yamaç ton geçişi.
+  // Yumuşak yamaç ton geçişi (köy zemininde önce bir ara halka).
+  if (b.bare) {
+    b.ditherPatch(
+        b.w * .54, b.h * .48, b.w * .5, b.h * .43, winter ? pal.g3 : pal.g2,
+        phase: 1.1, warp: 0.22, feather: 7.0);
+  }
   b.ditherPatch(
       b.w * .54, b.h * .48, b.w * .42, b.h * .36, winter ? pal.g2 : pal.g3,
       phase: 1.1, warp: 0.22, feather: 5.0, minX: 8);
@@ -1260,13 +1284,57 @@ void _paintGroundMicroDetails(
   }
 }
 
+/// Arazi sınırlarının iki yanına serpilen ot öbekleri, taşlar ve çiçekler:
+/// geçiş bandı boş kalmaz, göz sınırı aramaz.
+void paintLandSeams(GPx px, GardenTime t,
+    {required int oy, required int villageH}) {
+  final b = _LandBrush(px, 0, oy, kLandWorldW, villageH);
+  final pal = _palFor(t.season);
+  final rng = Random(villageH * 7 + 5);
+  void scatter(int x, int y) {
+    final kind = rng.nextInt(12), shape = rng.nextInt(3), pick = rng.nextInt(3);
+    if (kind == 0) {
+      _paintRock(b, x, y, 4 + pick % 2, 3, t.winter);
+    } else if (t.winter) {
+      if (kind < 5) {
+        b.p(x, y, pal.weedMd);
+        b.p(x, y - 1, pal.weedLt);
+      } else {
+        b.r(x, y, 3, 1, pal.g1);
+        b.r(x + 1, y - 1, 2, 1, pal.g4);
+      }
+    } else if (kind < 4) {
+      final col = t.season == GardenSeason.autumn
+          ? const [Color(0xFFE08A2E), Color(0xFFC9452A), Color(0xFFF2B33A)]
+          : const [_white, Color(0xFFFFE27A), Color(0xFFFFB3D1)];
+      b.p(x, y + 1, pal.g0);
+      b.p(x, y, col[pick]);
+      b.p(x + 1, y, col[pick]);
+    } else {
+      _paintGrassTuft(b, x, y, pal.g0, pal.g3, pal.g4, shape);
+    }
+  }
+
+  for (final x in const [kLandBaseW, kLandBaseW + kLandColW]) {
+    for (var y = 6; y < villageH - 4; y += 5 + rng.nextInt(6)) {
+      scatter(x + rng.nextInt(29) - 14, y);
+    }
+  }
+  for (final y in const [kLandRow1, kLandRow2]) {
+    for (var x = kLandBaseW + 6; x < kLandWorldW - 6; x += 5 + rng.nextInt(6)) {
+      scatter(x, y + rng.nextInt(25) - 12);
+    }
+  }
+}
+
 // ── Kilitli arazi örtüsü (paintLandLocked) ──
 
 /// Kilitli arazinin örtüsü: zeminin üstüne sık çalı/yabani ot, hafif sis,
 /// kenarda kazıklar ve ip (sınır belli olsun). Mevsime uygun (kışın karlı
-/// çalılar). Ortası tabela için boş kalabilir.
+/// çalılar). Ortası tabela için boş kalabilir. [left]/[top]: o kenarda çit
+/// çizilsin mi (bitişikteki kilitli arazinin çiti yetiyorsa çizilmez).
 void paintLandLocked(GPx px, GardenLand land, Rectangle<int> rect, GardenTime t,
-    {required int oy, required int seed}) {
+    {required int oy, required int seed, bool left = true, bool top = true}) {
   final w = rect.width;
   final h = rect.height;
   if (w <= 0 || h <= 0) return;
@@ -1305,10 +1373,13 @@ void paintLandLocked(GPx px, GardenLand land, Rectangle<int> rect, GardenTime t,
   final leftX = margin;
   final rightX = w - margin - 3;
 
-  final xStakes = _stakePositions(leftX, rightX, 26);
-  final yStakes = _stakePositions(topY, botY, 26);
+  final fence = Random(_landSeed(land, seed, 53));
+  List<_Stake> row(int y) => _wobble(
+      [for (final x in _stakePositions(leftX, rightX, 26)) (x, y)], fence, 0);
+  List<_Stake> column(int x, int dx) => _wobble(
+      [for (final y in _stakePositions(topY, botY, 26)) (x, y)], fence, dx);
 
-  _paintHorizFence(b, xStakes, topY, winter);
+  if (top) _paintHorizFence(b, row(topY), winter);
 
   // 3. Yabani uzun otlar ve sık çalılar (köşelerde yoğun, ortada tabela boş).
   final props = <({int y, bool bush, int x, int size, int varIdx})>[];
@@ -1375,9 +1446,9 @@ void paintLandLocked(GPx px, GardenLand land, Rectangle<int> rect, GardenTime t,
   }
 
   // 4. Sol, sağ ve alt kenar kazıkları ve aralarındaki ipler.
-  _paintVertFence(b, leftX, yStakes, winter);
-  _paintVertFence(b, rightX, yStakes, winter);
-  _paintHorizFence(b, xStakes, botY, winter);
+  if (left) _paintVertFence(b, column(leftX, 1), winter);
+  _paintVertFence(b, column(rightX, -1), winter);
+  _paintHorizFence(b, row(botY), winter);
 }
 
 List<int> _stakePositions(int a, int b, int step) {
@@ -1387,6 +1458,24 @@ List<int> _stakePositions(int a, int b, int step) {
     for (var i = 0; i < count; i++) (a + (b - a) * i / (count - 1)).round(),
   ];
 }
+
+/// Çitin kazıkları cetvelle dizilmiş gibi durmasın: her biri biraz oynar.
+/// Kimi aralığın ipi düşmüştür ([gapAfter]).
+typedef _Stake = ({int x, int y, bool gapAfter});
+
+/// [dx]: dikey çitte kazıkların kayacağı yön (arazinin içine doğru); yatay
+/// çitte 0. Köşe kazıkları yerinde kalır.
+List<_Stake> _wobble(List<(int, int)> at, Random rng, int dx) => [
+      for (final (i, (x, y)) in at.indexed)
+        () {
+          final corner = i == 0 || i == at.length - 1, k = rng.nextInt(4);
+          return (
+            x: corner ? x : x + dx * k,
+            y: corner || dx != 0 ? y : y + k - 2,
+            gapAfter: i > 0 && i < at.length - 2 && rng.nextInt(3) == 0,
+          );
+        }()
+    ];
 
 void _paintStake(_LandBrush b, int x, int baseY, bool winter) {
   b.shadowR(x, baseY + 1, 4, 1, 0x42);
@@ -1403,40 +1492,42 @@ void _paintStake(_LandBrush b, int x, int baseY, bool winter) {
   }
 }
 
-void _paintHorizFence(_LandBrush b, List<int> xs, int baseY, bool winter) {
-  for (var i = 0; i + 1 < xs.length; i++) {
-    final x0 = xs[i] + 1;
-    final x1 = xs[i + 1] + 1;
-    final span = max(1, x1 - x0);
-    for (var x = x0; x <= x1; x++) {
-      final f = (x - x0) / span;
-      final sag = (sin(pi * f) * 2.1).round();
-      final ry = baseY - 5 + sag;
+void _paintHorizFence(_LandBrush b, List<_Stake> stakes, bool winter) {
+  for (var i = 0; i + 1 < stakes.length; i++) {
+    final a = stakes[i], z = stakes[i + 1];
+    if (a.gapAfter) continue;
+    final span = max(1, z.x - a.x);
+    for (var x = a.x + 1; x <= z.x + 1; x++) {
+      final f = (x - a.x - 1) / span;
+      final ry =
+          (a.y + (z.y - a.y) * f).round() - 5 + (sin(pi * f) * 2.1).round();
       b.p(x, ry, _ropeHi);
       b.p(x, ry + 1, _ropeDk);
       if (winter && x % 5 == 0) b.p(x, ry - 1, _snow);
     }
   }
-  for (final x in xs) {
-    _paintStake(b, x, baseY, winter);
-    b.r(x, baseY - 5, 3, 1, _ropeMid);
-    b.p(x, baseY - 5, _ropeHi);
+  for (final s in stakes) {
+    _paintStake(b, s.x, s.y, winter);
+    b.r(s.x, s.y - 5, 3, 1, _ropeMid);
+    b.p(s.x, s.y - 5, _ropeHi);
   }
 }
 
-void _paintVertFence(_LandBrush b, int x, List<int> ys, bool winter) {
-  for (var i = 0; i + 1 < ys.length; i++) {
-    final y0 = ys[i] - 5;
-    final y1 = ys[i + 1] - 5;
-    for (var y = y0; y <= y1; y++) {
-      final sway = ((y - y0) % 7 == 3) ? 1 : 0;
-      b.p(x + 1 + sway, y, _ropeHi);
-      b.p(x + 2 + sway, y, _ropeDk);
+void _paintVertFence(_LandBrush b, List<_Stake> stakes, bool winter) {
+  for (var i = 0; i + 1 < stakes.length; i++) {
+    final a = stakes[i], z = stakes[i + 1];
+    if (a.gapAfter) continue;
+    final span = max(1, z.y - a.y);
+    for (var y = a.y; y <= z.y; y++) {
+      final x = (a.x + (z.x - a.x) * (y - a.y) / span).round() +
+          ((y - a.y) % 7 == 3 ? 1 : 0);
+      b.p(x + 1, y - 5, _ropeHi);
+      b.p(x + 2, y - 5, _ropeDk);
     }
   }
-  for (final y in ys) {
-    _paintStake(b, x, y, winter);
-    b.r(x, y - 5, 3, 1, _ropeMid);
+  for (final s in stakes) {
+    _paintStake(b, s.x, s.y, winter);
+    b.r(s.x, s.y - 5, 3, 1, _ropeMid);
   }
 }
 

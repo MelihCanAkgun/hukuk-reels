@@ -1,6 +1,8 @@
 import {checkLand, collectorMul, itemLand, ownedLands, positionSQL} from './lands.js';
 import {FARM_KIND_UNLOCK, FARM_BUILDINGS, farmKindLimit} from './farm_rules.js';
 import {gardenContext, placementSQL} from './progress.js';
+import {craft} from './craft.js';
+import {woodPart} from './wood.js';
 // Ortak kumbara, market, çanta ve bitki sulama. Bakiye wallet_ledger'daki
 // delta toplamıdır; satın alma bakiyeyi tek deyimde denetler (eksiye düşmez).
 // Tablolar Dart'takiyle aynı olmalı (test/wallet.test.js eşitliği denetler).
@@ -167,12 +169,15 @@ async function earnedToday(env, player, day) {
     `SELECT COALESCE(SUM(delta), 0) AS g FROM wallet_ledger
      WHERE player = ? AND day = ? AND reason LIKE 'earn:%' AND reason <> 'earn:daily'`).bind(player, day).first()).g;
 }
-const itemJson = r => ({id: r.id, kind: r.kind, variant: r.variant, price: r.price, bought_by: r.bought_by, at: r.at,
+// free: 0 satın alınmış ya da marangozda yapılmış, 1 köyden gelen (tam boy), 2 kesilen
+// ağacın fidanı (bedava ama dikilince sulanıp büyür). İstemci fidanı `sapling` ile ayırır.
+const FULL_GROWN = 1;
+export const itemJson = r => ({id: r.id, kind: r.kind, variant: r.variant, price: r.price, bought_by: r.bought_by, at: r.at,
   placed_uid: r.placed_uid, level: r.level || 1, upgrade_until: r.upgrade_until || null,
   upgrade_by: r.upgrade_until ? (r.upgrade_by || null) : null, collected_at: r.collected_at ?? null,
   ...(r.stash_dir ? {stash_dir: r.stash_dir} : {}),
-  ...(r.free ? {free: true} : {})});
-const INV_COLS = 'id, kind, variant, price, bought_by, at, placed_uid, level, upgrade_until, upgrade_by, collected_at, free, stash_dir';
+  ...(r.free ? {free: true} : {}), ...(r.free > FULL_GROWN ? {sapling: true} : {})});
+export const INV_COLS = 'id, kind, variant, price, bought_by, at, placed_uid, level, upgrade_until, upgrade_by, collected_at, free, stash_dir';
 
 // ---- Yükseltmeler (Clash of Clans usulü) ----
 /** Yükseltilebilen türler (istemcideki kUpgradableKinds ile aynı). */
@@ -361,9 +366,10 @@ async function sell(env, player, data) {
   return {gold: await gold(env), refund: refundOf(row)};
 }
 
-// Sahiplenilen köy eşyası bedavaydı: yalnız yükseltmelere harcananın yarısı döner.
+// Sahiplenilen köy eşyası ve fidan bedavaydı: yalnız yükseltmelere harcananın yarısı döner.
+// Marangoz işinde odunun payı dönmez; dönseydi yap-sat döngüsü sınırsız altın basardı.
 const refundOf = row => Math.round(
-  (investedIn(row.price, row.level || 1) - (row.free ? row.price : 0)) * SELL_BACK);
+  (investedIn(row.price, row.level || 1) - (row.free ? row.price : woodPart(row.kind))) * SELL_BACK);
 
 /** Köyle gelip sahiplenilemeyen türler (hediye yatakları, usta kulübesi…). */
 const NOT_ADOPTABLE = new Set(['bed', 'builderHut', 'hiveTree']);
@@ -504,7 +510,7 @@ async function collect(env, player, data) {
     fail('Henüz birikmedi.', 409);
   }
   // Köyden sahiplenilen ağaç zaten büyümüştür (bitki kaydı yok).
-  if (GROWTH[row.kind] && !row.free) {
+  if (GROWTH[row.kind] && row.free !== FULL_GROWN) {
     const p = await env.DB.prepare('SELECT waterings FROM garden_plants WHERE uid = ?').bind(row.placed_uid).first();
     if (!p || !isGrown(row.kind, JSON.parse(p.waterings), now)) fail('Ağaç büyüyünce meyve verir.', 409);
   }
@@ -572,7 +578,7 @@ async function place(env, player, data) {
   ];
   // İlk kez dikilen büyüyen tür: tohum/fidan şimdi dikili sayılır (ilk sulama dahil).
   // Köyden sahiplenilen tam boy bitki yeniden konunca fidana dönmez.
-  if (GROWTH[row.kind] && !row.free) stmts.push(env.DB.prepare(
+  if (GROWTH[row.kind] && row.free !== FULL_GROWN) stmts.push(env.DB.prepare(
     'INSERT OR IGNORE INTO garden_plants(uid, kind, planted_at, waterings) VALUES (?, ?, ?, ?)')
     .bind(uid, row.kind, at, JSON.stringify([at])));
   const [upd] = await batch(env, stmts);
@@ -629,6 +635,7 @@ export async function walletRoute(env, player, url, method, data) {
     if (path === '/shop/upgrade') return upgrade(env, player, data);
     if (path === '/shop/rush') return rush(env, player, data);
     if (path === '/shop/collect') return collect(env, player, data);
+    if (path === '/shop/craft') return craft(env, player, data);
     if (path === '/shop/adopt') return adopt(env, player, data);
   }
   fail('Bulunamadı.', 404);

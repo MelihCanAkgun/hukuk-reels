@@ -2813,7 +2813,7 @@ void _hammockBack(GPx px, int lv, GardenTime t) {
 
 // ═══════════════════════════════════════════════════════════════════════════
 // 5. ÇİT (`picketFence`, 2 varyant, KESİNTİSİZ DÖŞENİR!):
-//    ön/arka 24×18 (ax=12,ay=17), yan 6×40 (ax=3,ay=39, dikey adım fh=24).
+//    ön/arka 24×18 (ax=12,ay=17), yan 10×44 (ax=5,ay=43, dikey adım fh=24).
 // ═══════════════════════════════════════════════════════════════════════════
 
 void _paintPicketFence(GPx px, int v, int dir, int lv, GardenTime t) {
@@ -3124,312 +3124,213 @@ void _fenceFrontBack(GPx px, int v, bool back, int lv, GardenTime t) {
   }
 }
 
+// ── Derinliğe uzanan çit ve çalı ──
+//
+// Yan görünüm ayrı çizilmez: yatay resmin kendi direği, kazığı ve yaprağı
+// kesilip arkadan öne dizilir. Boy, renk, kar ve dış hat bu yüzden iki yönde
+// birebir aynıdır; dizi arada çim deliği bırakmaz.
+
+/// Yatay resmin ışıksız hâli (yanan camlar ve peri ışıkları sonra eklenir).
+GPx _frontOf(GPx px, GardenTime t, void Function(GPx px, GardenTime t) paint) {
+  final g = GPx.size(24, 18, px.tint);
+  paint(g, GardenTime(t.season, GardenPhase.day, false, t.sky));
+  return g;
+}
+
+/// [src]'nin [cols] sütunlarını [x]'ten başlayarak basar; resmin ayak satırı
+/// (17) [foot]'a gelir. Yalnız [top]..[bottom] satırları ve [keep]'in kabul
+/// ettiği pikseller alınır, dış hat kesilen parçanın çevresine yeniden çekilir.
+void _slice(GPx px, GPx src, List<int> cols, int x, int foot,
+    {int top = 0,
+    int bottom = 16,
+    bool Function(int col, int y)? keep,
+    Color? seam,
+    bool capless = false}) {
+  final cut = GPx.size(px.c.width, px.c.height);
+  final edge = px.tint(_k);
+  // Pikseller 8 bite yuvarlanır; gece rengi ancak öyle karşılaştırılır.
+  bool isEdge(Color c) => c.a > 0 && c.toARGB32() == edge.toARGB32();
+  var first = -1;
+  for (var sy = top; sy <= bottom; sy++) {
+    for (final (i, col) in cols.indexed) {
+      final c = src.c.pixel(col, sy);
+      if (c.a == 0 || isEdge(c) || !(keep?.call(col, sy) ?? true)) continue;
+      cut.p(x + i, foot - 17 + sy, c);
+      if (first < 0) first = foot - 17 + sy;
+    }
+  }
+  if (first < 0) return;
+  cut.c.outline(edge);
+  // Çalıda dış hat yalnız silüette karadır: yaprağın üstüne düşen çizgi ve
+  // sıranın bir önceki parçaya değen ucu koyu yapraktır.
+  if (seam != null) {
+    final leaf = px.tint(seam);
+    for (var y = 0; y < cut.c.height; y++) {
+      for (var i = -1; i <= cols.length; i++) {
+        final at = x + i;
+        if (at < 0 || at >= cut.c.width || !isEdge(cut.c.pixel(at, y))) {
+          continue;
+        }
+        final under = px.c.pixel(at, y);
+        final end = capless && y <= first && i >= 0 && i < cols.length;
+        if (end || (under.a > 0 && !isEdge(under))) cut.p(at, y, leaf);
+      }
+    }
+  }
+  px.blit(cut, 0, 0);
+}
+
+/// Derinliğe uzanan şerit: [cols] soldan sağa renkler, y [y0]..[y1].
+void _strip(GPx px, int x, int y0, int y1, List<Color> cols,
+    [void Function(GPx g)? detail]) {
+  final g = GPx.size(px.c.width, px.c.height, px.tint);
+  for (final (i, c) in cols.indexed) {
+    g.r(x + i, y0, 1, y1 - y0 + 1, c);
+  }
+  detail?.call(g);
+  g.outline(_k);
+  px.blit(g, 0, 0);
+}
+
 void _fenceSide(GPx px, int v, int lv, GardenTime t) {
-  // Sağ yan (6×40, ax=3, ay=39): dikey adım fh=24 ile KESİNTİSİZ DÖŞENİR!
-  // Her 8 px'de bir direk/çıta dizilir (y=11, 19, 27, 35 → 11+24=35):
-  //   y=11..15 arka ana direk (6 px geniş düz kapak + y=8..10 alem/fener)
-  //   y=16..18 açık aralık (iki ince dikey ray x=1 ve x=5, ortada 3 px çim boşluğu!)
-  //   y=19..23 1. ara çıta (1 px keskin sivri sivri tepe x=3 + düz kenar + düz alt gölge)
-  //   y=24..26 açık aralık
-  //   y=27..31 2. ara çıta
-  //   y=32..34 açık aralık (+ y=32..34 ön ana direk alemi/feneri)
-  //   y=35..39 ön ana direk (arka ana direkle birebir örtüşür!)
+  // 10×44, ayak (5, 43); dikey adım fh = 24. Arka direk bir önceki parçanın
+  // ön direğiyle üst üste biner, köşede yatay sıranın direğini tamamlar.
+  final foot = px.c.height - 1, back = foot - 24;
+  final front = _frontOf(px, t, (g, d) => _fenceFrontBack(g, v, false, lv, d));
   final (stHi, stLt, stMd, stDk, _) = _stone(t);
-  final (_, fl, _) = _bloom(t, alt: v == 1);
-
-  void drawRails(int y0, int y1, Color leftCol, Color rightCol,
-      {Color? outerLeft}) {
-    for (var y = y0; y <= y1; y++) {
-      if (outerLeft != null) px.p(0, y, outerLeft);
-      px.p(1, y, leftCol);
-      px.p(5, y, rightCol);
-    }
-  }
-
-  /// 5 px yüksekliğinde keskin 1 px sivri sivri tepeli çıta + düz alt gölge.
-  /// İki ray (x=1, x=5) keskin sivri tepenin iki yanından akmaya devam eder!
-  void drawSharpPicket(
-      int topY, Color hi, Color md, Color dk, Color railL, Color railR,
-      {Color? outerLeft}) {
-    // y0: 1 px keskin sivri tepe (x=3), iki yanında boşluk (x=2, x=4) + raylar (x=1, x=5).
-    if (outerLeft != null) px.p(0, topY, outerLeft);
-    px.p(1, topY, railL);
-    px.p(3, topY, t.winter ? _white : hi);
-    px.p(5, topY, railR);
-    // y0+1: 3 px sivri üçgen omuz (x=2..4), düz dış kenar (x=1, x=5).
-    if (outerLeft != null) px.p(0, topY + 1, outerLeft);
-    px.p(1, topY + 1, _k);
-    px.p(2, topY + 1, t.winter ? _white : hi);
-    px.p(3, topY + 1, t.winter ? _white : hi);
-    px.p(4, topY + 1, t.winter ? _snow : md);
-    px.p(5, topY + 1, _k);
-    // y0+2: düz gövde.
-    if (outerLeft != null) px.p(0, topY + 2, outerLeft);
-    px.p(1, topY + 2, _k);
-    px.p(2, topY + 2, hi);
-    px.p(3, topY + 2, md);
-    px.p(4, topY + 2, dk);
-    px.p(5, topY + 2, _k);
-    // y0+3: düz alt gövde.
-    if (outerLeft != null) px.p(0, topY + 3, outerLeft);
-    px.p(1, topY + 3, _k);
-    px.p(2, topY + 3, md);
-    px.p(3, topY + 3, dk);
-    px.p(4, topY + 3, dk);
-    px.p(5, topY + 3, _k);
-    // y0+4: düz yatay çıta altı gölgesi (yuvarlak değil, köşeli!).
-    if (outerLeft != null) px.p(0, topY + 4, outerLeft);
-    px.r(1, topY + 4, 5, 1, _k);
-  }
-
-  /// 5 px yüksekliğinde düz kapaklı ana direk (y=11..15 ve y=35..39).
-  void drawPost(int topY, Color hi, Color md, Color dk,
-      {Color? capCol, Color? baseCol}) {
-    px.p(0, topY, _k);
-    px.r(1, topY, 4, 1, capCol ?? hi);
-    if (capCol == null) {
-      px.p(3, topY, md);
-      px.p(4, topY, dk);
-    }
-    px.p(5, topY, _k);
-    for (var dy = 1; dy <= 2; dy++) {
-      px.p(0, topY + dy, _k);
-      px.p(1, topY + dy, hi);
-      px.p(2, topY + dy, dy == 1 ? hi : md);
-      px.p(3, topY + dy, md);
-      px.p(4, topY + dy, dk);
-      px.p(5, topY + dy, _k);
-    }
-    px.p(0, topY + 3, _k);
-    px.r(1, topY + 3, 4, 1, baseCol ?? dk);
-    if (baseCol != null) px.p(1, topY + 3, _lt(baseCol, .2));
-    px.p(5, topY + 3, _k);
-    px.r(0, topY + 4, 6, 1, _k);
-    if (t.winter) {
-      px.p(1, topY, _white);
-      px.p(2, topY, _white);
-      px.p(3, topY, _snow);
-    }
-  }
+  final (_, lf, lfDk, _) = _foliage(t);
+  final (flHi, fl, _) = _bloom(t, alt: v == 1);
+  const post4 = [22, 23, 0, 1];
+  const post6 = [21, 22, 23, 0, 1, 2];
 
   switch (lv) {
-    case 1:
-      // L1: v0 klasik beyaz çıtalı çit, v1 rustik kütük çit (3 px geniş şeffaf boşluk!).
-      final cHi = v == 0 ? _creamHi : _woodLt;
-      final cMd = v == 0 ? _cream : _bark;
-      final cDk = v == 0 ? _creamDk : _barkDk;
-      final rL = v == 0 ? _k : _barkDk;
-      final rR = v == 0 ? _creamDk : _wood;
-      drawRails(16, 18, rL, rR);
-      drawRails(24, 26, rL, rR);
-      drawRails(32, 34, rL, rR);
-      for (final py in const [19, 27]) {
-        if (v == 0) {
-          drawSharpPicket(py, cHi, cMd, cDk, rL, rR);
-        } else {
-          // v1: Rustik ahşap kütük kazık.
-          px.p(1, py, rL);
-          px.p(3, py, t.winter ? _white : _woodLt);
-          px.p(5, py, rR);
-          px.p(1, py + 1, _k);
-          px.p(2, py + 1, _wood);
-          px.p(3, py + 1, _bark);
-          px.p(4, py + 1, _barkDk);
-          px.p(5, py + 1, _k);
-          px.p(1, py + 2, _k);
-          px.p(2, py + 2, _bark);
-          px.p(3, py + 2, _barkDk);
-          px.p(4, py + 2, _barkDk);
-          px.p(5, py + 2, _k);
-          px.r(1, py + 3, 5, 1, _k);
-          px.p(1, py + 4, rL);
-          px.p(5, py + 4, rR);
+    case 1 || 2:
+      _slice(px, front, post4, 3, back);
+      if (lv == 1 && v == 1) {
+        // Kütük çit: yukarıdan üst kirişin sırtı görünür; ortadaki kazığın
+        // yalnız başı kirişin üstüne çıkar.
+        final y0 = back - 2, y1 = foot - 3;
+        px.r(3, y0, 4, y1 - y0, _k);
+        px.r(4, y0, 1, y1 - y0, _woodLt);
+        px.r(5, y0, 1, y1 - y0, _woodDk);
+        for (final y in [y0 + 4, y0 + 13]) {
+          px.r(4, y, 1, 3, _wood);
+          px.r(5, y - 1, 1, 3, _wood);
+        }
+        _slice(px, front, const [11, 12], 4, foot - 9, bottom: 11);
+      } else {
+        // Çıtalar direkten ince durur, uçları tek tek seçilir.
+        final pick = lv == 1 ? const [11, 12] : const [9, 10];
+        for (final d in lv == 1 ? const [18, 12, 6] : const [19, 14, 10, 5]) {
+          _slice(px, front, pick, 4, foot - d);
         }
       }
-      for (final py in const [11, 35]) {
-        drawPost(py, cHi, cMd, cDk);
-      }
-
-    case 2:
-      // L2: Boyalı çerçeveli çit + pirinç topuzlu direkler + taş altlık!
-      final pHi = v == 0 ? _creamHi : _sageHi;
-      final pMd = v == 0 ? _cream : _sage;
-      final pDk = v == 0 ? _creamDk : _sageDk;
-      final rL = v == 0 ? _k : _parkDp;
-      drawRails(16, 18, rL, pDk);
-      drawRails(24, 26, rL, pDk);
-      drawRails(32, 34, rL, pDk);
-      for (final py in const [19, 27]) {
-        drawSharpPicket(py, pHi, pMd, pDk, rL, pDk);
-      }
-      for (final py in const [11, 35]) {
-        drawPost(py, pHi, pMd, pDk, baseCol: stMd);
-        // Sivri pirinç topuz (py-2..py-1: y=9..10 ve y=33..34).
-        px.p(2, py - 1, _k);
-        px.p(3, py - 1, _brassHi);
-        px.p(4, py - 1, _k);
-        px.p(3, py - 2, _brass);
-      }
+      _slice(px, front, post4, 3, foot);
 
     case 3:
-      // L3: Sol kenar taş taban şeridi + taş sütunlar + sivri sivri çıtalar + çiçek!
-      final pHi = v == 0 ? _creamHi : _woodHi;
-      final pMd = v == 0 ? _cream : _wood;
-      final pDk = v == 0 ? _creamDk : _woodDk;
       final sHi = v == 0 ? stHi : const Color(0xFFEBD8B8);
       final sLt = v == 0 ? stLt : const Color(0xFFD4BC96);
       final sMd = v == 0 ? stMd : const Color(0xFFB49872);
       final sDk = v == 0 ? stDk : const Color(0xFF8A7050);
-      for (final (y0, y1) in const [(16, 18), (24, 26), (32, 34)]) {
-        drawRails(y0, y1, sMd, pDk, outerLeft: _k);
-        px.p(1, y0, sLt);
+      // Başlık 8, gövde 6 piksel; yanlardaki kiriş uçları alınmaz.
+      const cols = [20, 21, 22, 23, 0, 1, 2, 3];
+      bool pillar(int c, int y) => y <= 3 || (c != 20 && c != 3);
+      _slice(px, front, cols, 1, back, keep: pillar);
+      _strip(px, 2, back - 1, foot - 3, [sHi, sLt, sMd, sMd, sMd, sDk], (g) {
+        for (var y = back + 3; y < foot; y += 6) {
+          g.p(2, y, sMd);
+          g.p(7, y + 3, sMd);
+        }
+      });
+      for (final (d, c) in const [
+        (20, 5),
+        (16, 8),
+        (12, 11),
+        (8, 14),
+        (4, 17)
+      ]) {
+        _slice(px, front, [c, c + 1], 4, foot - d, bottom: 13);
       }
-      for (final py in const [19, 27]) {
-        drawSharpPicket(py, pHi, pMd, pDk, sMd, pDk, outerLeft: _k);
-        // Taş alt taban ve çiçek noktası.
-        px.p(1, py + 2, sLt);
-        px.p(1, py + 3, sMd);
-        px.p(2, py + 3, sDk);
-        px.p(2, py + 2, fl);
+      for (final (y, c) in [(back + 2, flHi), (back + 6, fl)]) {
+        px.r(2, y + 1, 2, 1, y == back + 2 ? lf : lfDk);
+        px.p(2, y, c);
       }
-      for (final py in const [11, 35]) {
-        drawPost(py, sHi, sMd, sDk, capCol: sHi, baseCol: sDk);
-        px.p(2, py - 1, _k);
-        px.p(3, py - 1, _brassHi);
-        px.p(4, py - 1, _k);
-        px.p(3, py - 2, _brass);
-      }
+      _slice(px, front, cols, 1, foot, keep: pillar);
 
     case 4:
-      // L4: Tuğla taban şeridi + keskin ferforje sivri mızraklar + sütun fenerleri!
       final bHi = v == 0 ? _brickHi : const Color(0xFFD8A878);
       final bMd = v == 0 ? _brick : const Color(0xFFB88454);
       final bDk = v == 0 ? _brickDk : const Color(0xFF885C34);
       final mHi = v == 0 ? _ironHi : _brassHi;
       final mMd = v == 0 ? _iron : _brass;
       final mDk = v == 0 ? _ironDk : _brassDk;
-      for (final (y0, y1) in const [(16, 18), (24, 26), (32, 34)]) {
-        drawRails(y0, y1, bMd, mMd, outerLeft: _k);
-        px.p(1, y0, bHi);
-        px.p(1, y1, bDk);
-      }
-      for (final py in const [19, 27]) {
-        // Keskin sivri demir mızrak ucu + taş harpuşta + tuğla taban!
-        px.p(0, py, _k);
-        px.p(1, py, bMd);
-        px.p(3, py, t.winter ? _white : mHi);
-        px.p(5, py, mMd);
-        px.p(0, py + 1, _k);
-        px.p(1, py + 1, bHi);
-        px.p(2, py + 1, mHi);
-        px.p(3, py + 1, mMd);
-        px.p(4, py + 1, mDk);
-        px.p(5, py + 1, _k);
-        px.p(0, py + 2, _k);
-        px.p(1, py + 2, stHi);
-        px.p(2, py + 2, stLt);
-        px.p(3, py + 2, mMd);
-        px.p(4, py + 2, mDk);
-        px.p(5, py + 2, _k);
-        px.p(0, py + 3, _k);
-        px.p(1, py + 3, bHi);
-        px.p(2, py + 3, bMd);
-        px.p(3, py + 3, bMd);
-        px.p(4, py + 3, bDk);
-        px.p(5, py + 3, _k);
-        px.r(0, py + 4, 6, 1, _k);
-      }
-      // Tuğla köşe babaları + tepe fenerleri (y=8..10 ve y=32..34).
-      for (final py in const [11, 35]) {
-        drawPost(py, bHi, bMd, bDk, capCol: stHi, baseCol: bDk);
-        px.r(2, py - 3, 3, 1, _k);
-        px.p(1, py - 2, mMd);
-        px.p(2, py - 2, _white);
-        px.p(3, py - 2, _white);
-        px.p(4, py - 2, mDk);
-        px.p(1, py - 1, _k);
-        px.p(2, py - 1, mMd);
-        px.p(3, py - 1, mDk);
-        px.p(4, py - 1, _k);
-        if (t.winter) {
-          px.p(2, py - 3, _white);
-          px.p(3, py - 3, _snow);
+      _slice(px, front, post6, 2, back);
+      _strip(px, 2, back - 5, foot - 8, [bHi, bMd, stHi, stLt, bMd, bDk], (g) {
+        for (var y = back - 3; y < foot - 8; y += 3) {
+          g.r(2, y, 2, 1, bDk);
+          g.r(6, y + 1, 1, 1, bDk);
         }
+        if (t.winter) g.r(3, back - 5, 3, 22, _white);
+      });
+      for (final d in const [20, 16, 12, 8, 4]) {
+        final y = foot - d - 14;
+        final bar = GPx.size(px.c.width, px.c.height, px.tint);
+        bar.p(4, y, t.winter ? _white : mHi);
+        bar.r(4, y + 1, 1, 6, mMd);
+        bar.r(5, y + 2, 1, 5, mDk);
+        bar.outline(_k);
+        px.blit(bar, 0, 0);
       }
+      _slice(px, front, post6, 2, foot);
       if (t.dark) {
-        for (final py in const [11, 35]) {
-          px.lit(1, py - 3, 4, 3, _glowHalo);
-          px.lit(2, py - 2, 2, 1, _glowCore);
+        for (final f in [back, foot]) {
+          px.lit(3, f - 16, 4, 3, _glowHalo);
+          px.lit(3, f - 15, 4, 2, _glow);
+          px.lit(4, f - 15, 2, 1, _glowCore);
         }
       }
 
     default:
-      // L5: Mermer taban + sivri altın alem + pembe kalp detaylı korkuluk + peri ışıkları!
       final mHi = v == 0 ? _mrbHi : _pmrbHi;
       final mMd = v == 0 ? _mrb : _pmrb;
       final mMid = v == 0 ? _mrbMid : _pmrbMid;
       final mDk = v == 0 ? _mrbDk : _pmrbDk;
-      for (final (y0, y1) in const [(16, 18), (24, 26), (32, 34)]) {
-        drawRails(y0, y1, mMid, _gold, outerLeft: _k);
-        px.p(1, y0, mHi);
-        px.p(5, y0, _goldHi);
+      _slice(px, front, post6, 2, back);
+      // Korkuluğun üstü: beyaz mermer, altın iki kenar, ortada yatay
+      // panelin kalbi.
+      _strip(px, 2, back - 9, foot - 10, [_gold, mHi, mHi, mMd, mMid, _goldDk],
+          (g) {
+        for (final y in [back - 8, back + 2]) {
+          g.r(3, y, 4, 1, _gold);
+          g.r(3, y + 1, 4, 1, mDk);
+        }
+        if (t.winter) g.r(3, back - 6, 3, 8, _white);
+      });
+      for (var sy = 8; sy <= 11; sy++) {
+        for (var c = 9; c <= 14; c++) {
+          final body = sy == 9 ||
+              (sy == 8 && c != 9 && c != 12 && c != 14) ||
+              (sy == 10 && c > 9 && c < 14) ||
+              (sy == 11 && (c == 11 || c == 12));
+          if (body) {
+            px.c.fillRect(Rect.fromLTWH(c - 7.0, back - 12.0 + sy, 1, 1),
+                front.c.pixel(c, sy));
+          }
+        }
       }
-      // Pembe kalp detaylı mermer korkuluk birimleri (y=19..23 ve y=27..31).
-      for (final py in const [19, 27]) {
-        px.p(0, py, _k);
-        px.p(1, py, mHi);
-        px.p(3, py, t.winter ? _white : _goldHi);
-        px.p(5, py, _gold);
-        px.p(0, py + 1, _k);
-        px.p(1, py + 1, mHi);
-        px.p(2, py + 1, _roseHi);
-        px.p(3, py + 1, _rose);
-        px.p(4, py + 1, _roseHi);
-        px.p(5, py + 1, _k);
-        px.p(0, py + 2, _k);
-        px.p(1, py + 2, mMd);
-        px.p(2, py + 2, _red);
-        px.p(3, py + 2, _red);
-        px.p(4, py + 2, _roseDk);
-        px.p(5, py + 2, _k);
-        px.p(0, py + 3, _k);
-        px.p(1, py + 3, mHi);
-        px.p(2, py + 3, mMid);
-        px.p(3, py + 3, _gold);
-        px.p(4, py + 3, _goldDk);
-        px.p(5, py + 3, _k);
-        px.r(0, py + 4, 6, 1, _k);
-      }
-      // Mermer köşe sütunları + sivri altın alemler (y=8..10 ve y=32..34)!
-      for (final py in const [11, 35]) {
-        drawPost(py, mHi, mMd, mDk, capCol: _gold, baseCol: mMid);
-        px.p(2, py - 3, _k);
-        px.p(3, py - 3, _goldHi);
-        px.p(4, py - 3, _k);
-        px.p(1, py - 2, _k);
-        px.p(2, py - 2, _goldHi);
-        px.p(3, py - 2, _gold);
-        px.p(4, py - 2, _k);
-        px.p(1, py - 1, _k);
-        px.p(2, py - 1, _goldHi);
-        px.p(3, py - 1, _gold);
-        px.p(4, py - 1, _goldDk);
-        px.p(5, py - 1, _k);
-      }
-      // Peri ışıkları ve parlayan kalp taşı.
-      for (final (ly, r) in const [(17, false), (25, true)]) {
-        _fairyLight(px, 5, ly, t, rose: r, halo: false);
-      }
+      _slice(px, front, post6, 2, foot);
       if (t.dark) {
-        px.lit(2, 20, 2, 1, _gemLitCore);
-        px.lit(2, 28, 2, 1, _gemLitCore);
+        px.lit(4, back - 3, 2, 1, _gemLitCore);
+      }
+      for (final (y, r) in [(back - 7, false), (back + 1, true)]) {
+        _fairyLight(px, 7, y, t, rose: r, halo: false);
       }
   }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
 // 6. ÇİT ÇALISI (`hedge`, 2 varyant, KESİNTİSİZ DÖŞENİR!):
-//    ön/arka 24×18 (ax=12,ay=17), yan 8×38 (ax=4,ay=37, dikey adım fh=24).
+//    ön/arka 24×18 (ax=12,ay=17), yan 12×38 (ax=6,ay=37, dikey adım fh=24).
 // ═══════════════════════════════════════════════════════════════════════════
 
 (Color hi, Color lt, Color md, Color dk, Color dp) _hedgeRamp(GardenTime t) =>
@@ -3711,200 +3612,46 @@ void _hedgeFrontBack(GPx px, int v, bool back, int lv, GardenTime t) {
 }
 
 void _hedgeSide(GPx px, int v, int lv, GardenTime t) {
-  // Sağ yan (8×38, ax=4, ay=37): dikey adım fh=24 ile KESİNTİSİZ DÖŞENİR!
-  // Üst düzlem y=top..29, ön dikey yüz y=30..36, dış hat x=0, x=7, y=37.
-  // Dikişsiz birleşim için üst uç (y=top) keskin siyah bar yerine yumuşak koyu
-  // yaprakla biter; sol/sağ/alt kenarlar net dış hatlıdır.
-  final (hi, lt, md, dk, dp) = _hedgeRamp(t);
-  final (stHi, stLt, stMd, stDk, _) = _stone(t);
-  final (flHi, fl, _) = _bloom(t);
-  final (fl2Hi, fl2, _) = _bloom(t, alt: true);
+  // 12×38, ayak (6, 37); dikey adım fh = 24. Yatay sıranın 8 piksellik yaprak
+  // kümeleri arkadan öne dizilir; kaide yalnız ön uçta görünür.
+  final foot = px.c.height - 1;
+  final front = _frontOf(px, t, (g, d) => _hedgeFrontBack(g, v, false, lv, d));
+  final (_, _, _, _, dp) = _hedgeRamp(t);
+  List<int> run(int from, int n) =>
+      [for (var i = 0; i < n; i++) (from + i) % 24];
 
-  void fillVerticalHedge(int yTop, int frontY,
-      {bool hasBase = false, Color? baseHi, Color? baseMd, Color? baseDk}) {
-    // Gövde (x = 1..6, y = yTop..36).
-    for (var y = yTop; y <= 36; y++) {
-      final isFront = y >= frontY;
-      for (var x = 1; x <= 6; x++) {
-        Color col;
-        if (isFront) {
-          col = x <= 2 ? md : (x <= 4 ? dk : dp);
-        } else {
-          col = x == 1 ? hi : (x <= 3 ? lt : (x <= 5 ? md : dk));
-        }
-        // 8px periyotlu yaprak dokusu (24'ü tam böler!).
-        final py = (y - yTop) % 8;
-        if (!isFront && (py == 1 || py == 2) && x >= 2 && x <= 4) {
-          col = x == 2 ? hi : lt;
-        }
-        if (!isFront && (py == 5) && x >= 3 && x <= 5) {
-          col = dk;
-        }
-        px.p(x, y, col);
-      }
-    }
-    if (hasBase && baseMd != null) {
-      // Sağ yan alt bordür + ön taban kaidesi.
-      px.r(1, 33, 6, 4, baseMd);
-      px.r(1, 33, 6, 1, baseHi ?? baseMd);
-      px.r(1, 36, 6, 1, baseDk ?? baseMd);
-      // Sağ kenarda baştan sona kesintisiz bordür şeridi (önü sağa bakar!).
-      px.r(6, yTop, 1, 33 - yTop, baseMd);
+  // Kümeler: adım 24'ü tam böler, kaide satırları hep öndekinin arkasında.
+  final (step, top) = switch (lv) { 1 || 2 || 3 => (8, 0), _ => (6, 6) };
+  for (var d = 24 - step; d >= 0; d -= step) {
+    // Taş babalar ve fiyonk yatay parçanın kendi yerinde kalır, tekrarlanmaz.
+    final from = switch (lv) {
+      3 => 8,
+      5 => (d ~/ step).isEven ? 16 : 0,
+      _ => (d ~/ step) * 8 % 24,
+    };
+    _slice(px, front, run(from, 8), 2, foot - d,
+        top: top, seam: dp, capless: d == 24 - step);
+  }
+  if (lv == 4) {
+    // Yatayda 11-13 pikselde bir duran budanmış küreler.
+    for (final (d, c) in const [(15, 3), (3, 14)]) {
+      _slice(px, front, run(c, 7), 2, foot - d,
+          bottom: 6, keep: (c, y) => y < 6, seam: dp);
     }
   }
-
-  void outlineSidesAndBottom(int yTop) {
-    // Sol ve sağ dikey dış hatlar + alt yatay dış hat (üstte sert çizgi koyma
-    // ki 24px aralıkla üst üste binince kara dikiş oluşmasın).
-    for (var y = yTop; y <= 37; y++) {
-      for (final x in const [0, 7]) {
-        if (px.c.pixel(x, y).a == 0) {
-          final adj = x == 0 ? 1 : 6;
-          if (px.c.pixel(adj, y).a > 0) px.p(x, y, _k);
-        }
-      }
+  if (lv == 5) {
+    _slice(px, front, run(7, 10), 1, foot - 12,
+        bottom: 8,
+        keep: (c, y) => y < 6 || (y == 6 ? c > 9 && c < 14 : c > 8 && c < 15),
+        seam: dp);
+    _slice(px, front, run(22, 4), 4, foot, seam: dp);
+    if (t.dark) px.lit(5, foot - 24, 2, 1, _gemLitCore);
+    for (final (x, y, r) in [
+      (3, foot - 20, true),
+      (8, foot - 15, false),
+      (3, foot - 9, false),
+    ]) {
+      _fairyLight(px, x, y, t, rose: r, halo: false);
     }
-    for (var x = 1; x <= 6; x++) {
-      if (px.c.pixel(x, 36).a > 0) px.p(x, 37, _k);
-    }
-  }
-
-  switch (lv) {
-    case 1:
-      // L1: Doğal, daha ince ve hafif dağınık çalı (x = 2..5 + yaprak çıkıntıları, y = 9..36).
-      // 24 px dikey adımda dikişsiz birleşim için ön yüz y>=33 (24+9=33) başlar!
-      for (var y = 9; y <= 36; y++) {
-        final isFront = y >= 33;
-        final py = (y - 9) % 8;
-        final x0 = (py == 2 || py == 3) ? 1 : 2;
-        final x1 = (py == 5 || py == 6) ? 6 : 5;
-        for (var x = x0; x <= x1; x++) {
-          Color col;
-          if (isFront) {
-            col = x <= 2 ? md : (x <= 4 ? dk : dp);
-          } else {
-            col = x == x0 ? hi : (x <= 3 ? lt : (x <= 4 ? md : dk));
-          }
-          px.p(x, y, col);
-        }
-      }
-      if (t.winter) {
-        for (var y = 9; y <= 32; y++) {
-          px.r(2, y, 3, 1, y % 4 == 0 ? _white : _snow);
-        }
-      }
-      if (v == 1) {
-        for (var y = 11; y <= 29; y += 6) {
-          px.p(2, y, (y ~/ 6).isEven ? flHi : fl2Hi);
-          px.p(3, y, (y ~/ 6).isEven ? fl : fl2);
-        }
-      }
-      // Doğal kontur: sol ve sağ kenar yaprak sınırına tam oturur, alt dış hat
-      // yalnızca gövde genişliğince çizilir (y+24 bindirmesinde çıkıntı/dikiş bırakmaz).
-      for (var y = 9; y <= 36; y++) {
-        final py = (y - 9) % 8;
-        final x0 = (py == 2 || py == 3) ? 1 : 2;
-        final x1 = (py == 5 || py == 6) ? 6 : 5;
-        px.p(x0 - 1, y, _k);
-        px.p(x1 + 1, y, _k);
-      }
-      for (var x = 2; x <= 5; x++) {
-        px.p(x, 37, _k);
-      }
-
-    case 2:
-      fillVerticalHedge(5, 29,
-          hasBase: true, baseHi: _woodLt, baseMd: _wood, baseDk: _woodDk);
-      if (t.winter) {
-        for (var y = 5; y <= 28; y++) {
-          px.r(1, y, 4, 1, _white);
-          px.p(5, y, _snow);
-        }
-      }
-      if (v == 1) {
-        for (var y = 7; y <= 31; y += 6) {
-          px.p(2, y, flHi);
-          px.p(3, y, fl);
-          px.p(5, y + 2, fl2);
-        }
-      }
-      outlineSidesAndBottom(5);
-
-    case 3:
-      fillVerticalHedge(4, 28,
-          hasBase: true, baseHi: stHi, baseMd: stMd, baseDk: stDk);
-      if (t.winter) {
-        for (var y = 4; y <= 27; y++) {
-          px.r(1, y, 4, 1, _white);
-          px.p(5, y, _snowSh);
-        }
-      }
-      if (v == 1) {
-        for (var y = 6; y <= 30; y += 4) {
-          px.p(2, y, (y ~/ 4).isEven ? flHi : fl2Hi);
-          px.p(4, y + 1, (y ~/ 4).isEven ? fl : fl2);
-        }
-      } else {
-        for (var y = 8; y <= 28; y += 8) {
-          px.p(3, y, _creamHi);
-        }
-      }
-      outlineSidesAndBottom(4);
-
-    case 4:
-      // L4: Taş kaide + 12px periyotlu topiary küreleri (24'ü tam böler!).
-      fillVerticalHedge(6, 30,
-          hasBase: true, baseHi: stHi, baseMd: stMd, baseDk: stDk);
-      for (final cy in const [3.5, 15.5, 27.5]) {
-        px.ellipse(4.0, cy, 2.8, 2.4, dk);
-        px.ellipse(3.6, cy - 0.3, 2.2, 1.8, md);
-        px.ellipse(3.0, cy - 0.7, 1.2, 1.0, hi);
-        if (v == 1) px.p(4, cy.round(), flHi);
-        if (t.winter) _snowCap(px, 2, (cy - 2).round(), 4);
-      }
-      outlineSidesAndBottom(1);
-
-    default:
-      // L5: Mermer & altın kaide + 24px periyotlu KALP TOPİARY + peri ışıkları!
-      final mHi = v == 0 ? _mrbHi : _pmrbHi;
-      final mMid = v == 0 ? _mrbMid : _pmrbMid;
-      final mDk = v == 0 ? _mrbDk : _pmrbDk;
-      fillVerticalHedge(6, 30,
-          hasBase: true, baseHi: mHi, baseMd: mMid, baseDk: mDk);
-      px.r(1, 34, 6, 1, _gold);
-      // 24px periyotla tekrarlanan belirgin kalp topiary tepeleri (y=1..6 ve y=25..30)!
-      for (final topY in const [1, 25]) {
-        // Çift loblu kalp tacı.
-        px.r(1, topY + 1, 2, 2, lt);
-        px.p(1, topY + 1, hi);
-        px.r(5, topY + 1, 2, 2, dk);
-        px.p(5, topY + 1, md);
-        px.r(1, topY + 2, 6, 2, md);
-        px.r(1, topY + 2, 2, 1, hi);
-        px.r(2, topY + 4, 4, 1, dk);
-        px.r(3, topY + 5, 2, 1, _gold);
-        px.p(3, topY + 5, _goldHi);
-        if (v == 1) {
-          px.p(2, topY + 2, flHi);
-          px.p(5, topY + 3, fl);
-        }
-        if (t.winter) {
-          px.r(1, topY, 2, 1, _white);
-          px.r(5, topY, 2, 1, _snow);
-        }
-      }
-      outlineSidesAndBottom(0);
-      for (final (ly, r) in const [
-        (10, false),
-        (16, true),
-        (22, false),
-        (34, false),
-      ]) {
-        _fairyLight(px, 5, ly, t, rose: r, halo: false);
-      }
-      if (t.dark) {
-        px.lit(3, 6, 2, 1, _gemLitCore);
-        px.lit(3, 30, 2, 1, _gemLitCore);
-      }
   }
 }

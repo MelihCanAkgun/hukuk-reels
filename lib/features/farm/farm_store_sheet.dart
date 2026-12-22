@@ -4,6 +4,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../garden/garden_wood.dart' show kWood;
+import '../shop/gold_pill.dart' show formatGold;
 import '../shop/gold_amount.dart';
 import '../guide/guide_overlay.dart';
 import 'farm_icon.dart';
@@ -13,14 +15,16 @@ import 'farm_state.dart';
 
 /// [onUpgrade] verilirse "Yükselt" sayfayı kapatıp onu çağırır (bahçedeki
 /// ambarı seçmek ya da pazarı açmak için); yoksa nereden yapılacağı yazılır.
+/// [onCarpenter] odunun yanındaki "Marangoz" düğmesidir, aynı biçimde çalışır.
 Future<void> showFarmStoreSheet(BuildContext context,
-        {VoidCallback? onUpgrade}) =>
-    farmSheet(context, 'barn', 'Ambar', (_) => _Stock(onUpgrade: onUpgrade),
+        {VoidCallback? onUpgrade, VoidCallback? onCarpenter}) =>
+    farmSheet(context, 'barn', 'Ambar',
+        (_) => _Stock(onUpgrade: onUpgrade, onCarpenter: onCarpenter),
         infoKind: 'barn');
 
 class _Stock extends StatefulWidget {
-  const _Stock({this.onUpgrade});
-  final VoidCallback? onUpgrade;
+  const _Stock({this.onUpgrade, this.onCarpenter});
+  final VoidCallback? onUpgrade, onCarpenter;
   @override
   State<_Stock> createState() => _StockState();
 }
@@ -84,7 +88,8 @@ class _StockState extends State<_Stock> {
                     fontWeight: FontWeight.bold,
                     color: fill >= .9 ? kFarmRed : kFarmInk))),
         Expanded(
-            child: GoldText('Bugün ${s.goldToday}/${s.goldCap} altın',
+            child: GoldText(
+                'Bugün ${formatGold(s.goldToday)}/${formatGold(s.goldCap)} altın',
                 textAlign: TextAlign.end,
                 style: const TextStyle(fontSize: 13, color: kFarmSoft))),
       ]),
@@ -104,7 +109,7 @@ class _StockState extends State<_Stock> {
                     style: const TextStyle(color: kFarmLeaf))))
       else
         const SizedBox(height: 6),
-      if (s.goods.isEmpty)
+      if (s.stored == 0)
         const Padding(
             padding: EdgeInsets.all(20),
             child: Column(children: [
@@ -141,19 +146,56 @@ class _StockState extends State<_Stock> {
                             selected: good == id,
                             margin: EdgeInsets.zero,
                             padding: const EdgeInsets.symmetric(vertical: 6),
-                            tap: () => setState(() {
-                                  selected = good == id ? null : id;
-                                  quantity = 1;
-                                }))
+                            tap: () => _pick(id))
                   ])
                 ]
             ]);
-      })
+      }),
+      if (s.have(kWood) > 0 || widget.onCarpenter != null) _wood(s),
     ]);
   }
 
+  void _pick(String id) => setState(() {
+        selected = selected == id ? null : id;
+        quantity = 1;
+      });
+
+  /// Odun kapasiteye girmez; ötekilerden ayrı durur.
+  Widget _wood(FarmState s) {
+    final have = s.have(kWood);
+    return farmCard(
+        Row(children: [
+          const FarmIcon(kWood, size: 34),
+          const SizedBox(width: 8),
+          Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                Text('$have odun',
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                const Text('Yer kaplamaz',
+                    style: TextStyle(fontSize: 13, color: kFarmSoft)),
+              ])),
+          if (widget.onCarpenter case final go?) ...[
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+                onPressed: () {
+                  Navigator.pop(context);
+                  go();
+                },
+                icon: const FarmUiIcon('carpenter', size: 22),
+                label: const Text('Marangoz')),
+          ],
+        ]),
+        selected: selected == kWood,
+        margin: const EdgeInsets.only(top: 14),
+        padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
+        tap: have > 0 ? () => _pick(kWood) : null);
+  }
+
   Widget _seller(FarmState s, String good) {
-    final have = s.have(good);
+    // Sunucu tek satışta en çok 999 kabul eder (odun sınırsız birikir).
+    final have = math.min(s.have(good), 999);
     final n = quantity.clamp(1, have);
     final now = store.now();
     final wanted = s.orders

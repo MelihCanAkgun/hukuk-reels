@@ -10,6 +10,7 @@ import '../garden/garden_farm_life_art.dart' show kMerchantWho, visitorPortrait;
 import '../guide/guide_overlay.dart';
 import '../shop/gold_amount.dart';
 import '../shop/gold_coin.dart';
+import '../shop/gold_pill.dart' show formatGold;
 import '../shop/wallet_store.dart';
 import 'farm_icon.dart';
 import 'farm_rules.dart';
@@ -174,7 +175,8 @@ class _MerchantState extends State<_Merchant> {
       Wrap(spacing: 6, runSpacing: 4, children: [
         _chip(
             Row(mainAxisSize: MainAxisSize.min, children: [
-              Text('$gold ', style: const TextStyle(fontSize: 14)),
+              Text('${formatGold(gold)} ',
+                  style: const TextStyle(fontSize: 14)),
               const GoldCoin(px: 1.6),
             ]),
             'Kumbarada $gold altın'),
@@ -256,12 +258,12 @@ class _MerchantState extends State<_Merchant> {
               child: Semantics(
                   label: '$label al, ${o.price} altın',
                   excludeSemantics: true,
-                  child: GoldText('${o.price} altın'))),
+                  child: GoldText('${formatGold(o.price)} altın'))),
           if (full || poor)
             full
                 ? const Text('Ambarda yer yok',
                     style: TextStyle(fontSize: 12, color: kFarmRed))
-                : GoldText('${o.price - gold} altın eksik',
+                : GoldText('${formatGold(o.price - gold)} altın eksik',
                     style: const TextStyle(fontSize: 12, color: kFarmRed)),
         ]),
     ]);

@@ -6,6 +6,7 @@ import '../garden/garden_growth.dart';
 import '../garden/garden_lands.dart';
 import '../garden/garden_progress.dart';
 import '../garden/garden_shop_kinds.dart';
+import '../garden/garden_wood.dart';
 import '../shop/collectors.dart';
 import '../shop/shop_catalog.dart';
 import '../shop/upgrades.dart';
@@ -147,6 +148,21 @@ const _tips = {
   'tulipBed': 'Bahçenize bahar renkleri getirir.',
   'parasol': 'Piknik köşenize renkli bir gölgelik ekle.',
   'kiddiePool': 'Şemsiyenin yanına bir yaz köşesi kur.',
+  // Marangozda yapılanlar
+  'logBench': 'Kendi kestiğin odundan, kabuğu üstünde bir mola yeri.',
+  'squirrelHouse': 'Bir meşenin yanına koy, sincaplar kiracın olsun.',
+  'campTable': 'Ateş çukurunun yanında ikinize bir kır sofrası kur.',
+  'flowerCart': 'Çiçek tarhlarının yanına renkli bir araba çek.',
+  'pergola': 'Yolun üstüne kur, asmaların gölgesinden geçin.',
+  'swingBench': 'Yan yana sallanın diye iki kişilik!',
+  'dovecote': 'Güvercinler tebligattan hızlıdır, onlara yüksek bir yuva ver.',
+  'treeHouse': 'Bahçenin en yüksek köşesi ikinizin gizli karargâhı olsun.',
+  // Kendiliğinden bitenler
+  'weeds': 'Çağrılmadan gelmiş bir tutam ot.',
+  'stones': 'Yağmurdan sonra topraktan çıkan taşlar.',
+  'branch': 'Rüzgârın bıraktığı dal. Kırarsan biraz odun çıkar.',
+  'molehill': 'Köstebek burada izinsiz kazı yapmış!',
+  'mushroomRing': 'Bir gecede bitiveren mantarlar.',
 };
 
 /// Malzemesi başka atölyelerden gelen, birkaç aşamalı ürünler.
@@ -214,6 +230,11 @@ GuideSpec kindInfo(String kind, {int level = 1, LandPerk? perk}) {
           "Pazar'dan alıp bahçeye koyduğunda${l > 1 ? ' $l. seviyede' : ''} $value aşk puanı verir.");
     }
   }
+  if (woodBuild(kind) case final b?) {
+    details.add('Marangozda ${b.wood} odun ve ${b.gold} altınla yapılır. '
+        'Bahçede ${charmOf(b.price, 1)} aşk puanı verir.');
+  }
+  if (kCutSpecs[kind] case final cut?) details.add(_cutText(kind, cut));
   return GuideSpec(
       id: 'info.$kind',
       title: gardenKind(kind)?.label ?? 'Bahçe eşyası',
@@ -223,6 +244,18 @@ GuideSpec kindInfo(String kind, {int level = 1, LandPerk? perk}) {
             point: true),
         if (details.isNotEmpty) GuidePage(details.join(' '), point: true),
       ]);
+}
+
+/// Kesme ya da temizlemenin bedeli ve kazancı. Pazardan parayla alınan
+/// fazlalık temizlenmez, bu yüzden cümle köydekileri anlatır.
+String _cutText(String kind, CutSpec cut) {
+  final gain = [
+    if (cut.wood > 0) '${cut.wood} odun',
+    '${cut.xp} aşk puanı',
+  ].join(' ve ');
+  return kCutTrees.contains(kind)
+      ? 'Tam boyken kesersen $gain verir.'
+      : 'Bahçede kendiliğinden duranı ${cut.cost} altına temizle, $gain kazan.';
 }
 
 GuideSpec landInfo(GardenLand land) {

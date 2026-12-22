@@ -16,6 +16,9 @@ import 'package:hukuk_reels/features/garden/garden_items.dart';
 import 'package:hukuk_reels/features/garden/garden_placement_pad.dart';
 import 'package:hukuk_reels/features/garden/garden_screen.dart';
 import 'package:hukuk_reels/features/garden/garden_select_bar.dart';
+import 'package:hukuk_reels/features/garden/garden_growth.dart';
+import 'package:hukuk_reels/features/garden/garden_obstacles.dart';
+import 'package:hukuk_reels/features/garden/garden_sync.dart';
 import 'package:hukuk_reels/features/garden/garden_world.dart';
 import 'package:hukuk_reels/features/shop/wallet_store.dart';
 
@@ -36,6 +39,33 @@ class _Sync extends ChangeNotifier implements GardenSyncApi {
   void stopPolling() {}
   @override
   Future<void> resetAll() async {}
+}
+
+/// Kesme isteğini de karşılayan eşitleme.
+class _CutSync extends _Sync implements GardenSync {
+  _CutSync(super.moves);
+  final cuts = <String>[];
+  Map<String, dynamic> reply = const {'connected': false};
+  @override
+  Map<String, PlantState> get plants => const {};
+  @override
+  Map<String, GardenShopPiece> get shopPieces => const {};
+  @override
+  List<GardenObstacle> get obstacles => const [];
+  @override
+  Set<String> get adopted => const {};
+  @override
+  Future<Map<String, dynamic>> cut(String uid) async {
+    cuts.add(uid);
+    if (reply['error'] == null) {
+      moves[uid] = GardenMove(uid, 0, 0, 2, kind: kGoneKind);
+      notifyListeners();
+    }
+    return reply;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation i) => null;
 }
 
 /// Sunucunun küçük taklidi: işler ve istek kayıtları.
@@ -108,7 +138,22 @@ class _Server implements FarmTransport {
           goods[e.key] = (goods[e.key] ?? 0) + e.value;
         }
       case 'farmStart':
-        crop(data['uid'] as String, data['recipe'] as String);
+        final r = kFarmRecipeById[data['recipe']]!;
+        for (final e in r.inputs.entries) {
+          goods[e.key] = goods[e.key]! - e.value;
+        }
+        if (r.isMachine) {
+          queues.add({
+            'id': 100 + queues.length,
+            'uid': data['uid'],
+            'recipe': r.id,
+            'started_at': now + queues.length * 600000,
+            'ready_at': now + (queues.length + 1) * 600000,
+            'yield': 1,
+          });
+        } else {
+          crop(data['uid'] as String, r.id);
+        }
     }
     return {...body, 'gained': gained, 'done': done};
   }
@@ -170,13 +215,14 @@ Future<_Rig> _pump(WidgetTester tester, _Server server,
     Size size = const Size(375, 760),
     DateTime? clock,
     double scale = 1,
+    _Sync Function(Map<String, GardenMove> moves)? makeSync,
     Offset look = const Offset(230, 106),
     EdgeInsets padding = EdgeInsets.zero}) async {
   // Kamera ayarlanırken tarlalar boş dursun, sürükleme hasat etmesin.
   final jobs = Map.of(server.jobs);
   server.jobs.clear();
   final moves = _moves(more);
-  final sync = _Sync(moves);
+  final sync = makeSync?.call(moves) ?? _Sync(moves);
   final farm = FarmStore.forTesting(transport: server);
   final wallet = WalletStore.instance;
   final gold = wallet.gold.value;
@@ -244,6 +290,25 @@ Future<void> _close(WidgetTester tester) async {
 }
 
 void main() {
+  test('Baloncuk eşyayı örtmez: üstte, altta, dar ekranda yanda', () {
+    Offset at(Rect item, Size view) =>
+        FarmTrayLayout(item, const EdgeInsets.fromLTRB(60, 50, 60, 66))
+            .getPositionForChild(view, const Size(80, 80));
+    const phone = Size(402, 700), low = Size(750, 292);
+    expect(at(const Rect.fromLTWH(160, 300, 60, 60), phone),
+        const Offset(150, 212));
+    // Üstte yer yok, altta var.
+    expect(at(const Rect.fromLTWH(160, 60, 60, 60), phone),
+        const Offset(150, 128));
+    // Yatay telefon: ne üstte ne altta yer var, sağına açılır…
+    const tree = Rect.fromLTWH(300, 60, 60, 120);
+    final side = at(tree, low);
+    expect(side.dx, tree.right + 8);
+    // …sağı yan sütuna dayanıyorsa soluna.
+    const edge = Rect.fromLTWH(600, 60, 60, 120);
+    expect(at(edge, low).dx, edge.left - 8 - 80);
+  });
+
   setUpAll(() async {
     for (final (family, asset) in [
       ('PixelifySans', 'assets/fonts/PixelifySans.ttf'),
@@ -492,10 +557,11 @@ void main() {
     await tester.tapAt(rig.at(262, 143));
     await rig.settle(2);
     expect(find.byType(FarmTray), findsOneWidget);
-    // Çatının kendisi yine ahırdır.
+    // Çatının kendisi yine ahırdır: baloncukta tohum değil yem durur.
     await tester.tapAt(rig.at(238, 158));
     await rig.settle(2);
-    expect(find.byType(FarmTray), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('^Buğday ek')), findsNothing);
+    expect(find.text('Yem ver'), findsOneWidget);
     expect(find.text('Ahır'), findsOneWidget);
     await _close(tester);
   });
@@ -581,19 +647,26 @@ void main() {
     await tester.tapAt(rig.at(170, 160));
     await rig.settle(2);
     expect(server.calls.single.$2['uids'], ['shop-20']);
-    await tester.tapAt(rig.at(170, 160));
+    // Baloncuk açık kalır; büyük sayfa yalnız "Ayrıntı"dan açılır.
+    expect(find.byType(FarmTray), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
+    await _shot(tester, 'baloncuk_firin');
+    await tester.tap(find.text('Ayrıntı'));
     await rig.settle(2);
-    // Toplanacak iş yok: üretim sayfası tek dokunuşla açılır, kapanınca
-    // yapı seçili kalır.
     expect(find.textContaining('Taş fırın · Sv'), findsOneWidget);
     Navigator.of(tester.element(find.textContaining('Taş fırın · Sv'))).pop();
     await rig.settle(2);
-    expect(find.text('Üret'), findsOneWidget);
+    expect(find.byType(FarmTray), findsOneWidget);
+    // İkinci dokunuş baloncuğu kapatır.
+    await tester.tapAt(rig.at(170, 160));
+    await rig.settle(2);
+    expect(find.byType(FarmTray), findsNothing);
     // Tek tarifli hayvan: kart açılmadan yem.
     server.calls.clear();
     await tester.tapAt(rig.at(225, 160));
     await rig.settle(2);
     expect(find.byType(BottomSheet), findsNothing);
+    await _shot(tester, 'baloncuk_kumes');
     await tester.tap(find.text('Yem ver'));
     await rig.settle(2);
     expect(server.calls.single.$2['recipe'], 'egg');
@@ -602,7 +675,106 @@ void main() {
     await rig.settle(2);
     await tester.tap(find.text('Yem ver'));
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.textContaining('Yem yetmiyor: 1/2'), findsOneWidget);
+    expect(find.textContaining('Yem yetmiyor: '), findsOneWidget);
+    await _close(tester);
+  });
+
+  testWidgets('Baloncukta art arda üretim, kuyruk dolunca durur',
+      (tester) async {
+    final server = _Server()..goods = {'wheat': 20};
+    final rig = await _pump(tester, server, more: const {
+      'shop-20': ('windmill', 230, 175),
+    });
+    await tester.tapAt(rig.at(230, 165));
+    await rig.settle(2);
+    final flour = find.bySemanticsLabel(RegExp('^Un yap'));
+    server.hold = Completer();
+    await tester.tap(flour);
+    await tester.pump();
+    await tester.tap(flour);
+    await tester.pump();
+    // Yanıt gelmeden kuyruk dolu görünür; üçüncü dokunuş istek göndermez.
+    await tester.tap(flour);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Kuyruk dolu'), findsOneWidget);
+    server.hold!.complete();
+    server.hold = null;
+    await rig.settle(3);
+    expect([for (final c in server.calls) c.$1], ['farmStart', 'farmStart']);
+    expect(server.goods['wheat'], 14);
+    expect(find.text('Bitir'), findsOneWidget);
+    await _shot(tester, 'baloncuk_degirmen');
+    await _close(tester);
+  });
+
+  testWidgets('Bir kutucukla bütün hayvanlara yem', (tester) async {
+    final server = _Server()..goods = {'feed': 6};
+    final rig = await _pump(tester, server, more: const {
+      'shop-21': ('chickenCoop', 225, 170),
+      'shop-24': ('cowShed', 260, 75),
+    });
+    await tester.tapAt(rig.at(225, 160));
+    await rig.settle(2);
+    await _shot(tester, 'baloncuk_hepsine');
+    await tester.tap(find.text('Hepsine'));
+    await rig.settle(3);
+    expect({for (final c in server.calls) c.$2['uid']}, {'shop-21', 'shop-24'});
+    expect(server.goods['feed'], 3);
+    expect(find.byType(FarmTray), findsNothing);
+    await _close(tester);
+  });
+
+  testWidgets('Bitir iki dokunuş ister', (tester) async {
+    final server = _Server()..crop('shop-30', 'milk');
+    final rig = await _pump(tester, server,
+        more: const {'shop-30': ('cowShed', 228, 180)});
+    await tester.tapAt(rig.at(228, 170));
+    await rig.settle(2);
+    await tester.tap(find.text('Bitir'));
+    await tester.pump();
+    expect(server.calls, isEmpty);
+    await tester.tap(find.text('Onayla'));
+    await rig.settle(2);
+    expect(server.calls.single.$1, 'farmRush');
+    await _close(tester);
+  });
+
+  testWidgets('Taş temizlenir, ağaç kesilir; hata eşyayı geri getirir',
+      (tester) async {
+    final server = _Server();
+    late final _CutSync sync;
+    final rig = await _pump(tester, server,
+        makeSync: (m) => sync = _CutSync(m),
+        more: const {
+          'plaza-rock': ('rock', 200, 170),
+          'yard-oak': ('oak', 262, 175),
+        });
+    sync.reply = {'error': 'Yeterli altın yok.'};
+    await tester.tapAt(rig.at(200, 167));
+    await rig.settle(1);
+    await _shot(tester, 'baloncuk_tas');
+    await tester.tap(find.text('Temizle'));
+    await rig.settle(2);
+    expect(find.text('Yeterli altın yok.'), findsOneWidget);
+    expect(find.byType(FarmTray), findsNothing);
+    sync.reply = {
+      'gold': 100,
+      'spent': 0,
+      'xp': 3,
+      'wood': 9,
+      'kind': 'oak',
+      'sapling': null
+    };
+    await tester.tapAt(rig.at(262, 150));
+    await rig.settle(1);
+    await _shot(tester, 'baloncuk_mese');
+    await tester.tap(find.text('Kes'));
+    await rig.settle(2);
+    expect(sync.cuts, ['plaza-rock', 'yard-oak']);
+    expect(find.textContaining('+9 Odun · +3 aşk puanı'), findsOneWidget);
+    await _shot(tester, 'agac_kesildi');
+    await rig.settle(8);
+    expect(tester.takeException(), isNull);
     await _close(tester);
   });
 
@@ -664,8 +836,7 @@ void main() {
     await rig.settle(2);
     expect(server.calls.single.$1, 'farmHarvest');
     expect(server.calls.single.$2['uids'], ['shop-30']);
-    await tester.tapAt(rig.at(228, 170));
-    await rig.settle(2);
+    // Süt toplanınca baloncuk yeni yem için açık kalır.
     expect(find.text('Yem ver'), findsOneWidget);
     await _close(tester);
   });

@@ -10,8 +10,8 @@ import {FARM_RECIPES, FARM_BUILDINGS, RECIPE_BY_ID, GOOD_VALUE, MACHINES, ANIMAL
   ORDER_NEXT_MS, ORDER_SKIP_MS, sellPrice, FARM_GOLD_DAILY_CAP, visitorSlots, VISITOR_NEXT_MS, VISITOR_SKIP_MS,
   BALLOON_LEVEL, BALLOON_CRATES, STORY_STEPS, BADGES, BADGE_GOLD, FARM_SETTINGS,
   MERCHANT_LEVEL, MERCHANT_OFFERS} from './farm_rules.js';
-import {farmState, emptyState, commit, insertRows, won, highest, capacity, earnedSQL, goldSQL,
-  settingsOf, growsAt, merchantReturn} from './farm_state.js';
+import {farmState, emptyState, commit, insertRows, won, covered, consume, addXp, addGoods,
+  spend, count, highest, capacity, storedSQL, earnedSQL, goldSQL, settingsOf, growsAt, merchantReturn} from './farm_state.js';
 export {makeOrder} from './farm_requests.js';
 
 const fail = (message, status = 409) => { throw Object.assign(new Error(message), {status}); };
@@ -51,31 +51,9 @@ function eachItem(items, fn) {
   return {kept, skipped};
 }
 
-// ---- Ortak yazmalar ----
-
-const covered = `NOT EXISTS (SELECT 1 FROM json_each(?) i LEFT JOIN farm_goods g ON g.good=i.key
-  WHERE COALESCE(g.qty,0)<i.value)`;
-const consume = (db, items) => db.prepare(`UPDATE farm_goods SET
-  qty=qty-(SELECT value FROM json_each(?) WHERE key=good)
-  WHERE good IN (SELECT key FROM json_each(?)) AND ${won}`).bind(items, items);
 // notified=2: altınla bitirildi. Bildirim gerekmez, aşk puanı da vermez
 // (yoksa ek, bitir, sat döngüsü sınırsız puan basardı).
 const RUSHED = 2;
-const addXp = (db, xp) => db.prepare(`UPDATE farm_meta SET xp=xp+? WHERE id=1 AND ${won}`).bind(xp);
-const spend = (db, player, cost, reason, now) => db.prepare(`INSERT INTO wallet_ledger(player,delta,reason,day,at,ref)
-  SELECT ?,?,?,?,?,? WHERE ${won}`)
-  .bind(player.id, -cost, reason, istanbulDay(now), now, 'farm-' + crypto.randomUUID());
-
-/** Sayaçlar. good:<ürün> yalnız toplamda tutulur, günlük görevlerde yoktur. */
-function count(db, now, stats, extra = '') {
-  const daily = Object.fromEntries(Object.entries(stats).filter(([k]) => !k.startsWith('good:')));
-  return [
-    db.prepare(`INSERT INTO farm_stats(key,n) SELECT key,value FROM json_each(?) WHERE ${won} ${extra}
-      ON CONFLICT(key) DO UPDATE SET n=n+excluded.n`).bind(JSON.stringify(stats)),
-    db.prepare(`INSERT INTO farm_day_stats(day,key,n) SELECT ?,key,value FROM json_each(?) WHERE ${won} ${extra}
-      ON CONFLICT(day,key) DO UPDATE SET n=n+excluded.n`).bind(istanbulDay(now), JSON.stringify(daily)),
-  ];
-}
 
 // ---- Ekim ve üretim ----
 
@@ -238,7 +216,7 @@ async function harvest(env, player, uids, now) {
   const db = env.DB;
   for (let i = 0; i < TRIES; i++) {
     const garden = await gardenContext(env, now), {jobs, queue} = await work(db, uids);
-    const stored = (await db.prepare('SELECT COALESCE(SUM(qty),0) AS n FROM farm_goods').first()).n;
+    const stored = (await db.prepare(`SELECT ${storedSQL} AS n`).first()).n;
     let room = capacity(garden) - stored, full = false;
     // Sığan işler alınır. Sığmayanlar yerinde bekler.
     const {kept, skipped} = eachItem(uids, uid => {
@@ -268,14 +246,13 @@ async function harvest(env, player, uids, now) {
     const picked = plain.filter(j => FRUIT_BUILDINGS.has(RECIPE_BY_ID[j.recipe].building) && season.grows(j.recipe));
     const next = picked.length ? await regrow(db, player, garden, picked, now) : null;
     const ok = await commit(env, [`${next ? positionsSQL + '=? AND ' : ''}${seasonSQL}=? AND ${placementSQL}=? AND ${sameJobs}
-      AND ${sameBatches} AND (SELECT COALESCE(SUM(qty),0) FROM farm_goods)+?<=?`, ...(next ? [next.uids, next.positions] : []), season.row, garden.snapshot, JSON.stringify(plain), plain.length,
+      AND ${sameBatches} AND ${storedSQL}+?<=?`, ...(next ? [next.uids, next.positions] : []), season.row, garden.snapshot, JSON.stringify(plain), plain.length,
       JSON.stringify(batches), batches.length, total, capacity(garden)], [
       db.prepare(`DELETE FROM farm_jobs WHERE ${UID_LIST} AND ${won}`).bind(JSON.stringify(plain.map(j => j.uid))),
       ...(next ? [insertRows(db, JOB_COLUMNS, next.rows)] : []),
       db.prepare(`DELETE FROM farm_queue WHERE id IN (SELECT value FROM json_each(?)) AND ${won}`)
         .bind(JSON.stringify(batches.map(j => j.id))),
-      db.prepare(`INSERT INTO farm_goods(good,qty) SELECT key,value FROM json_each(?) WHERE ${won}
-        ON CONFLICT(good) DO UPDATE SET qty=qty+excluded.qty`).bind(JSON.stringify(gained)),
+      addGoods(db, gained),
       addXp(db, charm), ...count(db, now, harvestStats(kept)),
     ]);
     if (ok) return {gained, charm, done,
@@ -478,7 +455,7 @@ async function buyOffer(env, player, {trip, idx}, now) {
   for (let i = 0; i < TRIES; i++) {
     const garden = await gardenContext(env, now);
     const s = await db.prepare(`SELECT o.*, ${goldSQL} AS gold,
-      (SELECT COALESCE(SUM(qty),0) FROM farm_goods) AS stored FROM farm_offers o JOIN farm_merchant m USING(trip)
+      ${storedSQL} AS stored FROM farm_offers o JOIN farm_merchant m USING(trip)
       WHERE o.trip=? AND o.idx=? AND m.until>? AND NOT EXISTS (SELECT 1 FROM farm_settings WHERE merchant=0)`)
       .bind(trip, idx, now).first();
     if (!s || garden.level < MERCHANT_LEVEL) fail('Tüccar gitmiş.');
@@ -488,14 +465,13 @@ async function buyOffer(env, player, {trip, idx}, now) {
     // Son göz de satıldıysa tüccar hemen yola çıkar.
     const sold = `NOT EXISTS (SELECT 1 FROM farm_offers WHERE trip=${trip} AND by_player IS NULL)`;
     const ok = await commit(env, [`${open} AND ${placementSQL}=? AND ${goldSQL}>=?
-      AND (SELECT COALESCE(SUM(qty),0) FROM farm_goods)+?<=?`,
+      AND ${storedSQL}+?<=?`,
       trip, now, idx, garden.snapshot, s.price, s.qty, capacity(garden)], [
       db.prepare(`UPDATE farm_offers SET by_player=? WHERE trip=? AND idx=? AND ${won}`).bind(player.id, trip, idx),
       db.prepare(`INSERT INTO wallet_ledger(player,delta,reason,day,at,ref)
         SELECT ?,?,'farm:merchant',?,?,? WHERE ${won}`)
         .bind(player.id, -s.price, istanbulDay(now), now, `farm:offer:${trip}:${idx}`),
-      db.prepare(`INSERT INTO farm_goods(good,qty) SELECT ?,? WHERE ${won}
-        ON CONFLICT(good) DO UPDATE SET qty=qty+excluded.qty`).bind(s.good, s.qty),
+      addGoods(db, {[s.good]: s.qty}),
       db.prepare(`UPDATE farm_merchant SET until=?,next_at=? WHERE trip=? AND ${won} AND ${sold}`)
         .bind(now, merchantReturn(now), trip),
       ...count(db, now, {merchant: 1}),

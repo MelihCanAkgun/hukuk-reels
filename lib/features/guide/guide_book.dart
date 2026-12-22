@@ -23,8 +23,13 @@ const List<(String, String, List<String>)> kGuideChapters = [
     'hammer',
     ['market', 'placement', 'upgrade', 'aura', 'lands', 'lands_bought']
   ),
+  ('Odun ve temizlik', 'axe', ['clear', 'wood', 'carpenter']),
   ('Tarla ve ambar', 'seedBag', ['farm_plot', 'swipe', 'barn']),
-  ('Üretim', 'chest', ['workshop', 'queue', 'chains', 'pastry', 'animals']),
+  (
+    'Üretim',
+    'chest',
+    ['quickbar', 'workshop', 'queue', 'chains', 'pastry', 'animals']
+  ),
   (
     'Sipariş ve misafirler',
     'orders',

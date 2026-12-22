@@ -158,6 +158,7 @@ void paintTerrain(GPx px, GardenVillage v, GardenTime t,
   final pathU = Uint8List(n); // merkez çizgisinden normalize uzaklık 0..255
   final pathBounds = _rasterizePaths(
     v.paths,
+    v.zones,
     w,
     h,
     pathSd,
@@ -946,8 +947,45 @@ class _Bounds {
   int x0, y0, x1, y1;
 }
 
+/// Yolun bu ucu boşlukta mı bitiyor (başka yola, meydana ya da tarlaya
+/// bağlanmıyor)? Böyle uçlar incelip çime karışır.
+bool _isLooseEnd(Point<int> e, GardenPath own, List<GardenPath> paths,
+    List<GardenZone> zones) {
+  if (e.y <= 0) return false;
+  for (final z in zones) {
+    if (z.style != GardenZoneStyle.plaza && z.style != GardenZoneStyle.field) {
+      continue;
+    }
+    final r = z.rect;
+    if (e.x >= r.left - 8 &&
+        e.x <= r.right + 8 &&
+        e.y >= r.top - 8 &&
+        e.y <= r.bottom + 8) {
+      return false;
+    }
+  }
+  for (final p in paths) {
+    if (identical(p, own)) continue;
+    for (var i = 0; i + 1 < p.points.length; i++) {
+      final a = p.points[i], b = p.points[i + 1];
+      final dx = b.x - a.x, dy = b.y - a.y;
+      final len2 = dx * dx + dy * dy;
+      final t = len2 == 0
+          ? 0.0
+          : (((e.x - a.x) * dx + (e.y - a.y) * dy) / len2).clamp(0.0, 1.0);
+      final qx = e.x - a.x - dx * t, qy = e.y - a.y - dy * t;
+      if (qx * qx + qy * qy < 64) return false;
+    }
+  }
+  return true;
+}
+
+/// Boş yol ucunun çime karıştığı uzunluk.
+const double _pathFade = 22;
+
 _Bounds? _rasterizePaths(
   List<GardenPath> paths,
+  List<GardenZone> zones,
   int w,
   int h,
   Float32List pathSd,
@@ -975,9 +1013,13 @@ _Bounds? _rasterizePaths(
     final invHalfW = 255.0 / halfW;
 
     final segCount = max(1, p.points.length - 1);
+    final looseStart = _isLooseEnd(p.points.first, p, paths, zones);
+    final looseEnd = _isLooseEnd(p.points.last, p, paths, zones);
     for (var i = 0; i < segCount; i++) {
       final a = p.points[i];
       final b = i + 1 < p.points.length ? p.points[i + 1] : a;
+      final len = sqrt(pow(b.x - a.x, 2) + pow(b.y - a.y, 2));
+      final fadeA = i == 0 && looseStart, fadeB = i == segCount - 1 && looseEnd;
       final ax = a.x.toDouble();
       final ay = a.y.toDouble();
       final dx = (b.x - a.x).toDouble();
@@ -1014,7 +1056,17 @@ _Bounds? _rasterizePaths(
           if (d2 >= reach2) continue;
 
           final dist = sqrt(d2);
-          final sd = dist - halfW;
+          var sd = dist - halfW;
+          if (fadeA || fadeB) {
+            final left =
+                min(fadeA ? t * len : 1e9, fadeB ? (1 - t) * len : 1e9);
+            if (left < _pathFade) {
+              // Uca doğru daralır, taşları seyrekleşir.
+              final f = 1 - left / _pathFade;
+              if ((_hash2(x, y, 919) & 0xFF) < f * f * 235) continue;
+              sd += f * f * halfW;
+            }
+          }
           final idx = row + x;
 
           if (sd < pathSd[idx]) {

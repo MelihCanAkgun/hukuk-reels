@@ -286,8 +286,54 @@ const List<GuidePage> _kPlacementPages = [
   ),
 ];
 
+const List<GuidePage> _kClearPages = [
+  GuidePage(
+    'Taş, mantar, ot… Fazlalık mı? Dokun, Temizle deyip tahliye et! '
+    'Biraz altın gider, karşılığında aşk puanı gelir.',
+    point: true,
+  ),
+  GuidePage('Kaldırdığın geri gelmez. Ama arada bir yenisi bitiverir!'),
+];
+
+const List<GuidePage> _kWoodPages = [
+  GuidePage(
+    'Çam, huş ve meşe kesilince odun olur. '
+    'Odun ambarda yer kaplamaz.',
+  ),
+  GuidePage(
+    'Kesilen ağacın fidanı çantana gelir. Dikip sularsan yeniden büyür, '
+    'orman davayı kaybetmez!',
+    point: true,
+  ),
+];
+
+const List<GuidePage> _kCarpenterPages = [
+  GuidePage(
+    "Marangoz, Pazar'da bulamayacağın yapılar yapar. "
+    'Biraz odun, biraz altın yeter.',
+    point: true,
+  ),
+  GuidePage(
+    'Yaptığını hemen bahçeye koyabilirsin. '
+    'Bahçe seviyen arttıkça yeni yapılar açılır.',
+  ),
+];
+
+const List<GuidePage> _kQuickbarPages = [
+  GuidePage(
+    'Yapıya dokun, işi alttaki kutucuklardan gör! '
+    'Hayvana tek dokunuşla yem ver, atölyede tek dokunuşla üret.',
+    point: true,
+  ),
+  GuidePage('Dosyanın tamamı için baloncuktaki "Ayrıntı"ya bas.'),
+];
+
 /// Tüm rehberlerin listesi.
 const List<GuideSpec> kAllGuides = [
+  GuideSpec(id: 'clear', title: 'Temizlik', pages: _kClearPages),
+  GuideSpec(id: 'wood', title: 'Ağaç ve odun', pages: _kWoodPages),
+  GuideSpec(id: 'carpenter', title: 'Marangoz', pages: _kCarpenterPages),
+  GuideSpec(id: 'quickbar', title: 'Hızlı işler', pages: _kQuickbarPages),
   GuideSpec(id: 'settings', title: 'Bahçe ayarları', pages: _kSettingsPages),
   GuideSpec(id: 'merchant', title: 'Tüccar', pages: _kMerchantPages),
   GuideSpec(
