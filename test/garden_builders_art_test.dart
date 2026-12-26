@@ -142,7 +142,8 @@ void main() {
     expect(_sig(paintSleepZ(kSleepZFrames)), _sig(paintSleepZ(0)));
   });
 
-  test('şemsiyeli kareler (8-10) ayrıdır, üst satırlarda tente vardır ve iki usta farklıdır',
+  test(
+      'şemsiyeli kareler (8-10) ayrıdır, üst satırlarda tente vardır ve iki usta farklıdır',
       () {
     for (final who in [0, 1]) {
       final sigs = {

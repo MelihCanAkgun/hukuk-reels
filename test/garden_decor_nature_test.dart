@@ -254,7 +254,8 @@ PixelCanvas _composeSeasonScene(GardenTime t) {
   items.add((
     58,
     items.length,
-    () => px.c.blit(refTree, 102 - kFruitTreeAnchor.$1, 58 - kFruitTreeAnchor.$2),
+    () =>
+        px.c.blit(refTree, 102 - kFruitTreeAnchor.$1, 58 - kFruitTreeAnchor.$2),
   ));
   putNature('cherry', 0, 140, 56);
   putNature('birch', 1, 168, 55);
@@ -318,7 +319,8 @@ void main() {
     }
   });
 
-  test('her tür × varyant × mevsim: tam boyut, taban ortası dolu, deterministik',
+  test(
+      'her tür × varyant × mevsim: tam boyut, taban ortası dolu, deterministik',
       () {
     const seasons = GardenSeason.values;
     for (final kind in _orderedKinds) {
@@ -357,16 +359,20 @@ void main() {
         }
 
         // Gece tonlaması gündüzden farklı olmalı.
-        final day = paintNatureDecor(
-            kind, v, const GardenTime(GardenSeason.summer, GardenPhase.day, false, 0.5));
+        final day = paintNatureDecor(kind, v,
+            const GardenTime(GardenSeason.summer, GardenPhase.day, false, 0.5));
         final night = paintNatureDecor(
-            kind, v, const GardenTime(GardenSeason.summer, GardenPhase.night, false, 0.5));
+            kind,
+            v,
+            const GardenTime(
+                GardenSeason.summer, GardenPhase.night, false, 0.5));
         expect(_sameCanvas(day, night), isFalse, reason: '$kind v$v gece tonu');
       }
 
       // Birden fazla varyantı olan türlerde varyantlar birbirinden farklı olmalı.
       if (spec.variants > 1) {
-        const summer = GardenTime(GardenSeason.summer, GardenPhase.day, false, 0.5);
+        const summer =
+            GardenTime(GardenSeason.summer, GardenPhase.day, false, 0.5);
         for (var i = 0; i < spec.variants; i++) {
           for (var j = i + 1; j < spec.variants; j++) {
             expect(
@@ -405,8 +411,10 @@ void main() {
   });
 
   test('smallPine Noel ışığı içermez', () {
-    const winterPlain = GardenTime(GardenSeason.winter, GardenPhase.night, false, 0.5);
-    const winterXmas = GardenTime(GardenSeason.winter, GardenPhase.night, true, 0.5);
+    const winterPlain =
+        GardenTime(GardenSeason.winter, GardenPhase.night, false, 0.5);
+    const winterXmas =
+        GardenTime(GardenSeason.winter, GardenPhase.night, true, 0.5);
     for (var v = 0; v < 2; v++) {
       expect(
         _sameCanvas(
@@ -472,8 +480,10 @@ void main() {
     grid.blit(winterScene, sw + gap, sh + gap);
 
     await _writeCanvasPng('$_previewDir/scene.png', grid, scale: 4);
-    await _writeCanvasPng('$_previewDir/scene_summer.png', summerScene, scale: 4);
-    await _writeCanvasPng('$_previewDir/scene_winter.png', winterScene, scale: 4);
+    await _writeCanvasPng('$_previewDir/scene_summer.png', summerScene,
+        scale: 4);
+    await _writeCanvasPng('$_previewDir/scene_winter.png', winterScene,
+        scale: 4);
 
     expect(File('$_previewDir/contact_sheet.png').existsSync(), isTrue);
     expect(File('$_previewDir/scene.png').existsSync(), isTrue);

@@ -23,7 +23,7 @@ const _previewEnabled =
 
 Future<void> _loadFonts() async {
   for (final (family, asset) in const [
-    ('PixelifySans', 'assets/fonts/PixelifySans.ttf'),
+    ('Alagard', 'assets/fonts/Alagard.ttf'),
     ('Inter', 'assets/fonts/Inter.ttf'),
   ]) {
     await (FontLoader(family)..addFont(rootBundle.load(asset))).load();
@@ -210,13 +210,14 @@ void main() {
     });
   }
 
-  test('katalogda 28 rehber var ve sayfalar 1-3 aralığında', () {
+  test('katalogda 29 rehber var ve sayfalar 1-3 aralığında', () {
     const expectedIds = [
       'clear',
       'wood',
       'carpenter',
       'quickbar',
       'settings',
+      'new_look',
       'merchant',
       'special_orders',
       'chains',
@@ -586,7 +587,7 @@ void main() {
               child: Text(
                 'AŞK BAHÇESİ',
                 style: TextStyle(
-                  fontFamily: 'PixelifySans',
+                  fontFamily: 'Alagard',
                   fontSize: 22,
                   fontWeight: FontWeight.w700,
                   color: Color(0xFF3A1F12),
@@ -614,7 +615,7 @@ void main() {
           child: const Text(
             'Tarla · Sv 1',
             style: TextStyle(
-              fontFamily: 'PixelifySans',
+              fontFamily: 'Alagard',
               fontSize: 21,
               fontWeight: FontWeight.bold,
               color: Color(0xFF402816),

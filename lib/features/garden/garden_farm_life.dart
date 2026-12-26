@@ -23,6 +23,7 @@ import 'garden_builders_art.dart'
 import 'garden_farm_life_art.dart';
 import 'garden_items.dart';
 import 'garden_lands.dart';
+import '../look2/look.dart' show newLook, carryOr;
 import 'garden_look_art_ranch.dart' show penArea;
 import 'garden_time.dart';
 import 'garden_weather.dart';
@@ -363,6 +364,9 @@ class GardenFarmLife {
   int Function(GardenItem it)? levelOf;
   bool Function(String uid)? isLifted;
 
+  /// Bir adımın boyu.
+  static const double _stride = 5;
+
   static const walkSpeed = 24.0, truckSpeed = 78.0;
 
   // ── Görüntüler ──
@@ -421,10 +425,17 @@ class GardenFarmLife {
       for (var f = 0; f < kStallTopFrames; f++)
         'awn$f': () => paintStallTop(f, t),
       'heart': paintTinyHeart,
+      // Görünüm değişince eldeki ürün simgeleri de yenilenir.
+      for (final k in _img.keys.where((k) => k.startsWith('g:')).toList())
+        k: () => paintGoodIcon(k.substring(2)),
       for (var f = 0; f < kSleepZFrames; f++) 'zz$f': () => paintSleepZ(f),
     };
     for (final e in jobs.entries) {
-      final img = await e.value().toImage();
+      final c = e.value();
+      final img = await (e.key == 'bubble' || e.key.startsWith('g:')
+              ? c
+              : carryOr(e.key, c, t))
+          .toImage();
       if (_disposed || v != _version) {
         img.dispose();
         return;
@@ -733,22 +744,23 @@ class GardenFarmLife {
       case _Mood.coming || _Mood.leaving:
         alpha = _alpha(a, a.mood == _Mood.leaving);
         dir = a.dir;
-        frame = dir * 3 + const [1, 0, 2, 0][(a.gone / 5).floor() % 4];
-        if (a.served) hop = (a.gone / 5).floor().isEven ? 1 : 0;
+        frame = visitorWalkFrame(dir, a.gone, _stride,
+            dir * 3 + const [1, 0, 2, 0][(a.gone / _stride).floor() % 4]);
+        if (a.served) hop = (a.gone / _stride).floor().isEven ? 1 : 0;
       case _Mood.waiting:
         final k = (_t + a.seed) % 9;
         frame = a.wave > 0
-            ? 16 + (a.wave * 5).floor() % 2
+            ? visitorWaveFrame(a.wave)
             : k > 6.4 && k < 7.4
                 ? 6
                 : k > 7.4 && k < 8.4
                     ? 9
                     : k % 3 < .14
                         ? 15
-                        : 0;
+                        : visitorIdleFrame(k, 0);
       case _Mood.cheer:
         hop = (sin(a.t * 9).abs() * 4).roundToDouble();
-        frame = 12 + (a.t * 6).floor() % 2;
+        frame = visitorCheerFrame(a.t);
       case _Mood.shrug:
         frame = 14;
     }
@@ -1326,11 +1338,11 @@ class GardenFarmLife {
     var frame = 0, hop = 0.0;
     if (_joy > 0) {
       hop = (sin(_joy * 9).abs() * 2).roundToDouble();
-      frame = 12 + (_joy * 6).floor() % 2;
+      frame = visitorCheerFrame(_joy);
     } else if (_trade == _Trade.open) {
       final w = _t % 13;
       frame = _greet > 0 || w > 11.6
-          ? 16 + (_t * 5).floor() % 2
+          ? visitorWaveFrame(_t)
           : w > 5 && w < 6
               ? 6
               : w > 8 && w < 9
@@ -1339,7 +1351,8 @@ class GardenFarmLife {
                       ? 15
                       : 0;
       // Soluk alıp verme.
-      if (frame == 0 && _t % 2.6 < 1.1) hop = -1;
+      if (frame == 0 && !newLook.value && _t % 2.6 < 1.1) hop = -1;
+      frame = visitorIdleFrame(_t, frame);
     }
     _drawSellerAt(c, frame, x, y - kStallStand - hop, _paint);
     _at(c, base, left, tp, _paint);

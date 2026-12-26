@@ -70,6 +70,27 @@ void main() {
     });
   });
 
+  test('Haritanın altında zemin sürer, kilitli arazinin çiti yansımaz', () {
+    final shut = GardenLayout(6);
+    final open =
+        GardenLayout(6, owned: {for (final land in kGardenLands) land.id});
+    final a = paintGardenBackground(shut, _day, below: kGroundBelow);
+    final b = paintGardenBackground(open, _day, below: kGroundBelow);
+    expect(a.height, shut.h + kGroundBelow);
+    // Harita, eki olmayan çizimle aynıdır.
+    expect(_same(paintGardenBackground(shut, _day), a), isTrue);
+    for (var y = shut.h; y < a.height; y++) {
+      for (var x = 0; x < a.width; x++) {
+        if (a.pixel(x, y) != b.pixel(x, y)) fail('($x,$y) kilitli araziden');
+        // Dikiş görünmesin: ilk satırlar kenarın yansımasıdır.
+        if (y < shut.h + 24 &&
+            b.pixel(x, y) != b.pixel(x, 2 * shut.h - 1 - y)) {
+          fail('($x,$y) zeminin devamı değil');
+        }
+      }
+    }
+  });
+
   // Atlanan her çizim gerçekten aynı olmalı: her eşya, gündüz/gece/Noel.
   for (final (name, time) in const [
     ('gündüz', _day),

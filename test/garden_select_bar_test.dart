@@ -16,8 +16,7 @@ const _previewEnabled =
 
 Future<void> _loadFonts() async {
   for (final (family, asset) in [
-    ('PixelifySans', 'assets/fonts/PixelifySans.ttf'),
-    ('Inter', 'assets/fonts/Inter.ttf'),
+    ('Alagard', 'assets/fonts/Alagard.ttf'),
   ]) {
     await (FontLoader(family)..addFont(rootBundle.load(asset))).load();
   }
@@ -466,7 +465,7 @@ void main() {
     if (!_previewEnabled) return;
 
     const canvasW = 900.0;
-    const canvasH = 760.0;
+    const canvasH = 1160.0;
     tester.view.devicePixelRatio = 2.0;
     tester.view.physicalSize = const Size(canvasW * 2, canvasH * 2);
     addTearDown(tester.view.reset);
@@ -556,7 +555,7 @@ void main() {
             Text(
               heading,
               style: TextStyle(
-                fontFamily: 'PixelifySans',
+                fontFamily: 'Alagard',
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
                 color: labelColor,
@@ -634,7 +633,7 @@ void main() {
                           const Text(
                             'DAR 320px · 4 EYLEM:',
                             style: TextStyle(
-                              fontFamily: 'PixelifySans',
+                              fontFamily: 'Alagard',
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
                               color: Color(0xFF193510),
@@ -656,7 +655,7 @@ void main() {
                           const Text(
                             'EYLEMSİZ 240px:',
                             style: TextStyle(
-                              fontFamily: 'PixelifySans',
+                              fontFamily: 'Alagard',
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
                               color: Color(0xFF193510),

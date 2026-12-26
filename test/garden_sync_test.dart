@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hukuk_reels/features/garden/garden_facing.dart';
 import 'package:hukuk_reels/features/garden/garden_items.dart';
 import 'package:hukuk_reels/features/garden/garden_sync.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -147,9 +148,10 @@ void main() {
     expect(applyMoves([bench], sync.moves).single.dir, 3);
     expect(
         applyMoves([], const {
-          'shop-1': GardenMove('shop-1', 1, 2, 3, kind: 'lamp', dir: 1)
+          'shop-1':
+              GardenMove('shop-1', 1, 2, kFourSidesSince, kind: 'lamp', dir: 1)
         }).single.dir,
-        0);
+        1);
   });
 
   test('GardenSync.instance implements GardenSyncApi', () {

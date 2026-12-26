@@ -13,7 +13,7 @@ import 'garden_lands.dart';
 import 'garden_look.dart';
 import 'garden_time.dart';
 
-const _font = 'PixelifySans';
+const _font = 'Alagard';
 const _ink = Color(0xFF3A2416);
 const _soft = Color(0xFF7A5A40);
 const _up = Color(0xFF2F8A3A);
@@ -129,7 +129,7 @@ class GardenUpgradePreview extends StatelessWidget {
             style: const TextStyle(
                 fontFamily: _font,
                 fontFamilyFallback: ['Inter'],
-                fontSize: 13,
+                fontSize: 14,
                 color: _ink,
                 fontWeight: FontWeight.w700),
             child: SingleChildScrollView(
@@ -178,7 +178,7 @@ class GardenUpgradePreview extends StatelessWidget {
         ]),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontFamily: _font, fontSize: 13, height: 1.3),
+        style: const TextStyle(fontFamily: _font, fontSize: 14, height: 1.3),
       );
 }
 

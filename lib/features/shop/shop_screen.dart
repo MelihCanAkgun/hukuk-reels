@@ -17,7 +17,7 @@ import 'package:flutter/material.dart';
 import '../guide/kind_info.dart';
 
 import '../../core/services/sfx_service.dart';
-import '../../core/widgets/pixel_text.dart';
+import 'sign_text.dart';
 import '../garden/garden_growth.dart';
 import '../garden/garden_shop_kinds.dart';
 import '../garden/garden_time.dart';
@@ -36,7 +36,7 @@ const _wood = Color(0xFF6B4226),
     _woodLight = Color(0xFF9A6A3E),
     _paper = Color(0xFFFFF4DE),
     _ink = Color(0xFF2E2018);
-const _font = 'PixelifySans';
+const _font = 'Alagard';
 
 /// ShopItem.seasons dizini (0 ilkbahar … 3 kış).
 int shopSeason(GardenSeason s) => switch (s) {
@@ -126,46 +126,55 @@ class _ShopScreenState extends State<ShopScreen> {
         Positioned.fill(child: CustomPaint(painter: _AwningPainter(season))),
         Padding(
             padding: const EdgeInsets.fromLTRB(7, 3, 7, 11),
-            child: Row(children: [
-              _WoodButton(
-                  label: 'Kapat',
-                  square: true,
-                  onTap: () => Navigator.pop(context)),
-              const SizedBox(width: 6),
-              // Büyük yazıda düğme değil içindeki yazı küçülür.
-              ConstrainedBox(
-                  constraints: BoxConstraints(
-                      maxWidth:
-                          MediaQuery.sizeOf(context).width < 360 ? 76 : 112),
-                  child: _WoodButton(
-                      label:
-                          'ÇANTA (${wallet.inventory.value.where((i) => !i.placed).length})',
-                      onTap: () => showBag(context, onPlace: widget.onPlace))),
-              // Kumbara çok doluysa dar ekranda tabelaya yer kalmaz.
-              Expanded(
-                  child: LayoutBuilder(
-                      builder: (_, box) => box.maxWidth < 40
-                          ? const SizedBox()
-                          : Center(
-                              child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Container(
-                                      color: _woodDark,
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 12, vertical: 5),
-                                      child:
-                                          const PixelText('PAZAR', px: 3)))))),
-              Tooltip(
-                  message: 'Ortak kumbara',
-                  child: GoldPill(onTap: () => _history(context))),
-              const SizedBox(width: 6),
-              Tooltip(
-                  message: 'Altın nasıl kazanılır?',
-                  child: _WoodButton(
-                      label: '?',
-                      square: true,
-                      onTap: () => _goldInfo(context))),
-            ]))
+            child: LayoutBuilder(builder: (context, bar) {
+              final narrow = bar.maxWidth < 346;
+              return Row(children: [
+                _WoodButton(
+                    label: 'Kapat',
+                    square: true,
+                    onTap: () => Navigator.pop(context)),
+                const SizedBox(width: 6),
+                // Büyük yazıda düğme değil içindeki yazı küçülür.
+                ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: narrow ? 76 : 112),
+                    child: _WoodButton(
+                        label:
+                            'Çanta (${wallet.inventory.value.where((i) => !i.placed).length})',
+                        onTap: () =>
+                            showBag(context, onPlace: widget.onPlace))),
+                // Kumbara çok doluysa dar ekranda tabelaya yer kalmaz.
+                Expanded(
+                    child: LayoutBuilder(
+                        builder: (_, box) => box.maxWidth < 40
+                            ? const SizedBox()
+                            : Center(
+                                child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Container(
+                                        margin: const EdgeInsets.symmetric(
+                                            horizontal: 6),
+                                        decoration: _frame(_woodDark),
+                                        padding: const EdgeInsets.fromLTRB(
+                                            9, 4, 9, 5),
+                                        child: const SignText('Pazar',
+                                            size: 26)))))),
+                Tooltip(
+                    message: 'Ortak kumbara',
+                    child: ConstrainedBox(
+                        constraints:
+                            BoxConstraints(maxWidth: narrow ? 118 : 180),
+                        child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: GoldPill(onTap: () => _history(context))))),
+                const SizedBox(width: 6),
+                Tooltip(
+                    message: 'Altın nasıl kazanılır?',
+                    child: _WoodButton(
+                        label: '?',
+                        square: true,
+                        onTap: () => _goldInfo(context))),
+              ]);
+            }))
       ]));
 
   // ── Raflar ──
@@ -302,12 +311,12 @@ class _ShopScreenState extends State<ShopScreen> {
                         if (_cat == null)
                           TextSpan(
                               text: '${g.shelf.label} › ',
-                              style: _type(14, const Color(0xFFE8C89A))),
+                              style: _type(15, const Color(0xFFE8C89A))),
                         TextSpan(text: g.label, style: _type(17, _paper)),
                         TextSpan(
                             text: open ? '  Şimdi satışta' : '  ${g.note}',
                             style: _type(
-                                12,
+                                13,
                                 open
                                     ? const Color(0xFFFFD36A)
                                     : const Color(0xFFE8C89A))),
@@ -338,7 +347,7 @@ class _ShopScreenState extends State<ShopScreen> {
               decoration: _frame(_paper),
               child: SingleChildScrollView(
                   child: DefaultTextStyle(
-                      style: _type(14),
+                      style: _type(15),
                       child: Column(mainAxisSize: MainAxisSize.min, children: [
                         Row(children: [
                           const GoldCoin(px: 2),
@@ -394,7 +403,7 @@ class _ShopScreenState extends State<ShopScreen> {
           builder: (context, h, _) => ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              const Center(child: PixelText('ORTAK KUMBARA', px: 2.5)),
+              const Center(child: SignText('Ortak kumbara')),
               const SizedBox(height: 4),
               ValueListenableBuilder<int>(
                 valueListenable: WalletStore.instance.earnedToday,
@@ -423,13 +432,13 @@ class _ShopScreenState extends State<ShopScreen> {
                             style: const TextStyle(
                                 fontFamily: _font,
                                 fontFamilyFallback: ['Inter'],
-                                fontSize: 15,
+                                fontSize: 16,
                                 color: _ink))),
                     Text('${e.delta > 0 ? '+' : ''}${formatGold(e.delta)}',
                         style: TextStyle(
                             fontFamily: _font,
                             fontFamilyFallback: const ['Inter'],
-                            fontSize: 15,
+                            fontSize: 16,
                             fontWeight: FontWeight.w700,
                             color: e.delta >= 0
                                 ? const Color(0xFF2F7A2F)
@@ -504,16 +513,19 @@ class _AwningPainter extends CustomPainter {
     final p = Paint()..isAntiAlias = false;
     p.color = _woodDark;
     canvas.drawRect(Offset.zero & size, p);
-    const sw = 24.0;
+    // Tente ekranın iki kenarına kadar uzanır (çentiğin yanında boşluk
+    // kalmaz).
+    const sw = 24.0, over = 6;
     final body = size.height - 14;
-    for (var x = 0.0, i = 0; x < size.width; x += sw, i++) {
+    for (var x = -sw * over, i = 0; x < size.width + sw * over; x += sw, i++) {
       p.color = i.isEven ? stripe : _paper;
       canvas.drawRect(Rect.fromLTWH(x, 0, sw, body), p);
       // Saçak: her şeridin altında yarım daire dilim.
       canvas.drawOval(Rect.fromLTWH(x, body - 9, sw, 18), p);
     }
     p.color = const Color(0x33000000);
-    canvas.drawRect(Rect.fromLTWH(0, body - 4, size.width, 3), p);
+    canvas.drawRect(
+        Rect.fromLTWH(-sw * over, body - 4, size.width + sw * over * 2, 3), p);
   }
 
   @override
@@ -554,7 +566,7 @@ Widget _choice(
                 child: Center(
                     widthFactor: 1,
                     child: DefaultTextStyle(
-                        style: _type(14, active ? _ink : _paper),
+                        style: _type(15, active ? _ink : _paper),
                         child: child)))));
 String _rate(String kind, int level) =>
     'Saatte ${produceRate(kind, level).toString().replaceFirst(RegExp(r'\.0$'), '').replaceAll('.', ',')} altın';
@@ -594,7 +606,7 @@ class _ItemCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       decoration:
           BoxDecoration(color: color, borderRadius: BorderRadius.circular(3)),
-      child: Text(text, style: _type(11, Colors.white)));
+      child: Text(text, style: _type(13, Colors.white)));
 
   @override
   Widget build(BuildContext context) {
@@ -613,9 +625,11 @@ class _ItemCard extends StatelessWidget {
             key: ValueKey(item.id),
             onTap: onTap,
             child: Container(
-                decoration: _frame(stock.reason == null && sale && missing <= 0
-                    ? _paper
-                    : const Color(0xFFE1D4BE)),
+                decoration: _frame(stock.locked
+                    ? const Color(0xFF8F8C88)
+                    : stock.reason == null && sale && missing <= 0
+                        ? _paper
+                        : const Color(0xFFE1D4BE)),
                 padding: const EdgeInsets.all(5),
                 child: Column(children: [
                   Expanded(
@@ -625,18 +639,23 @@ class _ItemCard extends StatelessWidget {
                               gradient: LinearGradient(
                                   begin: Alignment.topCenter,
                                   end: Alignment.bottomCenter,
-                                  colors: stock.reason == null &&
-                                          sale &&
-                                          missing <= 0
+                                  colors: stock.locked
                                       ? const [
-                                          Color(0xFFFFE9AC),
-                                          Color(0xFFC9E9A2),
-                                          Color(0xFFA1CC77)
+                                          Color(0xFF77767A),
+                                          Color(0xFF5C5B60)
                                         ]
-                                      : const [
-                                          Color(0xFFE7DDC7),
-                                          Color(0xFFB4BCA1)
-                                        ]),
+                                      : stock.reason == null &&
+                                              sale &&
+                                              missing <= 0
+                                          ? const [
+                                              Color(0xFFFFE9AC),
+                                              Color(0xFFC9E9A2),
+                                              Color(0xFFA1CC77)
+                                            ]
+                                          : const [
+                                              Color(0xFFE7DDC7),
+                                              Color(0xFFB4BCA1)
+                                            ]),
                               border: const Border(
                                   bottom:
                                       BorderSide(color: _woodLight, width: 4))),
@@ -645,26 +664,33 @@ class _ItemCard extends StatelessWidget {
                                 top: 17,
                                 bottom: bag + garden > 0 ? 17 : 3,
                                 child: Center(
-                                    child: KindSprite(item.kind,
-                                        variant: item.variant ?? 0,
-                                        fill: true))),
+                                    child: _shade(
+                                        stock.locked,
+                                        KindSprite(item.kind,
+                                            variant: item.variant ?? 0,
+                                            fill: true)))),
+                            if (stock.locked)
+                              const Positioned(
+                                  right: 2, bottom: 2, child: _LockSeal()),
                             Positioned(
                                 top: 0,
                                 left: 0,
                                 right: 0,
                                 child: _badges([
-                                  useful
-                                      ? badge(
-                                          'İşe yarar', const Color(0xFF2F6B3C))
-                                      : badge('Süs', const Color(0xFF8A6A48)),
+                                  if (stock.locked)
+                                    badge('Kilitli', const Color(0xFF3A393D))
+                                  else if (useful)
+                                    badge('İşe yarar', const Color(0xFF2F6B3C))
+                                  else
+                                    badge('Süs', const Color(0xFF8A6A48)),
                                   if (item.seasons != null)
                                     badge(
                                         sale
                                             ? 'Mevsimi'
                                             : '${_seasonNames[item.seasons!.first]} satılır',
                                         const Color(0xFF3B6A98))
-                                  else if (item.isNew)
-                                    badge('YENİ', const Color(0xFFAD4025)),
+                                  else if (item.isNew && !stock.locked)
+                                    badge('Yeni', const Color(0xFFAD4025)),
                                 ])),
                             if (bag + garden > 0)
                               Positioned(
@@ -683,7 +709,9 @@ class _ItemCard extends StatelessWidget {
                       height: 23,
                       child: FittedBox(
                           fit: BoxFit.scaleDown,
-                          child: Text(shopName(item), style: _type(15)))),
+                          child: Text(shopName(item),
+                              style:
+                                  _type(16, stock.locked ? _lockInk : _ink)))),
                   SizedBox(
                       height: 30,
                       child: Center(
@@ -692,42 +720,62 @@ class _ItemCard extends StatelessWidget {
                               textAlign: TextAlign.center,
                               textScaler: TextScaler.noScaling,
                               style: _type(
-                                  12.5,
-                                  useful
-                                      ? const Color(0xFF2F6B3C)
-                                      : const Color(0xFF7A5638))))),
+                                  13,
+                                  stock.locked
+                                      ? _lockInk
+                                      : useful
+                                          ? const Color(0xFF2F6B3C)
+                                          : const Color(0xFF7A5638))))),
                   const SizedBox(height: 2),
                   Container(
                       height: 26,
                       padding: const EdgeInsets.symmetric(horizontal: 3),
                       decoration: BoxDecoration(
-                          color: stock.reason == null && sale && missing <= 0
-                              ? const Color(0xFFFFD466)
-                              : const Color(0xFFF8E9CE),
+                          color: stock.locked
+                              ? const Color(0xFF3A393D)
+                              : stock.reason == null && sale && missing <= 0
+                                  ? const Color(0xFFFFD466)
+                                  : const Color(0xFFF8E9CE),
                           borderRadius: BorderRadius.circular(4)),
                       alignment: Alignment.center,
                       child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            if (stock.locked)
-                              const FarmUiIcon('lock', size: 18),
                             if (stock.reason case final reason?)
-                              Text(stock.locked ? '$reason · ' : reason,
-                                  style: _type(14, _wood)),
-                            if (stock.reason == null || stock.locked) ...[
+                              Text(reason,
+                                  style: _type(
+                                      15,
+                                      stock.locked
+                                          ? const Color(0xFFF1E6CF)
+                                          : _wood)),
+                            if (stock.reason == null) ...[
                               const GoldCoin(px: 1.6),
                               const SizedBox(width: 4),
-                              Text(formatGold(item.price), style: _type(15)),
+                              Text(formatGold(item.price), style: _type(16)),
                             ],
                             if (stock.reason == null && (!sale || missing > 0))
                               Text(
                                   !sale
                                       ? ' · Kapalı'
                                       : ' · ${formatGold(missing)} eksik',
-                                  style: _type(12, const Color(0xFF993321)))
+                                  style: _type(13, const Color(0xFF993321)))
                           ])))
                 ]))));
   }
+
+  static const _lockInk = Color(0xFF3A393D);
+
+  /// Kilitli eşyanın resmi renksiz ve silik durur.
+  static Widget _shade(bool locked, Widget child) => !locked
+      ? child
+      : ColorFiltered(
+          colorFilter: const ColorFilter.matrix([
+            .30, .59, .11, 0, 0, //
+            .30, .59, .11, 0, 0, //
+            .30, .59, .11, 0, 0, //
+            0, 0, 0, .62, 0,
+          ]),
+          child: child);
 
   static Widget _badges(List<Widget> children) => FittedBox(
       alignment: Alignment.topLeft,
@@ -738,6 +786,21 @@ class _ItemCard extends StatelessWidget {
           w
         ]
       ]));
+}
+
+/// Kilitli eşyanın köşesindeki asma kilit.
+class _LockSeal extends StatelessWidget {
+  const _LockSeal();
+  @override
+  Widget build(BuildContext context) => Container(
+      width: 34,
+      height: 34,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+          color: const Color(0xFFF1E6CF),
+          shape: BoxShape.circle,
+          border: Border.all(color: _ink, width: 2)),
+      child: const FarmUiIcon('lock', size: 22));
 }
 
 class ShopDetail extends StatefulWidget {
@@ -852,10 +915,10 @@ class _ShopDetailState extends State<ShopDetail> {
             _ => 'Süs · ${kindPurpose(item.kind)}.',
           },
           textAlign: TextAlign.center,
-          style: _type(14, _wood)),
+          style: _type(15, _wood)),
       if (grow != null)
         Text('${grow.days.round()} gün · Her gün sula',
-            style: _type(14, _wood)),
+            style: _type(15, _wood)),
       if (item.variant == null && kind.variants > 1)
         Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -876,7 +939,7 @@ class _ShopDetailState extends State<ShopDetail> {
             runSpacing: 4,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text('Seviye  ', style: _type(14)),
+              Text('Seviye  ', style: _type(15)),
               for (var i = 1; i <= kMaxItemLevel; i++)
                 _choice(
                     active: i == _level,
@@ -886,18 +949,18 @@ class _ShopDetailState extends State<ShopDetail> {
         const SizedBox(height: 6),
         GoldText(
             'Toplam ${formatGold(investedIn(item.price, _level))} altın · ${formatUpgradeTime(duration)}',
-            style: _type(14, _wood))
+            style: _type(15, _wood))
       ],
       if (kProducers.containsKey(item.kind))
         GoldText(
             '${_rate(item.kind, _level)} · Depo ${storeCap(item.kind, _level)} altın',
-            style: _type(14, const Color(0xFF33614B))),
+            style: _type(15, const Color(0xFF33614B))),
       if (item.price <= 60 && stock.reason == null && stock.remaining > 1)
         Padding(
             padding: const EdgeInsets.only(top: 8),
             child:
                 Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
-              Text('Adet  ', style: _type(14)),
+              Text('Adet  ', style: _type(15)),
               for (final n in quantities)
                 _choice(
                     active: n == count,
@@ -919,7 +982,7 @@ class _ShopDetailState extends State<ShopDetail> {
                         : gold < total
                             ? '${formatGold(total - gold)} altın eksik'
                             : 'Satın alınamadı. Tekrar dene.',
-                    style: _type(14, const Color(0xFF983525))),
+                    style: _type(15, const Color(0xFF983525))),
               Row(children: [
                 _WoodButton(
                     label: 'Kapat',
@@ -991,7 +1054,7 @@ class _WoodButton extends StatelessWidget {
             height: 40,
             width: square ? 40 : null,
             alignment: Alignment.center,
-            padding: EdgeInsets.symmetric(horizontal: square ? 0 : 12),
+            padding: EdgeInsets.symmetric(horizontal: square ? 0 : 8),
             decoration: BoxDecoration(
               color: onTap == null
                   ? const Color(0xFF766D60)

@@ -14,6 +14,7 @@
 import 'dart:ui';
 
 import '../../core/utils/pixel_canvas.dart';
+import '../look2/look.dart';
 import 'garden_decor_any.dart';
 import 'garden_decor_built.dart' show paintBuiltDecor;
 import 'garden_decor_levels.dart' show paintLevelOverlay;
@@ -24,6 +25,9 @@ import 'garden_look_art_houses.dart';
 import 'garden_look_art_ranch.dart';
 import 'garden_look_art_seats.dart';
 import 'garden_look_art_works.dart';
+import 'garden_side_buildings.dart';
+import 'garden_side_decor.dart';
+import 'garden_side_nature.dart';
 import 'garden_time.dart';
 
 /// En yüksek seviye (lib/features/shop/upgrades.dart kMaxItemLevel ile aynı).
@@ -81,6 +85,7 @@ typedef LookBox = ({int w, int h, int ax, int ay});
 /// [kind]'ın [dir] yönünde, [level] seviyesindeki sprite kutusu. Seviyeli
 /// türlerde her seviye aynı (paylı) kutuyu kullanır.
 LookBox lookBox(String kind, int dir) {
+  if (look2Box(kind, dir) case final box?) return box;
   final k = facedKind(kind, dir);
   final hr = kTierHeadroom[kind];
   if (hr == null) return (w: k.w, h: k.h, ax: k.ax, ay: k.ay);
@@ -114,13 +119,24 @@ String lookKey(String kind, int variant, int dir, int level) =>
 /// (ve eski seviye süsü) kutunun ayak noktasına oturtulur.
 PixelCanvas paintLook(
     String kind, int variant, int dir, int level, GardenTime t) {
+  if (paintLook2(kind, variant, dir, level, t) case final c?) return c;
+  return tinted(_paintOldLook(kind, variant, dir, level, t), t);
+}
+
+PixelCanvas _paintOldLook(
+    String kind, int variant, int dir, int level, GardenTime t) {
   final lv = level < 1 ? 1 : (level > kLookMaxLevel ? kLookMaxLevel : level);
-  if (kind == 'scarecrow') {
+  if (kind == 'scarecrow' && dir == 0) {
     return paintBuiltDecor(kind, variant, t, level: lv);
   }
   final ad = facingArtDir(kind, dir);
   final box = lookBox(kind, dir);
-  var c = paintRanchLook(kind, variant, ad, lv, t) ??
+  var c = (ad == 0
+          ? null
+          : paintNatureSide(kind, variant, ad, lv, t) ??
+              paintDecorSide(kind, variant, ad, lv, t) ??
+              paintBuildingSide(kind, variant, ad, lv, t)) ??
+      paintRanchLook(kind, variant, ad, lv, t) ??
       paintWorksLook(kind, variant, ad, lv, t) ??
       paintSeatsLook(kind, variant, ad, lv, t) ??
       paintHousesLook(kind, variant, ad, lv, t) ??
@@ -163,6 +179,9 @@ PixelCanvas _mirror(PixelCanvas src) {
 /// parçalar (yel değirmeninin kanatları) da resmin içindedir.
 PixelCanvas paintLookStill(
         String kind, int variant, int dir, int level, GardenTime t) =>
-    kind == 'windmill'
-        ? paintWindmillPortrait(level, t)
-        : paintLook(kind, variant, dir, level, t);
+    kind != 'windmill'
+        ? paintLook(kind, variant, dir, level, t)
+        : drawsNew(kind, dir)
+            ? (paintLook(kind, variant, dir, level, t)
+              ..blit(millSail2(level, dir, t), 0, 0))
+            : paintWindmillPortrait(level, t);

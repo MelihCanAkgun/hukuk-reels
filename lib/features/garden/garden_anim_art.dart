@@ -6,7 +6,8 @@
 // Bahçe çizici (garden_screen.dart) her eşyanın resmini çizdikten hemen
 // sonra, eşya [hasKindAnim] ise [paintKindAnim]'i çağırır. Aynalanan
 // (yön 3) eşyada çağrı aynalanmış tuvalde yapılır; bu dosya aynalamayı
-// düşünmez.
+// düşünmez, yön 3 burada yan (1) görünümün aynısıdır. Yan ve arka
+// koordinatlar garden_side_decor*.dart çizimlerinden türetildi.
 //
 // Kurallar: her karede çağrılır, bu yüzden karede yeni nesne/Paint
 // oluşturma (static final Paint kullan), yalnız piksel hizalı
@@ -49,18 +50,20 @@ void paintKindAnim(
   if (!t.isFinite || !x.isFinite || !y.isFinite) return;
   final lv = level < 1 ? 1 : (level > 5 ? 5 : level);
   final phase = t + ((seed * 37) & 0xFF) * 0.017;
+  // Çizim yönü: 0 ön, 1 yan (3 onun aynası), 2 arka.
+  final ad = dir == 3 ? 1 : (dir == 1 || dir == 2 ? dir : 0);
 
   switch (kind) {
     case 'fountain':
-      _paintFountainAnim(canvas, x, y, lv, phase, time);
+      _paintFountainAnim(canvas, x, y, lv, ad, phase, time);
     case 'birdBath':
-      _paintBirdBathAnim(canvas, x, y, lv, phase, time);
+      _paintBirdBathAnim(canvas, x, y, lv, ad, phase, time);
     case 'pinwheel':
-      _paintPinwheelAnim(canvas, x, y, phase, time);
+      _paintPinwheelAnim(canvas, x, y, ad, phase, time);
     case 'kiddiePool':
-      _paintKiddiePoolAnim(canvas, x, y, phase, time);
+      _paintKiddiePoolAnim(canvas, x, y, ad, phase, time);
     case 'firePit':
-      _paintFirePitAnim(canvas, x, y, lv, phase, time);
+      _paintFirePitAnim(canvas, x, y, lv, ad, phase, time);
   }
 }
 
@@ -274,6 +277,164 @@ const List<_FountainSpec> _fountainSpecs = [
   ),
 ];
 
+// Yan: sular bize bakan yüzde ortadan iner; yakın kuğu, fener ve meşale
+// önde durduğundan 4 ve 5. seviyede su onların arkasında biter.
+const List<_FountainSpec> _fountainSideSpecs = [
+  _FountainSpec(
+    jetTopY: 11,
+    jetBotY: 16,
+    jetSpread: 4,
+    plumeY: 11,
+    plumeTall: 2,
+    avoidCatHead: false,
+    swanArcs: false,
+    streams: [_StreamSpec(18, 17, 6), _StreamSpec(19, 17, 6)],
+    splashes: [(18, 23)],
+    poolY: 22,
+    poolLeftMin: 10,
+    poolLeftMax: 15,
+    poolRightMin: 22,
+    poolRightMax: 27,
+    frontY: 23,
+    frontMin: 21,
+    frontMax: 27,
+  ),
+  _FountainSpec(
+    jetTopY: 6,
+    jetBotY: 10,
+    jetSpread: 4,
+    plumeY: 6,
+    plumeTall: 2,
+    avoidCatHead: false,
+    swanArcs: false,
+    streams: [
+      _StreamSpec(18, 11, 5),
+      _StreamSpec(19, 11, 5),
+      _StreamSpec(18, 17, 6),
+      _StreamSpec(19, 17, 6)
+    ],
+    splashes: [(18, 23)],
+    poolY: 22,
+    poolLeftMin: 10,
+    poolLeftMax: 14,
+    poolRightMin: 23,
+    poolRightMax: 27,
+    frontY: 23,
+    frontMin: 21,
+    frontMax: 27,
+  ),
+  _FountainSpec(
+    jetTopY: 6,
+    jetBotY: 11,
+    jetSpread: 5,
+    plumeY: 4,
+    plumeTall: 1,
+    avoidCatHead: true,
+    swanArcs: false,
+    streams: [
+      _StreamSpec(18, 12, 4),
+      _StreamSpec(19, 12, 4),
+      _StreamSpec(18, 17, 5),
+      _StreamSpec(19, 17, 5)
+    ],
+    splashes: [(18, 22)],
+    poolY: 22,
+    poolLeftMin: 10,
+    poolLeftMax: 14,
+    poolRightMin: 23,
+    poolRightMax: 27,
+    frontY: 23,
+    frontMin: 21,
+    frontMax: 27,
+  ),
+  _FountainSpec(
+    jetTopY: 2,
+    jetBotY: 7,
+    jetSpread: 4,
+    plumeY: 2,
+    plumeTall: 2,
+    avoidCatHead: false,
+    swanArcs: false,
+    streams: [_StreamSpec(18, 14, 3)],
+    splashes: [],
+    poolY: 21,
+    poolLeftMin: 9,
+    poolLeftMax: 13,
+    poolRightMin: 28,
+    poolRightMax: 30,
+    frontY: 22,
+    frontMin: 9,
+    frontMax: 13,
+  ),
+  _FountainSpec(
+    jetTopY: 9,
+    jetBotY: 13,
+    jetSpread: 5,
+    plumeY: 9,
+    plumeTall: 1,
+    avoidCatHead: false,
+    swanArcs: false,
+    streams: [_StreamSpec(18, 14, 4), _StreamSpec(19, 14, 4)],
+    splashes: [],
+    poolY: 21,
+    poolLeftMin: 10,
+    poolLeftMax: 15,
+    poolRightMin: 23,
+    poolRightMax: 27,
+    frontY: 22,
+    frontMin: 23,
+    frontMax: 27,
+  ),
+];
+
+// Arka: 1-3 önle aynı yerden akar; 4 ve 5. seviyede kuğular sırtını
+// döndüğü için gagalardan su gelmez.
+const _fountainBack4 = _FountainSpec(
+  jetTopY: 2,
+  jetBotY: 7,
+  jetSpread: 4,
+  plumeY: 2,
+  plumeTall: 2,
+  avoidCatHead: false,
+  swanArcs: false,
+  streams: [_StreamSpec(12, 14, 6), _StreamSpec(25, 14, 6)],
+  splashes: [(12, 21), (25, 21)],
+  poolY: 21,
+  poolLeftMin: 11,
+  poolLeftMax: 15,
+  poolRightMin: 22,
+  poolRightMax: 26,
+  frontY: 22,
+  frontMin: 14,
+  frontMax: 23,
+);
+const _fountainBack5 = _FountainSpec(
+  jetTopY: 9,
+  jetBotY: 13,
+  jetSpread: 5,
+  plumeY: 9,
+  plumeTall: 1,
+  avoidCatHead: false,
+  swanArcs: false,
+  streams: [_StreamSpec(12, 14, 7), _StreamSpec(25, 14, 7)],
+  splashes: [(12, 21), (25, 21)],
+  poolY: 21,
+  poolLeftMin: 10,
+  poolLeftMax: 15,
+  poolRightMin: 22,
+  poolRightMax: 27,
+  frontY: 22,
+  frontMin: 13,
+  frontMax: 24,
+);
+
+_FountainSpec _fountainSpec(int lv, int dir) {
+  if (dir == 1) return _fountainSideSpecs[lv - 1];
+  if (dir == 2 && lv == 4) return _fountainBack4;
+  if (dir == 2 && lv == 5) return _fountainBack5;
+  return _fountainSpecs[lv - 1];
+}
+
 const List<(int, int)> _swanArcLeft = [(12, 15), (13, 16), (14, 18)];
 const List<(int, int)> _swanArcRight = [(25, 15), (24, 16), (23, 18)];
 
@@ -282,13 +443,14 @@ void _paintFountainAnim(
   double x,
   double y,
   int lv,
+  int dir,
   double phase,
   GardenTime time,
 ) {
   // Kışın çeşme donuk durur, su akmaz.
   if (time.winter) return;
 
-  final sp = _fountainSpecs[lv - 1];
+  final sp = _fountainSpec(lv, dir);
   final magic = lv == 5 && time.dark;
   final pCore = magic ? _mCore : (time.dark ? _wDarkCore : _wWhite);
   final pHi = magic ? _mHi : (time.dark ? _wDarkHi : _wHi);
@@ -454,17 +616,44 @@ const List<_BirdBathSpec> _birdBathSpecs = [
   _BirdBathSpec(waterY: 12, waterMinX: 3, waterMaxX: 16),
 ];
 
+// Yan: akış ortada; kemer direği ve yakın kuşlar suyun önünde kalır. Arka
+// görünümde su önle aynı yerdedir.
+const List<_BirdBathSpec> _birdBathSideSpecs = [
+  _BirdBathSpec(waterY: 13, waterMinX: 6, waterMaxX: 13),
+  _BirdBathSpec(
+    waterY: 13,
+    waterMinX: 5,
+    waterMaxX: 14,
+    upperY: 8,
+    upperMinX: 8,
+    upperMaxX: 11,
+    streams: [_StreamSpec(9, 9, 4), _StreamSpec(10, 9, 4)],
+  ),
+  _BirdBathSpec(waterY: 12, waterMinX: 12, waterMaxX: 15),
+  _BirdBathSpec(
+    waterY: 12,
+    waterMinX: 9,
+    waterMaxX: 15,
+    upperY: 7,
+    upperMinX: 7,
+    upperMaxX: 12,
+    streams: [_StreamSpec(9, 8, 4), _StreamSpec(10, 8, 4)],
+  ),
+  _BirdBathSpec(waterY: 12, waterMinX: 9, waterMaxX: 16),
+];
+
 void _paintBirdBathAnim(
   Canvas canvas,
   double x,
   double y,
   int lv,
+  int dir,
   double phase,
   GardenTime time,
 ) {
   if (time.winter) return;
 
-  final sp = _birdBathSpecs[lv - 1];
+  final sp = (dir == 1 ? _birdBathSideSpecs : _birdBathSpecs)[lv - 1];
   final magic = lv == 5 && time.dark;
   final pCore = magic ? _mCore : (time.dark ? _wDarkCore : _wWhite);
   final pHi = magic ? _mHi : (time.dark ? _wDarkHi : _wHi);
@@ -585,6 +774,7 @@ void _paintPinwheelAnim(
   Canvas canvas,
   double x,
   double y,
+  int dir,
   double phase,
   GardenTime time,
 ) {
@@ -595,7 +785,7 @@ void _paintPinwheelAnim(
           time.phase.index;
   if (_bladeKey != key) {
     final (a, b) = _pinwheelColors(time);
-    const white = Color(0xFFFFFFFF);
+    const white = Color(0xFFFFFFFF), black = Color(0xFF000000);
     _bladePalette
       ..clear()
       ..add(time.soft(a))
@@ -603,8 +793,40 @@ void _paintPinwheelAnim(
       ..add(time.soft(b))
       ..add(time.soft(Color.lerp(b, white, 0.35)!))
       ..add(time.soft(const Color(0xFFF2D04A)))
-      ..add(time.soft(white));
+      ..add(time.soft(white))
+      ..add(time.soft(Color.lerp(a, black, 0.16)!))
+      ..add(time.soft(Color.lerp(b, black, 0.16)!));
     _bladeKey = key;
+  }
+
+  if (dir == 1) {
+    // Kenardan ince çark (x=4..5): kanatlar aşağı kayar, göbek pimi durur.
+    for (var dy = 0; dy < 6; dy++) {
+      if (dy == 2) continue;
+      final isA = ((dy - f + 4) ~/ 2).isEven;
+      _pinPaint.color = _bladePalette[isA ? 1 : 3];
+      _px(canvas, x, y, 4, 1 + dy, _pinPaint);
+      _pinPaint.color = _bladePalette[isA ? 6 : 7];
+      _px(canvas, x, y, 5, 1 + dy, _pinPaint);
+    }
+    return;
+  }
+  if (dir == 2) {
+    // Arkadan ters döner; kanatların koyu sırtı, çubuk (x=3..4) önde.
+    final back = _pinwheelFrames[3 - f];
+    for (var dy = 0; dy < 6; dy++) {
+      for (var dx = 0; dx < 6; dx++) {
+        if (dy >= 2 && (dx == 2 || dx == 3)) continue;
+        _pinPaint.color = _bladePalette[switch (back[dy].codeUnitAt(dx)) {
+          97 => 6, // a
+          65 => 0, // A
+          98 => 7, // b
+          _ => 2, // B
+        }];
+        _px(canvas, x, y, 1 + dx, 1 + dy, _pinPaint);
+      }
+    }
+    return;
   }
 
   final grid = _pinwheelFrames[f];
@@ -668,6 +890,7 @@ void _paintKiddiePoolAnim(
   Canvas canvas,
   double x,
   double y,
+  int dir,
   double phase,
   GardenTime time,
 ) {
@@ -682,8 +905,11 @@ void _paintKiddiePoolAnim(
   final (bx, by, bw) = _poolShimmerB[f];
   final (rx, ry) = _poolDuckRipple[f];
 
-  _px(canvas, x, y, ax, ay, pHi, aw, 1);
-  _px(canvas, x, y, bx, by, pLt, bw, 1);
+  // Ördek yanda ortada (x=11..14), arkada solda (x=7..10): parıltılar
+  // onun dışında kalan suya kayar.
+  final sa = dir == 1 ? -2 : (dir == 2 ? 7 : 0), sb = dir == 2 ? 5 : 0;
+  _px(canvas, x, y, ax + sa, ay, pHi, aw, 1);
+  _px(canvas, x, y, bx + sb, by, pLt, bw, 1);
   _px(canvas, x, y, rx, ry, f.isEven ? pCore : pHi, 2, 1);
   if (f == 1 || f == 4) {
     _px(canvas, x, y, 20, 5, pHi);
@@ -710,16 +936,30 @@ const List<_FireSpec> _fireSpecs = [
   _FireSpec(11, 6, 3, true), // L5: üstte kalp kıvılcımları, yanlarda ışıltı
 ];
 
+// Yan L3: alev ocağın sağdaki ağzında (kayma +3), kemerin altında kalır.
+const _fireSide3 = _FireSpec(15, 11, 11, false);
+// Arka L4: çaydanlığın altında, kıvılcım ona değmez.
+const _fireBack4 = _FireSpec(12, 8, 8, false);
+
 void _paintFirePitAnim(
   Canvas canvas,
   double x,
   double y,
   int lv,
+  int dir,
   double phase,
   GardenTime time,
 ) {
-  final sp = _fireSpecs[lv - 1];
   final f = _frame(phase, 8.0, 6);
+  if (lv == 3 && dir == 2) {
+    // Arkadan alev görünmez; baca ağzında yalnız kor ışığı oynar.
+    _px(canvas, x, y, 12 + (f % 2), 5, f.isEven ? _fOrange : _fEmber);
+    return;
+  }
+  final sp = lv == 3 && dir == 1
+      ? _fireSide3
+      : (lv == 4 && dir == 2 ? _fireBack4 : _fireSpecs[lv - 1]);
+  if (lv == 3 && dir == 1) x += 3;
 
   // Alev ucunun sağa/sola hafif titreşimi
   final sway = switch (f) {

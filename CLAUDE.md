@@ -44,6 +44,16 @@ Elle yayın yapman gerekirse şu kurallar ŞART:
 - `lib/features/farm/farm_rules.dart` ↔ `backend/src/farm_rules.js` birebir aynıdır (`test/farm_parity_test.dart`).
 - **Native/tek kişilik sürüm:** Melih oyunu ileride Google Play ve App Store'a tek kişilik çıkarmak istiyor. Bu iş açıldığında ÖNCE `docs/NATIVE_TEK_KISILIK_NOTLARI.md` dosyasını oku ve oradaki soruları Melih'e yeniden sor; o zaman ayrıntılı anlatacak. Yeni özellik eklerken aynı dosyadaki ilkelere uy ve listeyi güncelle.
 
+## Aşk Bahçesi: iki görünüm
+
+- `newLook` (`lib/features/look2/look.dart`): varsayılan **Yeni**, ayarlardaki "Görünüm"den Klasik'e geçilir; seçim cihazdadır (`yeni_gorunum`), sunucuya gitmez. Bahçeyi `GardenDoor` açar, görünüm değişince ekran baştan kurulur.
+- Çizimler tek kişilik oyundan (`~/ask_bahcesi`) alındı: `look2/garden/`, dört yön `garden_side_*.dart`, harita dışındaki orman `garden_frame.dart`. **Yalnız görünüm ortaktır**; hikâye, küçük oyunlar, ev seviyesi ve kurallar buraya alınmadı.
+- Eşyanın yeri, ayak izi ve seviyesi görünümden bağımsızdır (`test/garden_look_switch_test.dart`). `kFourSidesSince`: dört yön gelmeden önce kaydedilmiş yönler, sonradan dönebilir olan türlerde yok sayılır; tarihi değiştirme.
+- Güneydeki orman patikası `GardenVillage.trail`: `paths`'e girmez, koyma kuralını etkilemez; dokununca soru işareti fırlar (`_wonder`).
+- Yeni görünümde satılmamış arazi ormandır (`GardenLayout.inForest`): hayvanlar orada gezmez.
+- Bahçe, çiftlik, pazar ve rehberde yazı tipi Alagard'dır (`assets/fonts/Alagard-LISANS.txt`, CC BY 3.0; adı bahçe ayarlarının altında yazar, silinmez). Öteki oyunların yazısı değişmedi.
+- Testler Klasik'te koşar; `--dart-define=GORUNUM=yeni` ile yeni görünümde. Orada eski çizimleri ölçen testler (`*_art_test`, `garden_side_*`, çit, toprak, arka plan) düşer, beklenen budur.
+
 ## Web görüntü motoru
 
 - iPhone/iPad/Safari (WebKit) varsayılanı **JavaScript (CanvasKit)**, Chrome/Android varsayılanı WebAssembly (skwasm). Seçim `web/flutter_bootstrap.js` içinde, `hukuk_engine_v2` anahtarıyla.

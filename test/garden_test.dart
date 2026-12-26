@@ -60,7 +60,7 @@ class _TestSync implements GardenSyncApi {
 void main() {
   setUpAll(() async {
     for (final (family, asset) in [
-      ('PixelifySans', 'assets/fonts/PixelifySans.ttf'),
+      ('Alagard', 'assets/fonts/Alagard.ttf'),
       ('Inter', 'assets/fonts/Inter.ttf'),
     ]) {
       await (FontLoader(family)..addFont(rootBundle.load(asset))).load();

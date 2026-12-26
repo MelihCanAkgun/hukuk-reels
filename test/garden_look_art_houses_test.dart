@@ -117,9 +117,9 @@ void main() {
       final dirs = _dirsFor(kind);
       if (dirs.length > 1) {
         for (var lv = 1; lv <= kLookMaxLevel; lv++) {
-          final s0 = _sig(paintHousesLook(kind, 0, 0, lv, _summerDay)!);
-          final s1 = _sig(paintHousesLook(kind, 0, 1, lv, _summerDay)!);
-          final s2 = _sig(paintHousesLook(kind, 0, 2, lv, _summerDay)!);
+          final s0 = _sig(paintLook(kind, 0, 0, lv, _summerDay));
+          final s1 = _sig(paintLook(kind, 0, 1, lv, _summerDay));
+          final s2 = _sig(paintLook(kind, 0, 2, lv, _summerDay));
           expect({s0, s1, s2}.length, 3,
               reason: '$kind lv$lv 0/1/2 yönleri birbirinden farklı olmalı');
         }

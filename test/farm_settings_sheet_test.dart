@@ -210,16 +210,17 @@ void main() {
                 at: store.now() - 3 * 60000)));
     unawaited(showFarmSettings(c));
     await t.pumpAndSettle();
-    expect(find.text('Bu ayarlar ikinizi de etkiler.'), findsOneWidget);
+    expect(find.text('Aşağıdaki ayarlar ikinizi de etkiler.'), findsOneWidget);
     expect(find.text('Son değiştiren: Ada, 3 dk önce'), findsOneWidget);
-    expect(find.byIcon(Icons.check), findsNWidgets(3));
+    // Görünüm, mevsim, hava ve sipariş zorluğu.
+    expect(find.byIcon(Icons.check), findsNWidgets(4));
     // Sunucuya ulaşılamazsa eski seçim geri gelir ve nedeni söylenir.
     await t.tap(find.text('Yaz'));
     await t.pump();
     await t.pumpAndSettle();
     expect(find.text('Bağlantı yok.'), findsOneWidget);
     expect(store.state.value.settings.season, GardenSeason.autumn);
-    expect(find.byIcon(Icons.check), findsNWidgets(3));
+    expect(find.byIcon(Icons.check), findsNWidgets(4));
     await t.pump(const Duration(seconds: 3));
     semantics.dispose();
   });
@@ -358,7 +359,7 @@ Future<void> _loadFonts() async {
   Future<void> load(String family, File file) async => (FontLoader(family)
         ..addFont(Future.value(ByteData.sublistView(await file.readAsBytes()))))
       .load();
-  await load('PixelifySans', File('assets/fonts/PixelifySans.ttf'));
+  await load('Alagard', File('assets/fonts/Alagard.ttf'));
   await load('Inter', File('assets/fonts/Inter.ttf'));
   var dir = File(Platform.resolvedExecutable).parent;
   for (var i = 0; i < 8; i++, dir = dir.parent) {

@@ -10,6 +10,7 @@ import 'dart:ui';
 import '../../core/utils/pixel_canvas.dart';
 import '../garden/garden_px.dart';
 import '../garden/garden_time.dart';
+import '../look2/look.dart';
 import 'farm_rules.dart';
 
 // ── Ortak palet ve yardımcılar ──
@@ -116,7 +117,7 @@ int _mod(int v, int n) => ((v % n) + n) % n;
 /// [crop] ekin kimliği (wheat, carrot, corn, tomato, strawberry, pumpkin),
 /// [stage] 0..3 (cropStage). Alt kenar tarlanın toprağına oturur.
 PixelCanvas paintCrop(String crop, int stage, GardenTime t) =>
-    _paintCrop(crop, stage, t, null);
+    paintCrop2(crop, stage, t) ?? _paintCrop(crop, stage, t, null);
 
 PixelCanvas _paintCrop(String crop, int stage, GardenTime t, CropWind? wind) {
   final s = stage.clamp(0, 3);
@@ -214,6 +215,10 @@ void _sway(GPx g, int cx, int rootY, int h, void Function(GPx g) draw) {
 /// kCropArtH. Kare [i] soldan i × kCropArtW'de durur.
 PixelCanvas paintCropSway(String crop, int stage, GardenTime t,
     {bool gust = false}) {
+  if (paintCropSway2(crop, stage, t, frames: kCropSwayFrames, gust: gust)
+      case final c?) {
+    return c;
+  }
   final out = PixelCanvas(kCropArtW * kCropSwayFrames, kCropArtH);
   for (var i = 0; i < kCropSwayFrames; i++) {
     out.blit(

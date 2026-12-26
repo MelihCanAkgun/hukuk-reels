@@ -205,7 +205,7 @@ void main() {
     _inventory.value = [_item(3, 'bench')];
     unawaited(showBag(c));
     await _pump(t);
-    await t.tap(find.textContaining('SAT'));
+    await t.tap(find.textContaining('Sat '));
     await _pump(t);
     await t.tap(find.text('Sat'));
     await t.runAsync(

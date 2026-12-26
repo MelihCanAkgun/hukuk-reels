@@ -44,8 +44,8 @@ class KindInfoButton extends StatelessWidget {
                           child: Text('i',
                               textScaler: TextScaler.noScaling,
                               style: TextStyle(
-                                  fontFamily: 'PixelifySans',
-                                  fontSize: 15,
+                                  fontFamily: 'Alagard',
+                                  fontSize: 16,
                                   height: 1,
                                   fontWeight: FontWeight.bold,
                                   color: Color(0xFF402816)))))))));

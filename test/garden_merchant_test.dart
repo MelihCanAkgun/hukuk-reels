@@ -9,6 +9,7 @@ import 'package:hukuk_reels/features/farm/farm_rules.dart';
 import 'package:hukuk_reels/features/farm/farm_state.dart';
 import 'package:hukuk_reels/features/garden/garden_farm_life.dart';
 import 'package:hukuk_reels/features/garden/garden_farm_life_art.dart';
+import 'package:hukuk_reels/features/garden/garden_frame.dart';
 import 'package:hukuk_reels/features/garden/garden_items.dart';
 import 'package:hukuk_reels/features/garden/garden_world.dart';
 
@@ -239,7 +240,8 @@ void main() {
             final c = Canvas(rec)
               ..scale(k)
               ..translate(-r.left, -r.top);
-            c.drawImage(art.background, Offset.zero, Paint());
+            c.drawImage(
+                art.background, const Offset(-kFrameSide + .0, 0), Paint());
             final list = <(double, void Function(Canvas))>[
               for (final it in s.layout.items)
                 if (art.lookSprite(it, 1) case final img?)
@@ -301,7 +303,8 @@ void main() {
               final c = Canvas(rec)
                 ..scale(4)
                 ..translate(-r.left, -r.top);
-              c.drawImage(art.background, Offset.zero, Paint());
+              c.drawImage(
+                  art.background, const Offset(-kFrameSide + .0, 0), Paint());
               final l = s.life.drawables(t).toList()
                 ..sort((a, b) => a.$1.compareTo(b.$1));
               for (final (_, d) in l) {

@@ -292,7 +292,7 @@ class _BuildingState extends State<_Building> {
             decoration: BoxDecoration(
                 color: kFarmGreen, borderRadius: BorderRadius.circular(8)),
             child:
-                Text(b, style: const TextStyle(fontSize: 12, color: kFarmLeaf)))
+                Text(b, style: const TextStyle(fontSize: 13, color: kFarmLeaf)))
     ]);
   }
 
@@ -380,7 +380,7 @@ class _BuildingState extends State<_Building> {
               child: Text(status,
                   maxLines: 1,
                   style: TextStyle(
-                      fontSize: 12,
+                      fontSize: 13,
                       fontWeight: FontWeight.bold,
                       color: ready
                           ? kFarmLeaf
@@ -426,7 +426,7 @@ class _BuildingState extends State<_Building> {
                                   fontSize: 16, fontWeight: FontWeight.bold)),
                           Text(farmSpan(_duration(r)),
                               style: const TextStyle(
-                                  color: kFarmSoft, fontSize: 13)),
+                                  color: kFarmSoft, fontSize: 14)),
                         ]),
                     const SizedBox(height: 4),
                     farmNeeds(r.inputs, s, iconSize: 22)
@@ -469,7 +469,7 @@ class _BuildingState extends State<_Building> {
                         style: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 16)),
                     Text(farmSpan(_duration(r)),
-                        style: const TextStyle(color: kFarmSoft, fontSize: 13))
+                        style: const TextStyle(color: kFarmSoft, fontSize: 14))
                   ])),
               if (locked) ...[
                 const FarmUiIcon('lock', size: 18),
@@ -491,7 +491,7 @@ class _BuildingState extends State<_Building> {
       Text('${kFarmGoodById[r.id]!.label} ×${_amount(r)}',
           style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
       Text(farmSpan(_duration(r)),
-          style: const TextStyle(color: kFarmSoft, fontSize: 13)),
+          style: const TextStyle(color: kFarmSoft, fontSize: 14)),
       if (r.inputs.isNotEmpty) ...[
         const SizedBox(height: 8),
         farmNeeds(r.inputs, s)
@@ -505,7 +505,7 @@ class _BuildingState extends State<_Building> {
             padding: const EdgeInsets.only(top: 4),
             child: Text(blocker,
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 12, color: kFarmSoft)))
+                style: const TextStyle(fontSize: 13, color: kFarmSoft)))
     ]));
   }
 

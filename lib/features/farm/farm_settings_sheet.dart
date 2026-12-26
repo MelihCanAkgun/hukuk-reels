@@ -9,6 +9,7 @@ import '../../core/services/sfx_service.dart';
 import '../garden/garden_time.dart';
 import '../guide/guide_book.dart';
 import '../guide/guide_overlay.dart';
+import '../look2/look.dart';
 import 'farm_icon.dart';
 import 'farm_rules.dart';
 import 'farm_settings.dart';
@@ -96,6 +97,24 @@ class _SettingsState extends State<_Settings> {
     return LayoutBuilder(builder: (context, box) {
       final wide = box.maxWidth >= 500;
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _title('Görünüm · yalnız bu cihazda'),
+        farmGrid(2, [
+          for (final (fresh, title, text) in const [
+            (true, 'Yeni', 'Yeniden çizilen bahçe.'),
+            (false, 'Klasik', 'Bahçenin ilk çizimleri.'),
+          ])
+            _Option(
+                title: title,
+                text: text,
+                scene: fresh ? 'look_new' : 'look_old',
+                selected: newLook.value == fresh,
+                onTap: () {
+                  if (newLook.value == fresh) return;
+                  SfxService.instance.garden('settings_tap');
+                  Navigator.of(context).pop();
+                  setLook(fresh);
+                }),
+        ]),
         _shared(state.settings),
         _title('Mevsim'),
         farmGrid(1, [
@@ -169,13 +188,21 @@ class _SettingsState extends State<_Settings> {
         const Padding(
             padding: EdgeInsets.only(top: 4),
             child: Text('Yeni gelen siparişlerden başlar.',
-                style: TextStyle(fontSize: 13, color: kFarmSoft))),
+                style: TextStyle(fontSize: 14, color: kFarmSoft))),
         const SizedBox(height: 14),
         OutlinedButton.icon(
             style: OutlinedButton.styleFrom(minimumSize: const Size(0, 46)),
             onPressed: () => unawaited(showGuideBook(context)),
             icon: const FarmUiIcon('guide', size: 24),
             label: const Text("Ari'nin el kitabı")),
+        // Yazı tipinin lisansı yazarının anılmasını ister (CC BY 3.0).
+        const Padding(
+            padding: EdgeInsets.only(top: 10),
+            child: Text(
+                'Bahçenin yazı tipi: Alagard, Hewett Tsoi (Pix3M), CC BY 3.0; '
+                'Türkçe harfler eklendi.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: kFarmSoft))),
       ]);
     });
   }
@@ -189,13 +216,14 @@ class _SettingsState extends State<_Settings> {
       valueListenable: farmPlayers,
       builder: (_, __, ___) =>
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Bu ayarlar ikinizi de etkiler.',
+            const SizedBox(height: 14),
+            const Text('Aşağıdaki ayarlar ikinizi de etkiler.',
                 style: TextStyle(color: kFarmSoft)),
             if (saved.by case final by?)
               Text(
                   'Son değiştiren: ${farmPlayerName(by)}, '
                   '${_ago(math.max(0, store.now() - saved.at))}',
-                  style: const TextStyle(fontSize: 13, color: kFarmSoft)),
+                  style: const TextStyle(fontSize: 14, color: kFarmSoft)),
           ]));
 }
 
@@ -236,7 +264,7 @@ class _Option extends StatelessWidget {
           Text(text,
               textAlign: row ? TextAlign.start : TextAlign.center,
               style: const TextStyle(
-                  fontSize: 12.5, height: 1.15, color: kFarmSoft)),
+                  fontSize: 13, height: 1.15, color: kFarmSoft)),
         ]);
     return Semantics(
         button: true,
@@ -300,7 +328,7 @@ class _Toggle extends StatelessWidget {
                       style: const TextStyle(fontWeight: FontWeight.bold)),
                   Text(text,
                       style: const TextStyle(
-                          fontSize: 12.5, height: 1.15, color: kFarmSoft)),
+                          fontSize: 13, height: 1.15, color: kFarmSoft)),
                 ])),
             const SizedBox(width: 6),
             Switch(
@@ -409,6 +437,13 @@ class _ScenePainter extends CustomPainter {
         for (final (i, id) in ids.indexed) {
           season(id, i * each, each);
         }
+      case 'look_old':
+        season('summer', 0, w);
+      case 'look_new':
+        r(0, 0, w, h, 0xffa8cbc4);
+        r(0, h - 6, w, 2, 0xff5f8745);
+        ground(0, w, 0xff7fa350, 0xffa3be63);
+        tree(w ~/ 2, 0xff3f6e48, 0xff2c5044, 0xff8cb35a);
       case 'sky_auto':
         r(0, 0, w, h, 0xff9ed4ee);
         sun(w ~/ 2 - 7, 2);

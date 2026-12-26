@@ -18,6 +18,7 @@ import 'features/shell/home_shell.dart';
 import 'core/services/sfx_service.dart';
 import 'core/utils/font_prewarm.dart';
 import 'core/widgets/graphics_warmup.dart';
+import 'features/look2/look.dart';
 import 'core/widgets/web_safe_area.dart';
 
 void main() async {
@@ -30,6 +31,7 @@ void main() async {
 
   // Kalıcı ilerleme deposunu ve müziği hazırla.
   await ProgressService.instance.init();
+  await loadLook();
   // Audio must never hold the first frame hostage.
   unawaited(AudioService.instance.init());
   unawaited(SfxService.instance.init());

@@ -258,6 +258,74 @@ void main() {
     });
   });
 
+  testWidgets('canlı katman her yönde çizimin üstünde kalır', (tester) async {
+    await tester.runAsync(() async {
+      for (final kind in _animatedKinds) {
+        final tiered = kTieredKinds.contains(kind);
+        for (var lv = 1; lv <= (tiered ? kLookMaxLevel : 1); lv++) {
+          for (final dir in const [0, 1, 2]) {
+            final look = paintLook(kind, 0, dir, lv, _summerDay);
+            for (var k = 0; k < 24; k++) {
+              final rec = ui.PictureRecorder();
+              paintKindAnim(ui.Canvas(rec), kind,
+                  x: 0,
+                  y: 0,
+                  level: lv,
+                  dir: dir,
+                  variant: 0,
+                  t: k / 8 + .01,
+                  seed: 0,
+                  time: _summerDay);
+              final pic = rec.endRecording();
+              final img = await pic.toImage(look.width, look.height);
+              final data = (await img.toByteData())!;
+              pic.dispose();
+              img.dispose();
+              // Fıskiye ve alev havaya çıkar; altındaki her şey resimdedir.
+              final airY =
+                  switch (kind) { 'fountain' => 14, 'firePit' => 13, _ => 0 };
+              for (var y = airY; y < look.height; y++) {
+                for (var x = 0; x < look.width; x++) {
+                  if (data.getUint8((y * look.width + x) * 4 + 3) == 0) {
+                    continue;
+                  }
+                  expect(look.pixel(x, y).a, greaterThan(0),
+                      reason: '$kind sv$lv yön$dir ($x,$y) boşlukta');
+                }
+              }
+            }
+          }
+        }
+      }
+    });
+  });
+
+  testWidgets('dört yönün canlı kareleri (göz denetimi)', (tester) async {
+    if (!previewEnabled) return;
+    const out = String.fromEnvironment('OUT', defaultValue: 'build/previews');
+    await tester.runAsync(() async {
+      for (final kind in _animatedKinds) {
+        final rows = <List<ui.Image>>[];
+        for (var lv = 1; lv <= (kTieredKinds.contains(kind) ? 5 : 1); lv++) {
+          rows.add([
+            for (final dir in const [1, 2])
+              for (var k = 0; k < 4; k++)
+                await _renderFrame(
+                    kind: kind,
+                    level: lv,
+                    dir: dir,
+                    variant: 0,
+                    t: k * .27 + .01,
+                    seed: 0,
+                    time: _summerDay,
+                    bg: const ui.Color(0xFF7FB069))
+          ]);
+        }
+        await _writeImageSheet('$out/anim_$kind.png', rows, scale: 5);
+      }
+    });
+  });
+
   testWidgets('önizleme PNG şeritleri (--dart-define=PREVIEW=1)',
       (tester) async {
     if (!previewEnabled) return;

@@ -214,15 +214,15 @@ final _dimImg = Paint()
   ..color = const Color(0xB3FFFFFF);
 final _counts = <int, ui.Paragraph>{};
 
-ui.Paragraph _countText(int n) => _counts[n] ??= (ui.ParagraphBuilder(
-        ui.ParagraphStyle(fontFamily: 'PixelifySans', fontSize: 24))
-      ..pushStyle(ui.TextStyle(
-          color: const Color(0xFFFFF8DE),
-          fontFamily: 'PixelifySans',
-          fontSize: 24))
-      ..addText('$n'))
-    .build()
-  ..layout(const ui.ParagraphConstraints(width: 120));
+ui.Paragraph _countText(int n) => _counts[n] ??=
+    (ui.ParagraphBuilder(ui.ParagraphStyle(fontFamily: 'Alagard', fontSize: 24))
+          ..pushStyle(ui.TextStyle(
+              color: const Color(0xFFFFF8DE),
+              fontFamily: 'Alagard',
+              fontSize: 24))
+          ..addText('$n'))
+        .build()
+      ..layout(const ui.ParagraphConstraints(width: 120));
 
 /// [r]: baloncuğun 16×18'lik yeri (dünya birimi).
 void paintFarmMark(Canvas canvas, FarmMark m, Rect r, int now, double t,
@@ -513,8 +513,8 @@ class FarmTray extends StatelessWidget {
   Widget _wave(int index, FarmTrayItem it) =>
       GardenRiseItem(index: index, travel: 9, child: _item(it));
 
-  static const _small = TextStyle(
-      fontFamily: 'PixelifySans', fontSize: 10, height: 1.1, color: _ink);
+  static const _small =
+      TextStyle(fontFamily: 'Alagard', fontSize: 12, height: 1.1, color: _ink);
   static const _bad = Color(0xFFAE3122);
 
   static Widget _bar(double value, double width) => SizedBox(
@@ -544,7 +544,7 @@ class FarmTray extends StatelessWidget {
               children: [
                 Text(kFarmGoodById[s.good]?.label ?? '',
                     style: _small.copyWith(
-                        fontSize: 12, fontWeight: FontWeight.w700)),
+                        fontSize: 13, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 3),
                 _bar(s.progress, 72),
                 const SizedBox(height: 2),
@@ -669,7 +669,7 @@ class FarmTray extends StatelessWidget {
                     if (it.caption case final c?)
                       Text(it.armed ? 'Onayla' : c,
                           style: _small.copyWith(
-                              fontSize: 11,
+                              fontSize: 13,
                               fontWeight: FontWeight.w700,
                               color: ink)),
                     if (it.gold case final g?)
@@ -823,8 +823,8 @@ class GardenHudButton extends StatelessWidget {
                 child: Text(b,
                     textScaler: TextScaler.noScaling,
                     style: const TextStyle(
-                        fontFamily: 'PixelifySans',
-                        fontSize: 10,
+                        fontFamily: 'Alagard',
+                        fontSize: 12,
                         height: 1,
                         fontWeight: FontWeight.w700,
                         color: Colors.white)),

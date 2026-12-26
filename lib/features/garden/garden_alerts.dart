@@ -310,9 +310,9 @@ class _GardenAlertHostState extends State<GardenAlertHost> {
                                   textAlign: TextAlign.center,
                                   style: const TextStyle(
                                       inherit: false,
-                                      fontFamily: 'PixelifySans',
+                                      fontFamily: 'Alagard',
                                       fontWeight: FontWeight.bold,
-                                      fontSize: 15,
+                                      fontSize: 16,
                                       color: Color(0xff492714))),
                             ),
                           ),

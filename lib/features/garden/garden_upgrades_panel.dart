@@ -16,7 +16,7 @@ import '../shop/upgrades.dart';
 import 'garden_upgrade_groups.dart';
 import 'garden_upgrade_preview.dart' show UpgradePips;
 
-const _font = 'PixelifySans';
+const _font = 'Alagard';
 const _fontFallback = ['Inter'];
 const _paper = Color(0xFFFFF4DE);
 const _headerBg = Color(0xFFF3E2C0);
@@ -261,7 +261,7 @@ class _Section extends StatelessWidget {
           style: const TextStyle(
             fontFamily: _font,
             fontFamilyFallback: _fontFallback,
-            fontSize: 12,
+            fontSize: 13,
             fontWeight: FontWeight.w700,
             color: Color(0xFF8A6440),
           ),
@@ -306,7 +306,7 @@ class _Header extends StatelessWidget {
                       color: i < freeBuilders ? _activeGreen : _muted),
                 const SizedBox(width: 3),
                 Text('Ustalar $freeBuilders/$totalBuilders boşta',
-                    style: _style(11, freeBuilders > 0 ? _activeGreen : _red))
+                    style: _style(13, freeBuilders > 0 ? _activeGreen : _red))
               ]))
         ])),
         ConstrainedBox(
@@ -322,7 +322,7 @@ class _Header extends StatelessWidget {
                     child: Row(children: [
                       const GoldCoin(px: 1.3),
                       const SizedBox(width: 4),
-                      Text('$gold', style: _style(12, _paper))
+                      Text('$gold', style: _style(13, _paper))
                     ])))),
         Pressable(
             semanticLabel: 'Kapat',
@@ -349,7 +349,7 @@ class _EmptyState extends StatelessWidget {
             style: TextStyle(
               fontFamily: _font,
               fontFamilyFallback: _fontFallback,
-              fontSize: 10.5,
+              fontSize: 12,
               color: _ink.withValues(alpha: 0.72),
               height: 1.2,
             ),
@@ -447,7 +447,7 @@ class _SuggestionRow extends StatelessWidget {
                                       child: Text(item.label,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: _style(14))),
+                                          style: _style(15))),
                                   if (g?.kind ?? item.kind case final kind?)
                                     KindInfoButton(
                                         onTap: () => showKindInfo(context, kind,
@@ -462,14 +462,14 @@ class _SuggestionRow extends StatelessWidget {
                                             borderRadius:
                                                 BorderRadius.circular(5)),
                                         child: Text('×$count',
-                                            style: _style(12, _paper)))
+                                            style: _style(13, _paper)))
                                 ]),
                                 FittedBox(
                                     fit: BoxFit.scaleDown,
                                     child: Row(children: [
                                       Text(
                                           'Sv ${item.level} → ${item.level + 1}',
-                                          style: _style(11, _muted)),
+                                          style: _style(13, _muted)),
                                       const SizedBox(width: 5),
                                       UpgradePips(item.level,
                                           highlightNext: true)
@@ -501,7 +501,7 @@ class _SuggestionRow extends StatelessWidget {
                                       count > 1
                                           ? '${item.cost} altın/adet · Toplam ${g!.totalCost} altın'
                                           : '${item.cost} altın',
-                                      style: _style(11.5,
+                                      style: _style(13,
                                           item.cost > gold ? _red : _muted))))
                       ]))),
           const SizedBox(width: 5),
@@ -512,7 +512,7 @@ class _SuggestionRow extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     child: Text(busy ? '$time kaldı' : time,
                         style: _style(
-                            11.5,
+                            13,
                             busy || item.duration == Duration.zero
                                 ? _activeGreen
                                 : _muted))),
@@ -555,7 +555,7 @@ class _SuggestionRow extends StatelessWidget {
                                   children: [
                                     Text(action,
                                         style: _style(
-                                            disabled ? 11 : 13,
+                                            disabled ? 12 : 13,
                                             disabled
                                                 ? _red
                                                 : busy

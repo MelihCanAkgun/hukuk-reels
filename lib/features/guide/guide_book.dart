@@ -16,7 +16,14 @@ const List<(String, String, List<String>)> kGuideChapters = [
   (
     'İlk adımlar',
     'guide',
-    ['garden_welcome', 'level_up', 'quests', 'settings', 'notifications']
+    [
+      'garden_welcome',
+      'level_up',
+      'quests',
+      'settings',
+      'new_look',
+      'notifications'
+    ]
   ),
   (
     'Bahçeyi kurmak',

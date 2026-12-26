@@ -52,7 +52,7 @@ FarmState _state(
 
 Future<void> _fonts() async {
   for (final (family, asset) in const [
-    ('PixelifySans', 'assets/fonts/PixelifySans.ttf'),
+    ('Alagard', 'assets/fonts/Alagard.ttf'),
     ('Inter', 'assets/fonts/Inter.ttf'),
     ('MaterialIcons', 'fonts/MaterialIcons-Regular.otf'),
   ]) {

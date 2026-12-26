@@ -17,6 +17,8 @@ import 'garden_px.dart';
 import 'garden_shop_kinds.dart';
 import 'garden_time.dart';
 
+part 'garden_side_buildings_ranch.dart';
+
 /// [paintRanchLook]'un çizdiği, eski çizimi olmayan yeni türler.
 const Set<String> kRanchKinds = {
   'cowShed',
@@ -74,7 +76,7 @@ Rect penArea(String kind, int level) => switch (kind) {
 /// yerler ayna yönünde de tacın içinde kalır.
 const _appleAt = <int, List<(int, int)>>{
   1: [(-6, -21), (4, -23), (-2, -28), (0, -18), (6, -18)],
-  2: [(-8, -22), (7, -24), (0, -31), (-1, -20), (9, -17), (-6, -29)],
+  2: [(-8, -22), (7, -24), (0, -31), (-1, -20), (7, -17), (-6, -29)],
   3: [
     (-11, -23),
     (10, -24),
@@ -428,8 +430,8 @@ void _fenceBack(_B b, int hw, int d, int lv, bool sheep) {
   }
 }
 
-/// Ön çit: y = -6..0, ortada kapı.
-void _fenceFront(_B b, int hw, int lv, bool sheep) {
+/// Ön çit: y = -6..0, ortada kapı ([gate] false ise kapısız).
+void _fenceFront(_B b, int hw, int lv, bool sheep, {bool gate = true}) {
   final (post, rail) = _fenceMat(lv, sheep);
   final w = hw * 2;
   if (lv == 1 && sheep) {
@@ -467,12 +469,23 @@ void _fenceFront(_B b, int hw, int lv, bool sheep) {
     }
   }
   // Direkler ve kapı.
-  final xs = [-hw, -hw + (hw - 7) ~/ 2, -8, 6, hw - 2 - (hw - 7) ~/ 2, hw - 2];
+  final q = (hw - 7) ~/ 2;
+  final xs = [
+    -hw,
+    -hw + q,
+    if (gate) ...const [-8, 6] else -1,
+    hw - 2 - q,
+    hw - 2,
+  ];
   for (var i = 0; i < xs.length; i++) {
     final x = xs[i];
     b.r(x, -6, 2, 7, post.$2);
     b.r(x + 1, -6, 1, 7, post.$4);
     b.r(x, -6, 2, 1, post.$1);
+  }
+  if (!gate) {
+    if (b.t.winter) b.r(-hw + 2, -6, hw * 2 - 9, 1, _snow);
+    return;
   }
   final (gHi, gMd, gDk, gDp) = switch (lv) {
     1 => _oldWood,

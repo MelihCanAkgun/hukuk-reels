@@ -7,6 +7,7 @@ import '../farm/farm_state.dart';
 import '../garden/garden_decor_any.dart';
 import '../garden/garden_time.dart';
 import '../garden/garden_look.dart';
+import '../look2/look.dart';
 
 /// Market ve çanta için gündüz ışığında, bahçenin görünen mevsimine uygun
 /// saat (mevsim ayarlardan seçilmiş olabilir).
@@ -43,7 +44,7 @@ class KindSprite extends StatelessWidget {
 
   Future<ui.Image> _image(GardenTime t) {
     final key =
-        '$kind#$variant#$dir#$level#${stage ?? -1}#${t.season.index}#${t.christmas}';
+        '$kind#$variant#$dir#$level#${stage ?? -1}#${t.season.index}#${t.christmas}#${newLook.value}';
     return _cache[key] ??= (stage == null
             ? paintLookStill(kind, variant, dir, level, t)
             : paintAnyKind(kind, variant, t, stage: stage))

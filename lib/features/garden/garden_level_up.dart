@@ -83,7 +83,7 @@ List<LevelUnlock> levelUnlocks(int level) {
 
 TextStyle _type(double size, {Color color = _ink, bool bold = false}) =>
     TextStyle(
-        fontFamily: 'PixelifySans',
+        fontFamily: 'Alagard',
         fontFamilyFallback: const ['Inter'],
         fontSize: size,
         height: 1.15,
@@ -215,7 +215,7 @@ class _LevelUpCardState extends State<LevelUpCard>
           if (shown.isNotEmpty) ...[
             Text('Açılanlar',
                 textAlign: TextAlign.center,
-                style: _type(15, bold: true, color: _muted)),
+                style: _type(16, bold: true, color: _muted)),
             const SizedBox(height: 5),
             LayoutBuilder(builder: (context, c) {
               // Dar ekranda ya da büyük yazıda sözcükler bölünmesin.
@@ -243,8 +243,7 @@ class _LevelUpCardState extends State<LevelUpCard>
             }),
             if (more > 0)
               Text('ve $more daha',
-                  textAlign: TextAlign.center,
-                  style: _type(13.5, color: _muted)),
+                  textAlign: TextAlign.center, style: _type(14, color: _muted)),
           ],
         ]);
 
@@ -260,12 +259,12 @@ class _LevelUpCardState extends State<LevelUpCard>
                 padding: const EdgeInsets.only(bottom: 6),
                 child: Text(e,
                     textAlign: TextAlign.center,
-                    style: _type(13.5, color: const Color(0xFF963A19))))
+                    style: _type(14, color: const Color(0xFF963A19))))
           else if (claimed && reward > 0)
             Padding(
                 padding: const EdgeInsets.only(bottom: 6),
                 child: GoldText('$reward altın ödül alındı',
-                    style: _type(13.5, color: _leaf))),
+                    style: _type(14, color: _leaf))),
           Pressable(
             onTap: _claiming ? null : (canClaim ? _claim : _close),
             semanticLabel: canClaim ? '$reward altın ödülü al' : 'Devam',
@@ -389,8 +388,8 @@ class _UnlockTile extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(unlock.title, style: _type(13.5, bold: true)),
-                  Text(unlock.note, style: _type(11.5, color: _muted)),
+                  Text(unlock.title, style: _type(14, bold: true)),
+                  Text(unlock.note, style: _type(13, color: _muted)),
                 ]),
           ),
         ]),

@@ -260,6 +260,7 @@ class GardenVillage {
     required this.paths,
     required this.zones,
     required this.items,
+    this.trail = const [],
   });
 
   /// Zemin bölgesinin boyutu (köy birimi).
@@ -277,10 +278,36 @@ class GardenVillage {
   final int pondRx, pondRy;
 
   final List<GardenPath> paths;
+
+  /// Güneydeki ormana giren patika. İlk noktaları köyün içindedir: orada
+  /// yalnız zemine çizilir, [paths]'e girmediği için eşya koymayı etkilemez.
+  /// Bugün bir yere çıkmaz, ileride açılacak yerin kapısıdır.
+  final List<Point<int>> trail;
   final List<GardenZone> zones;
 
   /// Varsayılan yerleşim (taşımalar bunun üstüne uygulanır).
   final List<GardenItem> items;
+
+  /// Çizilecek yollar; orman patikası en sondadır.
+  List<GardenPath> get roads => trail.isEmpty
+      ? paths
+      : [...paths, GardenPath(trail, 6, GardenPathStyle.dirt)];
+
+  /// Noktanın orman patikasının çizgisine uzaklığı; patika yoksa sonsuz.
+  double trailDistance(num x, num y) {
+    if (trail.isEmpty) return double.infinity;
+    final line = trail;
+    var best = double.infinity;
+    for (var i = 0; i + 1 < line.length; i++) {
+      final a = line[i], b = line[i + 1];
+      final dx = b.x - a.x, dy = b.y - a.y;
+      final t = (((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy))
+          .clamp(0.0, 1.0);
+      final ex = x - a.x - dx * t, ey = y - a.y - dy * t;
+      best = min(best, sqrt(ex * ex + ey * ey));
+    }
+    return best;
+  }
 
   /// Ana evin ayak izi (çarpışma).
   Rectangle<int> get cottageRect => Rectangle(cottageX, 0, 38, 4);
@@ -342,7 +369,7 @@ List<GardenItem> applyMoves(
     for (final it in items)
       if (moves[it.uid] case final m?)
         if (m.kind != kGoneKind)
-          it.moved(m.x, m.y).turned(m.dir ?? it.dir)
+          it.moved(m.x, m.y).turned(savedFacing(it.kind, m.dir, m.at) ?? it.dir)
         else
           ...const []
       else
@@ -354,7 +381,8 @@ List<GardenItem> applyMoves(
           m.kind != null &&
           gardenKind(m.kind!) != null)
         GardenItem(m.uid, m.kind!, m.x, m.y,
-            variant: m.variant ?? 0, dir: normFacing(m.kind!, m.dir ?? 0)),
+            variant: m.variant ?? 0,
+            dir: savedFacing(m.kind!, m.dir, m.at) ?? 0),
   ];
 }
 

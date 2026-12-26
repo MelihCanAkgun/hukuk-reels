@@ -47,6 +47,22 @@ const List<GuidePage> _kGardenWelcomePages = [
   ),
 ];
 
+const List<GuidePage> _kNewLookPages = [
+  GuidePage(
+    "Yeni delil var: Hukuk Reels'e yeni görünüm geldi! "
+    'Bahçeniz baştan sona yeniden çizildi.',
+  ),
+  GuidePage(
+    'Yapılarınız, seviyeleri ve altınlarınız aynen duruyor. '
+    'Yalnız çizimler değişti.',
+  ),
+  GuidePage(
+    "Eskisini özlersen sol üstteki çarka dokun, Görünüm'den Klasik'i seç. "
+    'Seçimin yalnız bu cihazda geçerli.',
+    point: true,
+  ),
+];
+
 const List<GuidePage> _kMarketPages = [
   GuidePage(
     'Tanık olarak söylüyorum, bu raflarda yok yok! '
@@ -334,6 +350,8 @@ const List<GuideSpec> kAllGuides = [
   GuideSpec(id: 'wood', title: 'Ağaç ve odun', pages: _kWoodPages),
   GuideSpec(id: 'carpenter', title: 'Marangoz', pages: _kCarpenterPages),
   GuideSpec(id: 'quickbar', title: 'Hızlı işler', pages: _kQuickbarPages),
+  GuideSpec(
+      id: 'new_look', title: 'Yeni görünüm geldi!', pages: _kNewLookPages),
   GuideSpec(id: 'settings', title: 'Bahçe ayarları', pages: _kSettingsPages),
   GuideSpec(id: 'merchant', title: 'Tüccar', pages: _kMerchantPages),
   GuideSpec(

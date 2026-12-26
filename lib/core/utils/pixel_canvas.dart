@@ -66,6 +66,34 @@ class PixelCanvas {
     }
   }
 
+  /// Renk numaralarını basar: [cells] w × h, 0 saydam, [abgr] numaranın rengi
+  /// (bellek sırasıyla, saydamsız).
+  void paintCells(Uint8List cells, int w, int h, Uint32List abgr,
+      {int dx = 0, int dy = 0}) {
+    final to = _px.buffer.asUint32List();
+    for (var y = math.max(0, -dy); y < h && y + dy < height; y++) {
+      for (var x = math.max(0, -dx); x < w && x + dx < width; x++) {
+        final c = cells[y * w + x];
+        if (c != 0) to[(y + dy) * width + x + dx] = abgr[c];
+      }
+    }
+  }
+
+  /// Dolu piksellerin rengini [f]'den geçirir (0xRRGGBB → 0xRRGGBB).
+  void mapColors(int Function(int rgb) f) {
+    final px = _px, seen = <int, int>{};
+    for (var i = 0; i < px.length; i += 4) {
+      final a = px[i + 3];
+      if (a == 0) continue;
+      int un(int v) => math.min(255, v * 255 ~/ a);
+      final rgb = un(px[i]) << 16 | un(px[i + 1]) << 8 | un(px[i + 2]);
+      final to = seen[rgb] ??= f(rgb);
+      px[i] = (to >> 16 & 255) * a ~/ 255;
+      px[i + 1] = (to >> 8 & 255) * a ~/ 255;
+      px[i + 2] = (to & 255) * a ~/ 255;
+    }
+  }
+
   /// Işık: merkezi ([cx], [cy]) olan elipsin içindeki dolu pikselleri
   /// [color]'a doğru karıştırır. Oran dışa doğru [steps] basamakta azalır;
   /// basamak sınırları satranç deseniyle geçer (piksel sanatı ışık havuzu).
@@ -151,6 +179,64 @@ class PixelCanvas {
         for (var k = 0; k < 4; k++) {
           d[di + k] = s[si + k] + (d[di + k] * inv + 127) ~/ 255;
         }
+      }
+    }
+  }
+
+  /// Aynı boydaki [other]'dan her noktaya [k] (0–1) kadar renk katar.
+  void mixFrom(PixelCanvas other, double Function(int x, int y) k) {
+    final o = other._px;
+    for (var y = 0, i = 0; y < height; y++) {
+      for (var x = 0; x < width; x++, i += 4) {
+        if (_px[i + 3] == 0 || o[i + 3] == 0) continue;
+        final v = k(x, y);
+        if (v <= 0) continue;
+        for (var c = i; c < i + 3; c++) {
+          _px[c] = (_px[c] + (o[c] - _px[c]) * v).round();
+        }
+      }
+    }
+  }
+
+  /// [y] satırından aşağısını, üstündeki satırların yansımasıyla doldurur.
+  void mirrorBelow(int y) {
+    final row = width * 4;
+    for (var d = 0; y + d < height; d++) {
+      final from = math.max(0, y - 1 - d) * row;
+      _px.setRange((y + d) * row, (y + d + 1) * row, _px, from);
+    }
+  }
+
+  /// İki yana [side] sütun eklenmiş kopya; [at] her yeni sütunun kaynağını
+  /// verir (satır ve kenardan uzaklık, 0'dan başlar; sol ve sağ aynı kural).
+  PixelCanvas widened(int side, int Function(int y, int d) at) {
+    final out = PixelCanvas(width + side * 2, height);
+    final from = _px.buffer.asUint32List(), to = out._px.buffer.asUint32List();
+    for (var y = 0; y < height; y++) {
+      final src = y * width, dst = y * out.width;
+      to.setRange(dst + side, dst + side + width, from, src);
+      for (var d = 0; d < side; d++) {
+        final c = at(y, d).clamp(0, width - 1);
+        to[dst + side - 1 - d] = from[src + c];
+        to[dst + side + width + d] = from[src + width - 1 - c];
+      }
+    }
+    return out;
+  }
+
+  /// Dolu pikselleri [color]'a doğru [k] oranında karıştırır (yerinde).
+  void toward(ui.Color color, double k) {
+    final m = (k * 256).round();
+    final c = [
+      (color.r * 255).round(),
+      (color.g * 255).round(),
+      (color.b * 255).round()
+    ];
+    for (var i = 0; i < _px.length; i += 4) {
+      final a = _px[i + 3];
+      if (a == 0) continue;
+      for (var j = 0; j < 3; j++) {
+        _px[i + j] += ((c[j] * a ~/ 255 - _px[i + j]) * m) >> 8;
       }
     }
   }

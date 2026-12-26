@@ -343,40 +343,56 @@ void _drawAutumnTree(GPx px, int v) {
   _drawCurvedBranch(px, 16, 22, 15, 15, 14, 9, thick: false);
   _drawCurvedBranch(px, 18, 22, 20, 15, 21, 9, thick: false);
 
+  final clusters = _autumnClusters(v);
+  _paintAutumnClusters(px, clusters, 53 + v * 19);
+
+  // Alt çatalda yaprakların arasından görünen küçük gövde çatalı.
+  px.r(16, 21, 2, 4, _trunkDark);
+  px.p(16, 22, _trunk);
+
+  // Kök dibinde birkaç dökülmüş sonbahar yaprağı.
+  px.r(10, 43, 2, 1, const Color(0xFFE07F28));
+  px.p(23, 43, const Color(0xFFC43A22));
+  px.p(11, 44, const Color(0xFFF4AE36));
+}
+
+typedef FruitBlob = (double, double, double, double);
+
+/// Yaprakları dökülmeye başlamış parçalı, havadar sonbahar kümeleri.
+List<FruitBlob> _autumnClusters(int v) => switch (v) {
+      0 => [
+          (10.5, 15.0, 5.8, 4.6),
+          (23.5, 15.5, 5.6, 4.4),
+          (15.5, 8.5, 6.2, 4.6),
+          (21.5, 10.5, 4.8, 3.8),
+          (8.5, 20.5, 4.4, 3.4),
+          (25.0, 20.0, 4.2, 3.2),
+          (16.5, 14.5, 5.2, 4.0),
+        ],
+      1 => [
+          (11.0, 16.0, 5.5, 4.4),
+          (25.0, 15.0, 6.0, 4.6),
+          (16.0, 9.0, 5.8, 4.2),
+          (23.0, 10.0, 5.4, 4.2),
+          (9.0, 20.5, 4.2, 3.2),
+          (19.0, 16.5, 5.4, 3.8),
+        ],
+      _ => [
+          (9.5, 15.5, 5.6, 4.4),
+          (22.5, 16.5, 5.6, 4.2),
+          (14.5, 8.0, 6.0, 4.6),
+          (20.0, 10.5, 4.8, 3.8),
+          (15.5, 16.0, 5.4, 3.8),
+          (7.5, 20.0, 3.8, 3.0),
+        ],
+    };
+
+void _paintAutumnClusters(GPx px, List<FruitBlob> clusters, int seed) {
   const deep = Color(0xFF8C3618);
   const dk = Color(0xFFBD531F);
   const md = Color(0xFFE07F28);
   const lt = Color(0xFFF4AE36);
   const hi = Color(0xFFFFD662);
-
-  // Yaprakları dökülmeye başlamış parçalı, havadar sonbahar kümeleri.
-  final List<(double, double, double, double)> clusters = switch (v) {
-    0 => [
-        (10.5, 15.0, 5.8, 4.6),
-        (23.5, 15.5, 5.6, 4.4),
-        (15.5, 8.5, 6.2, 4.6),
-        (21.5, 10.5, 4.8, 3.8),
-        (8.5, 20.5, 4.4, 3.4),
-        (25.0, 20.0, 4.2, 3.2),
-        (16.5, 14.5, 5.2, 4.0),
-      ],
-    1 => [
-        (11.0, 16.0, 5.5, 4.4),
-        (25.0, 15.0, 6.0, 4.6),
-        (16.0, 9.0, 5.8, 4.2),
-        (23.0, 10.0, 5.4, 4.2),
-        (9.0, 20.5, 4.2, 3.2),
-        (19.0, 16.5, 5.4, 3.8),
-      ],
-    _ => [
-        (9.5, 15.5, 5.6, 4.4),
-        (22.5, 16.5, 5.6, 4.2),
-        (14.5, 8.0, 6.0, 4.6),
-        (20.0, 10.5, 4.8, 3.8),
-        (15.5, 16.0, 5.4, 3.8),
-        (7.5, 20.0, 3.8, 3.0),
-      ],
-  };
 
   for (final (x, y, rx, ry) in clusters) {
     px.ellipse(x + 0.4, y + 0.7, rx, ry, deep);
@@ -399,7 +415,7 @@ void _drawAutumnTree(GPx px, int v) {
   }
 
   // Yaprak dokusu ve kızıl vurgular.
-  final rng = Random(53 + v * 19);
+  final rng = Random(seed);
   for (var i = 0; i < 24; i++) {
     final c = clusters[i % clusters.length];
     final ang = rng.nextDouble() * pi * 2;
@@ -410,103 +426,10 @@ void _drawAutumnTree(GPx px, int v) {
         i % 5 == 0 ? const Color(0xFFC43A22) : (x < 16 && y < 14 ? hi : dk);
     px.r(x, y, 2, 1, col);
   }
-
-  // Alt çatalda yaprakların arasından görünen küçük gövde çatalı.
-  px.r(16, 21, 2, 4, _trunkDark);
-  px.p(16, 22, _trunk);
-
-  // Kök dibinde birkaç dökülmüş sonbahar yaprağı.
-  px.r(10, 43, 2, 1, md);
-  px.p(23, 43, const Color(0xFFC43A22));
-  px.p(11, 44, lt);
 }
 
 void _drawTreeCanopy(GPx px, int v, GardenTime t) {
-  final (deep, dk, md, lt, hi) = switch (t.season) {
-    GardenSeason.spring => (
-        const Color(0xFFB87F9B),
-        const Color(0xFFDDA4BE),
-        const Color(0xFFF5D4E3),
-        const Color(0xFFFFEDF4),
-        _white,
-      ),
-    _ => (
-        const Color(0xFF245920),
-        const Color(0xFF37782B),
-        const Color(0xFF509E3A),
-        const Color(0xFF78C650),
-        const Color(0xFF9EE36E),
-      ),
-  };
-
-  // Varyanta göre dengeli, doğal meyve ağacı taç siluetleri.
-  final List<(double, double, double, double)> blobs = switch (v) {
-    // 0: Klasik yuvarlak dolgun elma ağacı tacı.
-    0 => [
-        (17.0, 15.5, 11.4, 8.8),
-        (9.5, 19.0, 6.8, 5.6),
-        (24.5, 19.0, 6.6, 5.4),
-        (12.0, 9.0, 7.2, 5.5),
-        (22.0, 9.5, 6.8, 5.3),
-        (17.0, 6.5, 6.4, 4.3),
-        (17.0, 22.0, 8.0, 4.0),
-      ],
-    // 1: Sağa yaslanan geniş yayvan taç.
-    1 => [
-        (18.5, 15.0, 11.0, 8.0),
-        (9.5, 18.5, 6.5, 5.1),
-        (25.8, 17.0, 6.4, 5.4),
-        (14.0, 8.5, 6.8, 4.9),
-        (23.5, 9.8, 7.2, 5.4),
-        (19.0, 21.5, 8.2, 3.8),
-      ],
-    // 2: Sola eğimli, iki katlı uzun bahçe ağacı (dengeli üst kubbe).
-    _ => [
-        (15.5, 17.5, 10.6, 7.0),
-        (8.2, 19.5, 5.8, 4.8),
-        (23.2, 19.2, 6.2, 4.6),
-        (14.0, 8.5, 7.6, 5.6),
-        (20.5, 10.5, 6.4, 5.0),
-        (16.0, 5.5, 6.2, 3.8),
-      ],
-  };
-
-  // 1. Alt/sağ derin gölge.
-  for (final (x, y, rx, ry) in blobs) {
-    px.ellipse(x + 0.5, y + 0.9, rx, ry, deep);
-  }
-  // 2. Koyu yaprak tabanı.
-  for (final (x, y, rx, ry) in blobs) {
-    px.ellipse(x, y, rx * 0.94, ry * 0.92, dk);
-  }
-  // 3. Orta ton (üst-sola kayık, öbek hacmini vurgular).
-  for (final (x, y, rx, ry) in blobs) {
-    px.ellipse(x - 0.9, y - 1.1, rx * 0.76, ry * 0.72, md);
-  }
-  // 4. Üst-sol ışık kümeleri.
-  for (final (x, y, rx, ry) in blobs) {
-    if (y < 20) {
-      px.ellipse(x - 2.0, y - 2.1, rx * 0.44, ry * 0.40, lt);
-    }
-  }
-  // 5. Parlak üst-sol parıltı.
-  for (final (x, y, rx, ry) in blobs) {
-    if (y < 15 && x < 22) {
-      px.ellipse(x - 2.5, y - 2.6, rx * 0.25, ry * 0.23, hi);
-    }
-  }
-
-  // Yaprak dokusu ve öbek arası derinlik benekleri.
-  final rng = Random(31 + v * 17);
-  for (var i = 0; i < 36; i++) {
-    final b = blobs[i % blobs.length];
-    final ang = rng.nextDouble() * pi * 2;
-    final rad = sqrt(rng.nextDouble()) * 0.78;
-    final x = (b.$1 + cos(ang) * b.$3 * rad).round();
-    final y = (b.$2 + sin(ang) * b.$4 * rad).round();
-    final col = (x < 16 && y < 15) ? (rng.nextBool() ? hi : lt) : dk;
-    px.r(x, y, 2, 1, col);
-  }
+  _paintFruitCrown(px, _fruitBlobs(v), 31 + v * 17, t);
 
   if (t.season == GardenSeason.spring) {
     // İlkbahar: belirgin çiçek öbekleri (pembe tomurcuk + beyaz taç + sarı öz)
@@ -540,12 +463,7 @@ void _drawTreeCanopy(GPx px, int v, GardenTime t) {
           (15, 12),
         ],
     };
-    for (var i = 0; i < blossoms.length; i++) {
-      final (bx, by) = blossoms[i];
-      px.p(bx, by, const Color(0xFFED84AB));
-      px.p(bx - 1, by, hi);
-      if (i.isEven) px.p(bx + 1, by, const Color(0xFFFFE588));
-    }
+    _paintBlossoms(px, blossoms);
     // Gövdeye bitişik alt kenarda taze yeşil yaprak dokunuşu.
     final gx = v == 1 ? 18 : (v == 2 ? 15 : 17);
     px.r(gx - 3, 24, 2, 1, _leafDark);
@@ -583,13 +501,116 @@ void _drawTreeCanopy(GPx px, int v, GardenTime t) {
           (15, 13),
         ],
     };
-    for (final (ax, ay) in apples) {
-      px.p(ax, ay, _redLight);
-      px.p(ax + 1, ay, _red);
-      px.p(ax, ay + 1, _red);
-      px.p(ax + 1, ay + 1, _redDark);
-      px.p(ax + 1, ay - 1, _leafLight); // ufak yaprak parıltısı
+    _paintApples(px, apples);
+  }
+}
+
+/// Varyanta göre dengeli, doğal meyve ağacı taç siluetleri.
+List<FruitBlob> _fruitBlobs(int v) => switch (v) {
+      // 0: Klasik yuvarlak dolgun elma ağacı tacı.
+      0 => [
+          (17.0, 15.5, 11.4, 8.8),
+          (9.5, 19.0, 6.8, 5.6),
+          (24.5, 19.0, 6.6, 5.4),
+          (12.0, 9.0, 7.2, 5.5),
+          (22.0, 9.5, 6.8, 5.3),
+          (17.0, 6.5, 6.4, 4.3),
+          (17.0, 22.0, 8.0, 4.0),
+        ],
+      // 1: Sağa yaslanan geniş yayvan taç.
+      1 => [
+          (18.5, 15.0, 11.0, 8.0),
+          (9.5, 18.5, 6.5, 5.1),
+          (25.8, 17.0, 6.4, 5.4),
+          (14.0, 8.5, 6.8, 4.9),
+          (23.5, 9.8, 7.2, 5.4),
+          (19.0, 21.5, 8.2, 3.8),
+        ],
+      // 2: Sola eğimli, iki katlı uzun bahçe ağacı (dengeli üst kubbe).
+      _ => [
+          (15.5, 17.5, 10.6, 7.0),
+          (8.2, 19.5, 5.8, 4.8),
+          (23.2, 19.2, 6.2, 4.6),
+          (14.0, 8.5, 7.6, 5.6),
+          (20.5, 10.5, 6.4, 5.0),
+          (16.0, 5.5, 6.2, 3.8),
+        ],
+    };
+
+void _paintFruitCrown(GPx px, List<FruitBlob> blobs, int seed, GardenTime t) {
+  final (deep, dk, md, lt, hi) = switch (t.season) {
+    GardenSeason.spring => (
+        const Color(0xFFB87F9B),
+        const Color(0xFFDDA4BE),
+        const Color(0xFFF5D4E3),
+        const Color(0xFFFFEDF4),
+        _white,
+      ),
+    _ => (
+        const Color(0xFF245920),
+        const Color(0xFF37782B),
+        const Color(0xFF509E3A),
+        const Color(0xFF78C650),
+        const Color(0xFF9EE36E),
+      ),
+  };
+
+  // 1. Alt/sağ derin gölge.
+  for (final (x, y, rx, ry) in blobs) {
+    px.ellipse(x + 0.5, y + 0.9, rx, ry, deep);
+  }
+  // 2. Koyu yaprak tabanı.
+  for (final (x, y, rx, ry) in blobs) {
+    px.ellipse(x, y, rx * 0.94, ry * 0.92, dk);
+  }
+  // 3. Orta ton (üst-sola kayık, öbek hacmini vurgular).
+  for (final (x, y, rx, ry) in blobs) {
+    px.ellipse(x - 0.9, y - 1.1, rx * 0.76, ry * 0.72, md);
+  }
+  // 4. Üst-sol ışık kümeleri.
+  for (final (x, y, rx, ry) in blobs) {
+    if (y < 20) {
+      px.ellipse(x - 2.0, y - 2.1, rx * 0.44, ry * 0.40, lt);
     }
+  }
+  // 5. Parlak üst-sol parıltı.
+  for (final (x, y, rx, ry) in blobs) {
+    if (y < 15 && x < 22) {
+      px.ellipse(x - 2.5, y - 2.6, rx * 0.25, ry * 0.23, hi);
+    }
+  }
+
+  // Yaprak dokusu ve öbek arası derinlik benekleri.
+  final rng = Random(seed);
+  for (var i = 0; i < 36; i++) {
+    final b = blobs[i % blobs.length];
+    final ang = rng.nextDouble() * pi * 2;
+    final rad = sqrt(rng.nextDouble()) * 0.78;
+    final x = (b.$1 + cos(ang) * b.$3 * rad).round();
+    final y = (b.$2 + sin(ang) * b.$4 * rad).round();
+    final col = (x < 16 && y < 15) ? (rng.nextBool() ? hi : lt) : dk;
+    px.r(x, y, 2, 1, col);
+  }
+}
+
+/// Pembe tomurcuk + beyaz taç + sarı öz.
+void _paintBlossoms(GPx px, List<(int, int)> blossoms) {
+  for (var i = 0; i < blossoms.length; i++) {
+    final (bx, by) = blossoms[i];
+    px.p(bx, by, const Color(0xFFED84AB));
+    px.p(bx - 1, by, _white);
+    if (i.isEven) px.p(bx + 1, by, const Color(0xFFFFE588));
+  }
+}
+
+/// Parlak kırmızı elmalar.
+void _paintApples(GPx px, List<(int, int)> apples) {
+  for (final (ax, ay) in apples) {
+    px.p(ax, ay, _redLight);
+    px.p(ax + 1, ay, _red);
+    px.p(ax, ay + 1, _red);
+    px.p(ax + 1, ay + 1, _redDark);
+    px.p(ax + 1, ay - 1, _leafLight); // ufak yaprak parıltısı
   }
 }
 
@@ -1879,3 +1900,13 @@ void _drawWinterSoil(
     }
   }
 }
+
+// ── Yan ve arka görünümlerin kullandığı kapı (garden_side_nature_*.dart) ──
+
+const fruitCrownBlobs = _fruitBlobs;
+const fruitAutumnBlobs = _autumnClusters;
+const paintFruitCrown = _paintFruitCrown;
+const paintFruitAutumn = _paintAutumnClusters;
+const paintFruitBlossoms = _paintBlossoms;
+const paintFruitApples = _paintApples;
+const paintFruitBranch = _drawCurvedBranch;

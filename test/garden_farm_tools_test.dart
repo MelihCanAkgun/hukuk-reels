@@ -15,6 +15,8 @@ import 'package:hukuk_reels/features/garden/garden_facing.dart';
 import 'package:hukuk_reels/features/garden/garden_farm_life.dart';
 import 'package:hukuk_reels/features/garden/garden_farm_tools.dart';
 import 'package:hukuk_reels/features/garden/garden_items.dart';
+import 'package:hukuk_reels/features/garden/garden_shop_kinds.dart';
+import 'package:hukuk_reels/features/garden/garden_wood.dart';
 import 'package:hukuk_reels/features/garden/garden_placement_pad.dart';
 import 'package:hukuk_reels/features/garden/garden_screen.dart';
 import 'package:hukuk_reels/features/garden/garden_select_bar.dart';
@@ -329,7 +331,7 @@ void main() {
 
   setUpAll(() async {
     for (final (family, asset) in [
-      ('PixelifySans', 'assets/fonts/PixelifySans.ttf'),
+      ('Alagard', 'assets/fonts/Alagard.ttf'),
       ('Inter', 'assets/fonts/Inter.ttf'),
       ('MaterialIcons', 'fonts/MaterialIcons-Regular.otf'),
     ]) {
@@ -377,11 +379,15 @@ void main() {
     });
   });
 
-  test('Yeni türlerin yönü', () {
-    expect(facingMode('appleTree'), FacingMode.none);
-    expect(facingMode('berryBush'), FacingMode.none);
-    for (final k in ['cowShed', 'sheepPen', 'dairy', 'loom', 'feedMill']) {
-      expect(facingMode(k), FacingMode.mirror, reason: k);
+  test('Taşınabilen her tür dört yöne döner', () {
+    final kinds = {
+      ...kGardenKinds,
+      ...kShopOnlyKinds,
+      ...kWoodKinds,
+      ...kObstacleGardenKinds,
+    };
+    for (final k in kinds.values.where((k) => k.movable)) {
+      expect(facingCycle(k.id), [0, 1, 2, 3], reason: k.id);
     }
   });
 
@@ -845,7 +851,7 @@ void main() {
     // Boş yere dokunmak da kapatır.
     await tester.tapAt(at);
     await rig.settle(3);
-    await tester.tapAt(rig.at(230, 205));
+    await tester.tapAt(rig.at(200, 130));
     await rig.settle(3);
     expect(find.byType(GardenSelectBar), findsNothing);
     await _close(tester);
@@ -1312,6 +1318,40 @@ void main() {
     });
   }
 
+  for (final (name, size) in [
+    ('dikey', const Size(375, 760)),
+    ('yatay', const Size(844, 390)),
+  ]) {
+    testWidgets('Haritanın altında düz renk şerit kalmaz: $name',
+        (tester) async {
+      final rig = await _pump(tester, _Server(), size: size);
+      for (var i = 0; i < 8; i++) {
+        await tester.dragFrom(
+            size.center(Offset.zero), const Offset(-60, -180));
+        await rig.settle(1);
+      }
+      final end = rig.at(0, rig.layout.h - rig.layout.ground).dy;
+      // Kamera yine haritanın altına iner: en alttaki eşyaya dokunulabilir.
+      expect(end, closeTo(size.height - 64, 2));
+      await _shot(tester, 'alt_kenar_$name');
+      await tester.runAsync(() async {
+        final rb = tester.renderObject<RenderRepaintBoundary>(
+            find.byType(RepaintBoundary).first);
+        final img = await rb.toImage();
+        final px = (await img.toByteData())!;
+        for (final y in [end.ceil() + 3, size.height.toInt() - 2]) {
+          final seen = {
+            for (var x = 0; x < size.width; x++)
+              px.getUint32((y * img.width + x) * 4)
+          };
+          expect(seen.length, greaterThan(2), reason: 'satır $y düz renk');
+        }
+        img.dispose();
+      });
+      await _close(tester);
+    });
+  }
+
   group('Yerleştirirken eşya ve harita ayrı sürüklenir', () {
     GardenEditController edit(WidgetTester tester) =>
         (tester.state(find.byType(GardenScreen)) as dynamic).debugEdit
@@ -1345,7 +1385,7 @@ void main() {
       return rig;
     }
 
-    /// Kümesi çantadan "KOY" ile eline alır.
+    /// Kümesi çantadan "Koy" ile eline alır.
     Future<_Rig> fromBag(WidgetTester tester) async {
       final wallet = WalletStore.instance;
       await wallet.noteCut('yok', {
@@ -1362,7 +1402,7 @@ void main() {
       await tester.tap(find.byWidgetPredicate(
           (w) => w is GardenHudButton && w.label == 'Çanta'));
       await rig.settle(3);
-      await tester.tap(find.text('KOY').first);
+      await tester.tap(find.text('Koy').first);
       await rig.settle(4);
       expect(find.byType(GardenPlacementPad), findsOneWidget);
       return rig;

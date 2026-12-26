@@ -9,9 +9,12 @@ import 'dart:math';
 import 'dart:ui';
 
 import '../../core/utils/pixel_canvas.dart';
+import 'garden_facing.dart' show facedKind;
 import 'garden_px.dart';
 import 'garden_time.dart';
 import 'garden_wood.dart';
+
+part 'garden_side_buildings_wood.dart';
 
 /// Canlandırması olan yapıların kare sayısı (kare 0 = durağan görünüş).
 /// swingBench: sallanır; squirrelHouse: sincap başını çıkarır; dovecote:
@@ -46,8 +49,11 @@ int woodFrameAt(String kind, double time, {int seed = 0, bool busy = false}) {
 PixelCanvas paintWoodBase(String kind, GardenTime t) =>
     paintWoodFrame(kind, 0, t);
 
-/// [kind]'ın [frame] karesi; boyu [paintWoodBase] ile aynıdır.
-PixelCanvas paintWoodFrame(String kind, int frame, GardenTime t) {
+/// [kind]'ın [dir] yönündeki [frame] karesi; boyu o yönün durağan
+/// görünüşüyle aynıdır (yön 3 = yön 1'in aynası, burada çevrilir).
+PixelCanvas paintWoodFrame(String kind, int frame, GardenTime t,
+    {int dir = 0}) {
+  if (dir != 0) return _woodTurnedFrame(kind, frame, t, dir);
   final k = kWoodKinds[kind]!;
   final px = GPx.size(k.w, k.h, t.soft);
   switch (kind) {
@@ -683,13 +689,14 @@ void _attic(GPx p, GardenTime t) {
   p.r(27, 20, 1, 3, _shDp);
 }
 
-/// Ağaç ev (56×68): koca gövdenin üstünde kulübe, merdiven, fener, bayrak.
-void _treeHouse(GPx p, GardenTime t) {
-  final l = _leaf(t);
+/// Ağaç evin dalları ve tacı; [flip] arkadan bakışta sağı sola geçirir (ışık
+/// yine soldan gelir).
+void _treeTop(GPx p, GardenTime t, List<Color> l, {bool flip = false}) {
+  int m(int x) => flip ? 55 - x : x;
   // Arka dallar ve taç.
   void branch(int x0, int y0, int x1, int y1, int w) {
     for (var i = 0; i < w; i++) {
-      p.line(x0 + i, y0, x1 + (i * .6).round(), y1,
+      p.line(m(x0) + i, y0, m(x1) + (i * .6).round(), y1,
           i == 0 ? _barkHi : (i == w - 1 ? _barkDk : _bark));
     }
   }
@@ -705,8 +712,8 @@ void _treeHouse(GPx p, GardenTime t) {
       (18, 10, 12, 4), (36, 9, 43, 3), (6, 20, 2, 16), (48, 18, 53, 13),
       (28, 8, 32, 2), (20, 18, 13, 14), (35, 14, 41, 11),
     ]) {
-      p.line(a, b, c, d, _bark);
-      p.line(a, b - 1, c, d - 1, _snow);
+      p.line(m(a), b, m(c), d, _bark);
+      p.line(m(a), b - 1, m(c), d - 1, _snow);
     }
   } else {
     for (final (x, y, rx, ry) in const [
@@ -715,9 +722,12 @@ void _treeHouse(GPx p, GardenTime t) {
       (36.0, 7.5, 8.0, 6.0), (10.0, 33.0, 6.0, 4.5), (46.5, 33.5, 6.0, 4.5),
       (28.0, 17.0, 12.0, 7.0),
     ]) {
-      _clump(p, x, y, rx, ry, l);
+      _clump(p, flip ? 56 - x : x, y, rx, ry, l);
     }
   }
+}
+
+void _treeTrunk(GPx p) {
   // Gövde ve kökler.
   for (var y = 40; y < 67; y++) {
     final f = y > 60 ? (y - 60) : 0;
@@ -732,9 +742,9 @@ void _treeHouse(GPx p, GardenTime t) {
   ]) {
     p.r(x, y, 1, h, _barkDk);
   }
-  // Kovuk.
-  p.ellipse(29, 57, 2.4, 2.9, _barkDp);
-  p.ellipse(29, 57.3, 1.5, 2, _dark);
+}
+
+void _treeDeck(GPx p) {
   // Taban: kirişler, payandalar, korkuluk.
   p.line(14, 46, 21, 54, _barkDk);
   p.line(15, 46, 22, 54, _bark);
@@ -742,6 +752,17 @@ void _treeHouse(GPx p, GardenTime t) {
   p.line(41, 46, 34, 54, _barkDp);
   _logH(p, 8, 43, 41, 3, both: true);
   p.r(9, 42, 39, 1, _cutHi);
+}
+
+/// Ağaç ev (56×68): koca gövdenin üstünde kulübe, merdiven, fener, bayrak.
+void _treeHouse(GPx p, GardenTime t) {
+  final l = _leaf(t);
+  _treeTop(p, t, l);
+  _treeTrunk(p);
+  // Kovuk.
+  p.ellipse(29, 57, 2.4, 2.9, _barkDp);
+  p.ellipse(29, 57.3, 1.5, 2, _dark);
+  _treeDeck(p);
   // Kulübe.
   _planks(p, 14, 25, 26, 17);
   p.r(14, 25, 26, 1, _plankDp);

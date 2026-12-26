@@ -164,7 +164,7 @@ void paintTerrain(GPx px, GardenVillage v, GardenTime t,
   final branchStyle = Uint8List(n);
   final pathU = Uint8List(n); // merkez çizgisinden normalize uzaklık 0..255
   final pathBounds = _rasterizePaths(
-    v.paths,
+    v.roads,
     v.zones,
     w,
     h,

@@ -189,8 +189,7 @@ void main() {
         final frameSigs = <String>{};
         for (var f = 0; f < kKoiFrames; f++) {
           final c = paintKoi(f, v, t);
-          expect((c.width, c.height), (kKoiW, kKoiH),
-              reason: 'koi v$v f$f $t');
+          expect((c.width, c.height), (kKoiW, kKoiH), reason: 'koi v$v f$f $t');
           expect(_visibleCount(c), greaterThan(10),
               reason: 'koi v$v f$f boş olmamalı');
           frameSigs.add(_sig(c));
@@ -288,8 +287,7 @@ void main() {
         _stripOnBg(
           [
             for (var f = 0; f < kFrogFrames; f++) paintFrog(f, _summerDay),
-            for (var v = 0; v < kLilyVariants; v++)
-              paintLilyPad(v, _summerDay),
+            for (var v = 0; v < kLilyVariants; v++) paintLilyPad(v, _summerDay),
             _frogOnPad(0, 0, _summerDay),
             _frogOnPad(1, 0, _summerDay),
             _frogOnPad(5, 1, _summerDay),
@@ -314,12 +312,9 @@ void main() {
       [
         _stripOnBg(
           [
-            for (var v = 0; v < kLilyVariants; v++)
-              paintLilyPad(v, _springDay),
-            for (var v = 0; v < kLilyVariants; v++)
-              paintLilyPad(v, _summerDay),
-            for (var v = 0; v < kLilyVariants; v++)
-              paintLilyPad(v, _autumnDay),
+            for (var v = 0; v < kLilyVariants; v++) paintLilyPad(v, _springDay),
+            for (var v = 0; v < kLilyVariants; v++) paintLilyPad(v, _summerDay),
+            for (var v = 0; v < kLilyVariants; v++) paintLilyPad(v, _autumnDay),
           ],
           pondMid,
         ),
@@ -350,8 +345,7 @@ void main() {
       [
         _stripOnBg(
           [
-            for (var v = 0; v < kLilyVariants; v++)
-              paintLilyPad(v, _winterDay),
+            for (var v = 0; v < kLilyVariants; v++) paintLilyPad(v, _winterDay),
             paintKoi(0, 0, _winterDay),
             paintKoi(1, 0, _winterDay),
             paintKoi(0, 1, _winterDay),

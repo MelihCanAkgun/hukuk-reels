@@ -38,7 +38,7 @@ const _gold = Color(0xFFFFC23D);
 
 TextStyle _type(double size, {Color color = _ink, bool bold = false}) =>
     TextStyle(
-        fontFamily: 'PixelifySans',
+        fontFamily: 'Alagard',
         fontFamilyFallback: const ['Inter'],
         fontSize: size,
         height: 1.15,
@@ -204,7 +204,7 @@ class _QuestBookState extends State<QuestBook> {
       child: SizedBox(
         height: math.min(560, h * .86),
         child: DefaultTextStyle(
-          style: _type(15),
+          style: _type(16),
           child: ListenableBuilder(
             listenable: Listenable.merge(
                 [_store.state, _store.busy, _wallet.inventory]),
@@ -255,7 +255,7 @@ class _QuestBookState extends State<QuestBook> {
                   child: !s.loaded
                       ? Center(
                           child: Text('Defter açılıyor…',
-                              style: _type(15, color: _muted)))
+                              style: _type(16, color: _muted)))
                       : ListView(
                           key: ValueKey(_tab),
                           primary: false,
@@ -298,12 +298,12 @@ class _QuestBookState extends State<QuestBook> {
                     : done
                         ? 'Dosya tamam, ödülünü al!'
                         : 'Sırayla kapatıyoruz, acele yok.',
-                style: _type(13.5, color: _muted)),
+                style: _type(14, color: _muted)),
             const SizedBox(height: 5),
             Row(children: [
               Expanded(child: _Bar(value: at / total)),
               const SizedBox(width: 8),
-              Text('$at/$total', style: _type(13, bold: true)),
+              Text('$at/$total', style: _type(14, bold: true)),
             ]),
           ]),
         ),
@@ -333,7 +333,7 @@ class _QuestBookState extends State<QuestBook> {
         Padding(
             padding: const EdgeInsets.only(left: 26, top: 4),
             child: Text('ve ${total - next} dosya daha',
-                style: _type(13, color: _muted))),
+                style: _type(14, color: _muted))),
       if (at > 0) const _Heading('Kapananlar'),
       for (var i = at - 1; i >= 0; i--)
         _Line(
@@ -362,13 +362,13 @@ class _QuestBookState extends State<QuestBook> {
         const FarmUiIcon('clock', size: 16),
         const SizedBox(width: 4),
         Text(h > 0 ? 'Yenisi $h sa $m dk' : 'Yenisi ${m + 1} dk',
-            style: _type(13, color: _muted)),
+            style: _type(14, color: _muted)),
       ]),
       if (stale)
         Padding(
             padding: const EdgeInsets.symmetric(vertical: 24),
             child: Text('Bugünün görevleri hazırlanıyor…',
-                textAlign: TextAlign.center, style: _type(14, color: _muted)))
+                textAlign: TextAlign.center, style: _type(15, color: _muted)))
       else ...[
         for (final q in d.quests)
           _Entry(
@@ -411,7 +411,7 @@ class _QuestBookState extends State<QuestBook> {
         Text('Rozetler', style: _type(17, bold: true)),
         const SizedBox(height: 2),
         Text('Her rozetin üç kademesi var. Sayaçlar ikinizin ortak emeği.',
-            style: _type(13.5, color: _muted)),
+            style: _type(14, color: _muted)),
         for (final b in kBadges) _badge(b, s),
       ];
 
@@ -499,7 +499,7 @@ class _Tab extends StatelessWidget {
               fit: BoxFit.scaleDown,
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Text(label,
-                    style: _type(15,
+                    style: _type(16,
                         bold: true, color: active ? Colors.white : _ink)),
                 if (count > 0) ...[
                   const SizedBox(width: 5),
@@ -527,7 +527,7 @@ class _Dot extends StatelessWidget {
             border: Border.all(color: _border, width: 1.5)),
         child: Text('$count',
             textScaler: TextScaler.noScaling,
-            style: _type(11, bold: true).copyWith(height: 1)),
+            style: _type(13, bold: true).copyWith(height: 1)),
       );
 }
 
@@ -537,7 +537,7 @@ class _Heading extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
       padding: const EdgeInsets.only(top: 12, bottom: 2),
-      child: Text(text, style: _type(14, bold: true, color: _muted)));
+      child: Text(text, style: _type(15, bold: true, color: _muted)));
 }
 
 /// Kapanan ya da sırada bekleyen dosya (tek ince satır).
@@ -557,7 +557,7 @@ class _Line extends StatelessWidget {
           const SizedBox(width: 6),
           Expanded(
               child:
-                  Text(text, style: _type(14, color: done ? _leaf : _muted))),
+                  Text(text, style: _type(15, color: done ? _leaf : _muted))),
           if (gold case final g?) _Gold(g, size: 13, color: _muted),
         ]),
       );
@@ -616,11 +616,11 @@ class _ClaimButton extends StatelessWidget {
               borderRadius: BorderRadius.circular(compact ? 5 : 8),
               border: Border.all(color: _border, width: compact ? 1.5 : 2)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Text('Al', style: _type(compact ? 12.5 : 15, bold: true)),
+            Text('Al', style: _type(compact ? 13 : 16, bold: true)),
             const SizedBox(width: 4),
             GoldCoin(px: compact ? 1.2 : 1.5),
             const SizedBox(width: 3),
-            Text('$gold', style: _type(compact ? 12.5 : 15, bold: true)),
+            Text('$gold', style: _type(compact ? 13 : 16, bold: true)),
           ]),
         ),
       );
@@ -672,11 +672,11 @@ class _Entry extends StatelessWidget {
         Expanded(
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: _type(15, bold: true)),
+            Text(title, style: _type(16, bold: true)),
             if (subtitle case final t?)
               Padding(
                   padding: const EdgeInsets.only(top: 2),
-                  child: Text(t, style: _type(12.5, color: _muted))),
+                  child: Text(t, style: _type(13, color: _muted))),
             if (!closed) ...[
               const SizedBox(height: 5),
               Row(children: [
@@ -685,7 +685,7 @@ class _Entry extends StatelessWidget {
                         value: done / target,
                         color: ready ? const Color(0xFFD98A1E) : _leaf)),
                 const SizedBox(width: 6),
-                Text('$done/$target', style: _type(12.5, bold: true)),
+                Text('$done/$target', style: _type(13, bold: true)),
               ]),
             ],
           ]),
@@ -694,7 +694,7 @@ class _Entry extends StatelessWidget {
         if (closed)
           Row(mainAxisSize: MainAxisSize.min, children: [
             const Icon(Icons.check_rounded, size: 18, color: _leaf),
-            Text(closedText, style: _type(13, bold: true, color: _leaf)),
+            Text(closedText, style: _type(14, bold: true, color: _leaf)),
           ])
         else if (ready)
           _ClaimButton(gold: gold, onTap: busy ? null : onClaim)
@@ -808,7 +808,7 @@ class QuestTicker extends StatelessWidget {
                     child: Text(t.text,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: _type(12.5))),
+                        style: _type(13))),
                 const SizedBox(width: 5),
                 if (claim != null)
                   _ClaimButton(
@@ -820,7 +820,7 @@ class QuestTicker extends StatelessWidget {
                       })
                 else
                   Text('${t.done}/${t.target}',
-                      style: _type(12.5, bold: true, color: _leaf)),
+                      style: _type(13, bold: true, color: _leaf)),
                 if (other > 0) ...[const SizedBox(width: 4), _Dot(other)],
               ]),
             ),

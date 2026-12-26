@@ -544,33 +544,7 @@ void _paintOak(GPx px, int v, GardenTime t) {
       _drawOakInnerBoughs(px, v);
     }
 
-    final clumps = v == 0
-        ? const [
-            _Clump(9.5, 24.5, 7.2, 5.2, tier: 0),
-            _Clump(34.5, 24.5, 7.2, 5.2, tier: 0),
-            _Clump(22.0, 26.2, 9.2, 4.6, tier: 0),
-            _Clump(7.8, 17.2, 6.2, 5.2, tier: 1),
-            _Clump(36.0, 17.8, 6.0, 5.0, tier: 1),
-            _Clump(15.5, 20.8, 7.2, 5.2, tier: 1),
-            _Clump(28.5, 20.8, 7.2, 5.2, tier: 1),
-            _Clump(12.2, 10.8, 6.8, 5.2, tier: 2),
-            _Clump(30.4, 11.2, 6.8, 5.2, tier: 2),
-            _Clump(21.5, 6.8, 7.2, 5.0, tier: 2),
-            _Clump(22.0, 14.8, 7.6, 5.4, tier: 2),
-          ]
-        : const [
-            _Clump(8.5, 26.8, 7.0, 4.8, tier: 0),
-            _Clump(18.5, 26.2, 7.4, 4.6, tier: 0),
-            _Clump(34.5, 21.8, 7.2, 5.4, tier: 0),
-            _Clump(7.2, 20.8, 5.8, 4.8, tier: 1),
-            _Clump(15.0, 20.2, 6.4, 5.0, tier: 1),
-            _Clump(25.5, 19.2, 7.2, 5.2, tier: 1),
-            _Clump(35.8, 15.2, 6.0, 5.0, tier: 1),
-            _Clump(12.2, 14.6, 5.4, 4.2, tier: 2),
-            _Clump(23.5, 11.2, 7.4, 5.6, tier: 2),
-            _Clump(31.2, 9.6, 7.0, 5.4, tier: 2),
-            _Clump(27.2, 5.8, 6.2, 4.2, tier: 2),
-          ];
+    final clumps = _oakClumps(v);
 
     _drawLeafCanopy(
       px,
@@ -717,7 +691,11 @@ void _drawOakWinterBoughs(GPx px, int v) {
     _drawBranch(px, 23, 28, 29, 22, 32, 14,
         mid: _barkMd, light: _barkLt, dark: _barkDp, snowTop: true);
     _drawBranch(px, 22, 27, 21, 20, 19, 13,
-        mid: _barkMd, light: _barkLt, dark: _barkDp, thick: false, snowTop: true);
+        mid: _barkMd,
+        light: _barkLt,
+        dark: _barkDp,
+        thick: false,
+        snowTop: true);
     px.r(19, 26, 6, 1, _white);
     px.r(19, 27, 6, 1, _snow);
     px.r(21, 28, 4, 1, _snowSh);
@@ -735,7 +713,11 @@ void _drawOakWinterBoughs(GPx px, int v) {
     _drawBranch(px, 24, 27, 29, 19, 31, 11,
         mid: _barkMd, light: _barkLt, dark: _barkDp, snowTop: true);
     _drawBranch(px, 22, 26, 24, 18, 24, 11,
-        mid: _barkMd, light: _barkLt, dark: _barkDp, thick: false, snowTop: true);
+        mid: _barkMd,
+        light: _barkLt,
+        dark: _barkDp,
+        thick: false,
+        snowTop: true);
     px.r(19, 27, 6, 1, _white);
     px.r(20, 28, 5, 1, _snowSh);
     px.r(8, 26, 5, 1, _white);
@@ -784,28 +766,7 @@ void _paintBirch(GPx px, int v, GardenTime t) {
       _ => _birchAutumn,
     };
 
-    final clumps = v == 0
-        ? const [
-            _Clump(7.8, 24.5, 4.4, 3.6, tier: 0),
-            _Clump(18.2, 23.2, 4.4, 3.6, tier: 0),
-            _Clump(13.0, 26.2, 4.6, 2.8, tier: 0),
-            _Clump(7.4, 17.4, 4.5, 3.9, tier: 1),
-            _Clump(18.6, 16.8, 4.5, 3.9, tier: 1),
-            _Clump(13.0, 19.2, 4.8, 3.6, tier: 1),
-            _Clump(9.4, 10.6, 4.6, 4.0, tier: 2),
-            _Clump(16.6, 11.4, 4.5, 3.8, tier: 2),
-            _Clump(13.0, 5.8, 4.8, 3.8, tier: 2),
-          ]
-        : const [
-            _Clump(6.8, 25.0, 4.4, 3.6, tier: 0),
-            _Clump(18.4, 22.0, 4.6, 3.6, tier: 0),
-            _Clump(6.2, 18.6, 4.5, 4.0, tier: 1),
-            _Clump(10.6, 20.6, 3.6, 3.0, tier: 1),
-            _Clump(18.6, 15.2, 4.9, 4.2, tier: 1),
-            _Clump(7.6, 12.8, 4.2, 3.6, tier: 2),
-            _Clump(16.4, 9.2, 5.0, 4.2, tier: 2),
-            _Clump(18.0, 5.2, 4.2, 3.4, tier: 2),
-          ];
+    final clumps = _birchClumps(v);
 
     _drawLeafCanopy(
       px,
@@ -877,9 +838,7 @@ void _drawBirchTrunk(GPx px, int v, bool winter) {
       final w = y >= yBot - 2 ? width + 1 : width;
       final x0 = (cx - w / 2).round();
       for (var i = 0; i < w; i++) {
-        final col = i == 0
-            ? _birchLt
-            : (i == w - 1 ? _birchSh : _birchMd);
+        final col = i == 0 ? _birchLt : (i == w - 1 ? _birchSh : _birchMd);
         px.p(x0 + i, y, col);
       }
       if ((y + mark) % 4 == 0) {
@@ -908,24 +867,48 @@ void _drawBirchTrunk(GPx px, int v, bool winter) {
 void _drawBirchWinterBoughs(GPx px, int v) {
   if (v == 0) {
     _drawBranch(px, 13, 28, 9, 24, 6, 19,
-        mid: _birchMd, light: _birchLt, dark: _birchSh, thick: false, snowTop: true);
+        mid: _birchMd,
+        light: _birchLt,
+        dark: _birchSh,
+        thick: false,
+        snowTop: true);
     _drawBranch(px, 14, 26, 18, 22, 21, 17,
-        mid: _birchMd, light: _birchLt, dark: _birchSh, thick: false, snowTop: true);
+        mid: _birchMd,
+        light: _birchLt,
+        dark: _birchSh,
+        thick: false,
+        snowTop: true);
     _drawBranch(px, 13, 25, 12, 18, 11, 11,
         mid: _birchMd, light: _birchLt, dark: _birchSh, thick: false);
     _drawBranch(px, 13, 21, 16, 16, 19, 11,
-        mid: _birchMd, light: _birchLt, dark: _birchSh, thick: false, snowTop: true);
+        mid: _birchMd,
+        light: _birchLt,
+        dark: _birchSh,
+        thick: false,
+        snowTop: true);
     px.r(12, 23, 3, 1, _white);
     px.r(12, 24, 3, 1, _snowSh);
   } else {
     _drawBranch(px, 8, 25, 5, 21, 3, 16,
-        mid: _birchMd, light: _birchLt, dark: _birchSh, thick: false, snowTop: true);
+        mid: _birchMd,
+        light: _birchLt,
+        dark: _birchSh,
+        thick: false,
+        snowTop: true);
     _drawBranch(px, 9, 24, 10, 19, 11, 14,
         mid: _birchMd, light: _birchLt, dark: _birchSh, thick: false);
     _drawBranch(px, 17, 22, 20, 18, 23, 14,
-        mid: _birchMd, light: _birchLt, dark: _birchSh, thick: false, snowTop: true);
+        mid: _birchMd,
+        light: _birchLt,
+        dark: _birchSh,
+        thick: false,
+        snowTop: true);
     _drawBranch(px, 17, 21, 16, 14, 15, 8,
-        mid: _birchMd, light: _birchLt, dark: _birchSh, thick: false, snowTop: true);
+        mid: _birchMd,
+        light: _birchLt,
+        dark: _birchSh,
+        thick: false,
+        snowTop: true);
     px.r(11, 38, 4, 1, _white);
     px.r(12, 39, 3, 1, _snowSh);
   }
@@ -982,9 +965,17 @@ void _paintCherry(GPx px, GardenTime t) {
     _drawBranch(px, 20, 25, 28, 21, 33, 15,
         mid: _cherryMd, light: _cherryLt, dark: _cherryDp, snowTop: true);
     _drawBranch(px, 18, 24, 13, 18, 10, 11,
-        mid: _cherryMd, light: _cherryLt, dark: _cherryDp, thick: false, snowTop: true);
+        mid: _cherryMd,
+        light: _cherryLt,
+        dark: _cherryDp,
+        thick: false,
+        snowTop: true);
     _drawBranch(px, 20, 24, 25, 18, 29, 12,
-        mid: _cherryMd, light: _cherryLt, dark: _cherryDp, thick: false, snowTop: true);
+        mid: _cherryMd,
+        light: _cherryLt,
+        dark: _cherryDp,
+        thick: false,
+        snowTop: true);
     px.r(16, 23, 6, 1, _white);
     px.r(17, 24, 5, 1, _snowSh);
     px.r(7, 22, 4, 1, _white);
@@ -1000,23 +991,9 @@ void _paintCherry(GPx px, GardenTime t) {
       _ => _cherryAutumn,
     };
 
-    const clumps = [
-      _Clump(8.0, 20.8, 6.2, 4.2, tier: 0),
-      _Clump(30.0, 21.2, 6.2, 4.4, tier: 0),
-      _Clump(19.0, 22.4, 8.0, 3.8, tier: 0),
-      _Clump(7.2, 15.2, 5.8, 4.5, tier: 1),
-      _Clump(30.4, 15.8, 5.8, 4.5, tier: 1),
-      _Clump(14.2, 17.6, 6.6, 4.6, tier: 1),
-      _Clump(24.2, 17.8, 6.6, 4.6, tier: 1),
-      _Clump(11.8, 9.8, 6.2, 4.6, tier: 2),
-      _Clump(25.4, 10.4, 6.4, 4.6, tier: 2),
-      _Clump(18.6, 7.0, 6.8, 4.6, tier: 2),
-      _Clump(19.0, 13.4, 7.0, 4.6, tier: 2),
-    ];
-
     _drawLeafCanopy(
       px,
-      clumps,
+      _cherryClumps,
       ramp,
       seed: 317 + t.season.index * 23,
       scallop: 0.14,
@@ -1222,9 +1199,8 @@ void _paintSmallPine(GPx px, int v, GardenTime t) {
   }
 
   if (t.season == GardenSeason.summer || t.season == GardenSeason.autumn) {
-    final cones = v == 0
-        ? const [(7, 19), (12, 23), (8, 25)]
-        : const [(8, 15), (12, 20)];
+    final cones =
+        v == 0 ? const [(7, 19), (12, 23), (8, 25)] : const [(8, 15), (12, 20)];
     for (final (kx, ky) in cones) {
       px.p(kx, ky, _barkLt);
       px.p(kx, ky + 1, _barkDp);
@@ -1274,8 +1250,8 @@ void _paintBush(GPx px, int v, GardenTime t) {
       colorAt: (x, y, dx, dy) {
         final rNorm = sqrt(dx * dx + dy * dy);
         if (rNorm > 0.78 && dy > 0.25) return ramp.deep;
-        final tuft = sin(x * 0.75 + y * 0.45) * 0.14 +
-            cos(x * 0.45 - y * 0.75) * 0.12;
+        final tuft =
+            sin(x * 0.75 + y * 0.45) * 0.14 + cos(x * 0.45 - y * 0.75) * 0.12;
         final score = -dx * 0.58 - dy * 0.76 + tuft;
         if (score > 0.62) return ramp.hi;
         if (score > 0.24) return ramp.light;
@@ -1496,7 +1472,13 @@ void _paintHedge(GPx px, int v, GardenTime t) {
   // Varyant 1: Çiçekli çit çalısı (belirgin, dolgun çift renkli çiçek öbekleri).
   if (v == 1) {
     if (t.winter) {
-      for (final (fx, fy) in const [(3, 6), (9, 8), (15, 6), (21, 7), (12, 7)]) {
+      for (final (fx, fy) in const [
+        (3, 6),
+        (9, 8),
+        (15, 6),
+        (21, 7),
+        (12, 7)
+      ]) {
         px.p(fx, fy, _white);
         px.p((fx + 1) % 24, fy, _redMd);
         px.p(fx, fy + 1, _redDp);
@@ -1548,45 +1530,7 @@ void _paintHedge(GPx px, int v, GardenTime t) {
 // ── 7. Çiçek tarhı (26×12, 3 varyant — taş/tuğla kenarlı oval yatak) ──
 
 void _paintFlowerBed(GPx px, int v, GardenTime t) {
-  final (rimHi, rimLt, rimMd, rimDk, rimDp) = switch (v) {
-    0 => t.winter
-        ? (
-            const Color(0xFFB4BDCB),
-            const Color(0xFF9AA4B4),
-            const Color(0xFF7E8898),
-            const Color(0xFF606A7A),
-            const Color(0xFF464E5C),
-          )
-        : (
-            const Color(0xFFE2DAC8),
-            const Color(0xFFC8BFAE),
-            const Color(0xFFA59C8C),
-            const Color(0xFF7C7466),
-            const Color(0xFF585147),
-          ),
-    1 => (
-        const Color(0xFFE09274),
-        const Color(0xFFC47054),
-        const Color(0xFFA4523C),
-        const Color(0xFF7C3828),
-        const Color(0xFF56241A),
-      ),
-    _ => t.winter
-        ? (
-            const Color(0xFFC4CCD8),
-            const Color(0xFFAAB4C4),
-            const Color(0xFF8C96A8),
-            const Color(0xFF6C7688),
-            const Color(0xFF4E5666),
-          )
-        : (
-            const Color(0xFFF2EAD8),
-            const Color(0xFFDCD3BE),
-            const Color(0xFFBDB39E),
-            const Color(0xFF948A78),
-            const Color(0xFF6C6456),
-          ),
-  };
+  final (rimHi, rimLt, rimMd, rimDk, rimDp) = _flowerBedRim(v, t);
 
   px.ellipse(13.0, 7.9, 11.8, 3.1, rimDk);
   px.ellipse(13.0, 7.2, 11.6, 2.8, rimMd);
@@ -1662,53 +1606,7 @@ void _paintFlowerBed(GPx px, int v, GardenTime t) {
     px.p(lx, 4, leaf.light);
   }
 
-  final List<(Color hi, Color md, Color core)> palette = switch ((v, t.season)) {
-    (0, GardenSeason.spring) => const [
-        (Color(0xFFFFB8D4), Color(0xFFFF6898), _goldLt),
-        (_white, Color(0xFFE6ECF2), _goldMd),
-        (_redLt, _redMd, _goldHi),
-      ],
-    (0, GardenSeason.summer) => const [
-        (_redLt, _redMd, _goldHi),
-        (Color(0xFFFFA8B8), Color(0xFFFF5C8A), _goldLt),
-        (Color(0xFFFFF4C4), Color(0xFFFFCE54), _barkMd),
-      ],
-    (0, _) => const [
-        (Color(0xFFE86884), Color(0xFFA82848), _goldMd),
-        (Color(0xFFFFB44E), Color(0xFFE07622), _barkDk),
-        (Color(0xFFF6D48E), Color(0xFFD69A3A), _barkMd),
-      ],
-    (1, GardenSeason.spring) => const [
-        (Color(0xFFC2DCFF), Color(0xFF6A9EFF), _white),
-        (Color(0xFFE4CCFF), Color(0xFFA878F0), _goldLt),
-        (_white, Color(0xFFDCE8F6), _goldMd),
-      ],
-    (1, GardenSeason.summer) => const [
-        (Color(0xFF94C4FF), Color(0xFF3E78E0), _white),
-        (Color(0xFFC8A4FF), Color(0xFF8250D8), _goldHi),
-        (_white, Color(0xFFDCE6F4), _goldMd),
-      ],
-    (1, _) => const [
-        (Color(0xFFC89EFF), Color(0xFF7D48C4), _goldMd),
-        (Color(0xFFEE96BC), Color(0xFFB84880), _goldLt),
-        (Color(0xFFE2D4F4), Color(0xFFA692C8), _goldMd),
-      ],
-    (_, GardenSeason.spring) => const [
-        (_goldHi, _goldMd, Color(0xFFE67E22)),
-        (Color(0xFFFFD6B4), Color(0xFFFF9A68), _goldHi),
-        (_white, Color(0xFFF4EED4), _goldMd),
-      ],
-    (_, GardenSeason.summer) => const [
-        (_goldHi, _goldMd, _barkDk),
-        (Color(0xFFFFB25A), Color(0xFFFF7228), _goldHi),
-        (Color(0xFFFFD884), Color(0xFFF0982E), _barkMd),
-      ],
-    _ => const [
-        (Color(0xFFFFC258), Color(0xFFDF7A20), _barkDp),
-        (Color(0xFFF28848), Color(0xFFC4461E), _goldLt),
-        (_goldLt, _goldDk, _barkDk),
-      ],
-  };
+  final palette = _flowerBedPalette(v, t);
 
   final spots = switch (v) {
     0 => const [(6, 4), (9, 2), (13, 3), (17, 2), (20, 4), (11, 5), (16, 5)],
@@ -2538,3 +2436,203 @@ void _paintPumpkins(GPx px, GardenTime t) {
 
   px.outline(_ol);
 }
+
+// ── Yan ve arka görünümlerin kullandığı kapı (garden_side_nature_*.dart) ──
+
+typedef NatureClump = _Clump;
+typedef NatureRamp = _LeafRamp;
+
+const natureCanopy = _drawLeafCanopy;
+const natureScallop = _paintScallopedClump;
+const natureBranch = _drawBranch;
+const natureTwig = _drawTwig;
+const natureBloom = _drawMiniBloom;
+const natureDots = _drawDotCluster;
+const natureBushRamp = _bushRamp;
+const natureMossRamp = _mossRamp;
+const natureFlowerBedRim = _flowerBedRim;
+const natureFlowerBedPalette = _flowerBedPalette;
+
+/// Yapraklı mevsimlerin taç kümeleri; kışın kullanılmaz.
+List<NatureClump> natureCrown(String kind, int v) => switch (kind) {
+      'oak' => _oakClumps(v),
+      'birch' => _birchClumps(v),
+      _ => _cherryClumps,
+    };
+
+/// Ağacın mevsim yaprağı. Çam dışındakiler kışın yapraksızdır.
+NatureRamp natureTreeRamp(String kind, GardenSeason s) => switch ((kind, s)) {
+      ('oak', GardenSeason.spring) => _oakSpring,
+      ('oak', GardenSeason.summer) => _oakSummer,
+      ('oak', _) => _oakAutumn,
+      ('birch', GardenSeason.spring) => _birchSpring,
+      ('birch', GardenSeason.summer) => _birchSummer,
+      ('birch', _) => _birchAutumn,
+      ('cherry', GardenSeason.spring) => _cherrySpring,
+      ('cherry', GardenSeason.summer) => _cherrySummer,
+      ('cherry', _) => _cherryAutumn,
+      (_, GardenSeason.spring) => _pineSpring,
+      (_, GardenSeason.summer) => _pineSummer,
+      (_, GardenSeason.autumn) => _pineAutumn,
+      (_, GardenSeason.winter) => _pineWinter,
+    };
+
+/// Meşenin taç kümeleri.
+List<_Clump> _oakClumps(int v) => v == 0
+    ? const [
+        _Clump(9.5, 24.5, 7.2, 5.2, tier: 0),
+        _Clump(34.5, 24.5, 7.2, 5.2, tier: 0),
+        _Clump(22.0, 26.2, 9.2, 4.6, tier: 0),
+        _Clump(7.8, 17.2, 6.2, 5.2, tier: 1),
+        _Clump(36.0, 17.8, 6.0, 5.0, tier: 1),
+        _Clump(15.5, 20.8, 7.2, 5.2, tier: 1),
+        _Clump(28.5, 20.8, 7.2, 5.2, tier: 1),
+        _Clump(12.2, 10.8, 6.8, 5.2, tier: 2),
+        _Clump(30.4, 11.2, 6.8, 5.2, tier: 2),
+        _Clump(21.5, 6.8, 7.2, 5.0, tier: 2),
+        _Clump(22.0, 14.8, 7.6, 5.4, tier: 2),
+      ]
+    : const [
+        _Clump(8.5, 26.8, 7.0, 4.8, tier: 0),
+        _Clump(18.5, 26.2, 7.4, 4.6, tier: 0),
+        _Clump(34.5, 21.8, 7.2, 5.4, tier: 0),
+        _Clump(7.2, 20.8, 5.8, 4.8, tier: 1),
+        _Clump(15.0, 20.2, 6.4, 5.0, tier: 1),
+        _Clump(25.5, 19.2, 7.2, 5.2, tier: 1),
+        _Clump(35.8, 15.2, 6.0, 5.0, tier: 1),
+        _Clump(12.2, 14.6, 5.4, 4.2, tier: 2),
+        _Clump(23.5, 11.2, 7.4, 5.6, tier: 2),
+        _Clump(31.2, 9.6, 7.0, 5.4, tier: 2),
+        _Clump(27.2, 5.8, 6.2, 4.2, tier: 2),
+      ];
+
+/// Huşun taç kümeleri.
+List<_Clump> _birchClumps(int v) => v == 0
+    ? const [
+        _Clump(7.8, 24.5, 4.4, 3.6, tier: 0),
+        _Clump(18.2, 23.2, 4.4, 3.6, tier: 0),
+        _Clump(13.0, 26.2, 4.6, 2.8, tier: 0),
+        _Clump(7.4, 17.4, 4.5, 3.9, tier: 1),
+        _Clump(18.6, 16.8, 4.5, 3.9, tier: 1),
+        _Clump(13.0, 19.2, 4.8, 3.6, tier: 1),
+        _Clump(9.4, 10.6, 4.6, 4.0, tier: 2),
+        _Clump(16.6, 11.4, 4.5, 3.8, tier: 2),
+        _Clump(13.0, 5.8, 4.8, 3.8, tier: 2),
+      ]
+    : const [
+        _Clump(6.8, 25.0, 4.4, 3.6, tier: 0),
+        _Clump(18.4, 22.0, 4.6, 3.6, tier: 0),
+        _Clump(6.2, 18.6, 4.5, 4.0, tier: 1),
+        _Clump(10.6, 20.6, 3.6, 3.0, tier: 1),
+        _Clump(18.6, 15.2, 4.9, 4.2, tier: 1),
+        _Clump(7.6, 12.8, 4.2, 3.6, tier: 2),
+        _Clump(16.4, 9.2, 5.0, 4.2, tier: 2),
+        _Clump(18.0, 5.2, 4.2, 3.4, tier: 2),
+      ];
+
+/// Kirazın taç kümeleri.
+const _cherryClumps = [
+  _Clump(8.0, 20.8, 6.2, 4.2, tier: 0),
+  _Clump(30.0, 21.2, 6.2, 4.4, tier: 0),
+  _Clump(19.0, 22.4, 8.0, 3.8, tier: 0),
+  _Clump(7.2, 15.2, 5.8, 4.5, tier: 1),
+  _Clump(30.4, 15.8, 5.8, 4.5, tier: 1),
+  _Clump(14.2, 17.6, 6.6, 4.6, tier: 1),
+  _Clump(24.2, 17.8, 6.6, 4.6, tier: 1),
+  _Clump(11.8, 9.8, 6.2, 4.6, tier: 2),
+  _Clump(25.4, 10.4, 6.4, 4.6, tier: 2),
+  _Clump(18.6, 7.0, 6.8, 4.6, tier: 2),
+  _Clump(19.0, 13.4, 7.0, 4.6, tier: 2),
+];
+
+/// Çiçek tarhının kenar taşı: ışıktan derze beş ton.
+(Color, Color, Color, Color, Color) _flowerBedRim(int v, GardenTime t) =>
+    switch (v) {
+      0 => t.winter
+          ? (
+              const Color(0xFFB4BDCB),
+              const Color(0xFF9AA4B4),
+              const Color(0xFF7E8898),
+              const Color(0xFF606A7A),
+              const Color(0xFF464E5C),
+            )
+          : (
+              const Color(0xFFE2DAC8),
+              const Color(0xFFC8BFAE),
+              const Color(0xFFA59C8C),
+              const Color(0xFF7C7466),
+              const Color(0xFF585147),
+            ),
+      1 => (
+          const Color(0xFFE09274),
+          const Color(0xFFC47054),
+          const Color(0xFFA4523C),
+          const Color(0xFF7C3828),
+          const Color(0xFF56241A),
+        ),
+      _ => t.winter
+          ? (
+              const Color(0xFFC4CCD8),
+              const Color(0xFFAAB4C4),
+              const Color(0xFF8C96A8),
+              const Color(0xFF6C7688),
+              const Color(0xFF4E5666),
+            )
+          : (
+              const Color(0xFFF2EAD8),
+              const Color(0xFFDCD3BE),
+              const Color(0xFFBDB39E),
+              const Color(0xFF948A78),
+              const Color(0xFF6C6456),
+            ),
+    };
+
+/// Çiçek tarhının üç çiçeği (kış dışında): ışık, taç, göbek.
+List<(Color hi, Color md, Color core)> _flowerBedPalette(int v, GardenTime t) =>
+    switch ((v, t.season)) {
+      (0, GardenSeason.spring) => const [
+          (Color(0xFFFFB8D4), Color(0xFFFF6898), _goldLt),
+          (_white, Color(0xFFE6ECF2), _goldMd),
+          (_redLt, _redMd, _goldHi),
+        ],
+      (0, GardenSeason.summer) => const [
+          (_redLt, _redMd, _goldHi),
+          (Color(0xFFFFA8B8), Color(0xFFFF5C8A), _goldLt),
+          (Color(0xFFFFF4C4), Color(0xFFFFCE54), _barkMd),
+        ],
+      (0, _) => const [
+          (Color(0xFFE86884), Color(0xFFA82848), _goldMd),
+          (Color(0xFFFFB44E), Color(0xFFE07622), _barkDk),
+          (Color(0xFFF6D48E), Color(0xFFD69A3A), _barkMd),
+        ],
+      (1, GardenSeason.spring) => const [
+          (Color(0xFFC2DCFF), Color(0xFF6A9EFF), _white),
+          (Color(0xFFE4CCFF), Color(0xFFA878F0), _goldLt),
+          (_white, Color(0xFFDCE8F6), _goldMd),
+        ],
+      (1, GardenSeason.summer) => const [
+          (Color(0xFF94C4FF), Color(0xFF3E78E0), _white),
+          (Color(0xFFC8A4FF), Color(0xFF8250D8), _goldHi),
+          (_white, Color(0xFFDCE6F4), _goldMd),
+        ],
+      (1, _) => const [
+          (Color(0xFFC89EFF), Color(0xFF7D48C4), _goldMd),
+          (Color(0xFFEE96BC), Color(0xFFB84880), _goldLt),
+          (Color(0xFFE2D4F4), Color(0xFFA692C8), _goldMd),
+        ],
+      (_, GardenSeason.spring) => const [
+          (_goldHi, _goldMd, Color(0xFFE67E22)),
+          (Color(0xFFFFD6B4), Color(0xFFFF9A68), _goldHi),
+          (_white, Color(0xFFF4EED4), _goldMd),
+        ],
+      (_, GardenSeason.summer) => const [
+          (_goldHi, _goldMd, _barkDk),
+          (Color(0xFFFFB25A), Color(0xFFFF7228), _goldHi),
+          (Color(0xFFFFD884), Color(0xFFF0982E), _barkMd),
+        ],
+      _ => const [
+          (Color(0xFFFFC258), Color(0xFFDF7A20), _barkDp),
+          (Color(0xFFF28848), Color(0xFFC4461E), _goldLt),
+          (_goldLt, _goldDk, _barkDk),
+        ],
+    };

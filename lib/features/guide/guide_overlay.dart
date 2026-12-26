@@ -14,7 +14,7 @@ import 'guides.dart';
 const _bodyStyle = TextStyle(
     fontFamily: _font,
     fontFamilyFallback: _fontFallback,
-    fontSize: 15,
+    fontSize: 16,
     color: _ink,
     height: 1.3);
 
@@ -23,7 +23,7 @@ const _ink = Color(0xFF402816);
 const _mutedInk = Color(0xFF7A4A2E);
 const _leaf = Color(0xFF386431);
 const _dotIdle = Color(0xFFD6B98F);
-const _font = 'PixelifySans';
+const _font = 'Alagard';
 const _fontFallback = ['Inter'];
 
 /// Ari The Lawyer’ın tek seferlik rehber katmanı ayarları ve yardımcıları.
@@ -401,7 +401,7 @@ class _GuideOverlayHostState extends State<_GuideOverlayHost>
                                             child: const Text('Ari The Lawyer',
                                                 style: TextStyle(
                                                     fontFamily: _font,
-                                                    fontSize: 13,
+                                                    fontSize: 14,
                                                     fontWeight: FontWeight.bold,
                                                     color: Colors.white)))),
                                     const SizedBox(height: 4),
@@ -415,7 +415,7 @@ class _GuideOverlayHostState extends State<_GuideOverlayHost>
                                             style: const TextStyle(
                                               fontFamily: _font,
                                               fontFamilyFallback: _fontFallback,
-                                              fontSize: 13.5,
+                                              fontSize: 14,
                                               fontWeight: FontWeight.w700,
                                               color: _mutedInk,
                                               height: 1.1,
@@ -487,7 +487,7 @@ class _GuideOverlayHostState extends State<_GuideOverlayHost>
                                             style: const TextStyle(
                                               fontFamily: _font,
                                               fontFamilyFallback: _fontFallback,
-                                              fontSize: 13.5,
+                                              fontSize: 14,
                                               fontWeight: FontWeight.w700,
                                             ),
                                           ),
@@ -533,7 +533,7 @@ class _GuideOverlayHostState extends State<_GuideOverlayHost>
                                                 fontFamily: _font,
                                                 fontFamilyFallback:
                                                     _fontFallback,
-                                                fontSize: 13.5,
+                                                fontSize: 14,
                                                 fontWeight: FontWeight.w600,
                                               ),
                                             ),
@@ -560,7 +560,7 @@ class _GuideOverlayHostState extends State<_GuideOverlayHost>
                                             style: const TextStyle(
                                               fontFamily: _font,
                                               fontFamilyFallback: _fontFallback,
-                                              fontSize: 14,
+                                              fontSize: 15,
                                               fontWeight: FontWeight.w700,
                                             ),
                                           ),

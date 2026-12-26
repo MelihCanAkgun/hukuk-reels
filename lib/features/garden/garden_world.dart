@@ -8,6 +8,8 @@ import '../farm/farm_crops_art.dart';
 import '../farm/farm_icons_art.dart';
 import '../farm/farm_rules.dart';
 import '../farm/farm_state.dart';
+import '../look2/background.dart';
+import '../look2/look.dart';
 import 'garden_cat_art.dart';
 import 'garden_builders_art.dart';
 import 'garden_decor_badges.dart';
@@ -18,6 +20,8 @@ import 'garden_critters_young.dart';
 import 'garden_decor_any.dart';
 import 'garden_decor_growth.dart';
 import 'garden_extras.dart';
+import 'garden_frame.dart';
+import 'garden_house_art.dart';
 import 'garden_items.dart';
 import 'garden_land_art.dart';
 import 'garden_land_blend.dart';
@@ -52,12 +56,15 @@ enum GardenPlant { tulipBush, poemFlower }
 class GardenLayout {
   GardenLayout(
     this.gifts, {
-    this.top = 14,
+    int? top,
     this.owned = const {},
+    this.house = 2,
     Map<String, GardenMove> moves = const {},
     GardenVillage? village,
-  }) : village = village ?? buildVillage(beds: max(6, ((gifts + 2) ~/ 3) * 3)) {
-    horizon = top + 46;
+  })  : top = top ?? (newLook.value ? 34 : 14),
+        village =
+            village ?? buildVillage(beds: max(6, ((gifts + 2) ~/ 3) * 3)) {
+    horizon = this.top + 46;
     ground = horizon + 12;
     w = this.village.w == kLandBaseW ? kLandWorldW : this.village.w;
     h = ground + this.village.h;
@@ -68,6 +75,10 @@ class GardenLayout {
   static const bedW = 28, bedH = 12;
 
   final Set<String> owned;
+
+  /// Evin görünen seviyesi (garden_house_art.dart).
+  final int house;
+  HouseLook get houseLookNow => houseLook(house);
   Rect signRect(GardenLand land) {
     final r = land.rect(village.h);
     return Rect.fromCenter(
@@ -89,9 +100,14 @@ class GardenLayout {
   late final List<Point<int>> birdSpots;
 
   /// Aynı köy planı üstüne yeni taşımaları uygular.
-  GardenLayout withMoves(Map<String, GardenMove> moves, {Set<String>? lands}) =>
+  GardenLayout withMoves(Map<String, GardenMove> moves,
+          {Set<String>? lands, int? house}) =>
       GardenLayout(gifts,
-          top: top, moves: moves, village: village, owned: lands ?? owned);
+          top: top,
+          moves: moves,
+          village: village,
+          owned: lands ?? owned,
+          house: house ?? this.house);
 
   void _index() {
     final byUid = <String, GardenItem>{};
@@ -215,21 +231,31 @@ class GardenLayout {
   }
 
   /// Başlık tabelasının yazı kutusu (dünya birimi).
-  Rect get title => Rect.fromLTWH(village.titleX + 1.0, top + 3.0, 60, 12);
+  /// Yeni görünümde ev uzundur: tabela çatının soluna, göğe asılır.
+  int get titleX => newLook.value ? village.cottageX - 118 : village.titleX;
+
+  Rect get title => Rect.fromLTWH(titleX + 1.0, top + 3.0, 60, 12);
 
   /// Başlık tabelası görüntüsünün (62×17) sol üst köşesi (ipler dahil).
-  Point<int> get titleOrigin => Point(village.titleX, top);
+  Point<int> get titleOrigin => Point(titleX, top);
 
   /// Başlık tabelasının dokunma/uzun basma alanı.
   Rect get titleBoardRect =>
-      Rect.fromLTWH(village.titleX.toDouble(), top.toDouble(), 62, 17);
+      Rect.fromLTWH(titleX.toDouble(), top.toDouble(), 62, 17);
 
   /// Ana evin kapısı, gövdesi ve bacası (dünya birimi).
-  Rect get cottage =>
-      Rect.fromLTWH(village.cottageX.toDouble(), ground - 33.0, 38, 34);
+  Rect get cottage {
+    final k = houseLookNow;
+    return Rect.fromLTWH(village.cottageX + 19.0 - k.door, ground + 1.0 - k.h,
+        k.w.toDouble(), k.h.toDouble());
+  }
+
   Rect get cottageDoor =>
       Rect.fromLTWH(village.cottageX + 14.0, ground - 14.0, 10, 15);
-  Point<int> get chimney => Point(village.cottageX + 27, ground - 32);
+  Point<int> get chimney {
+    final c = houseLookNow.chimney, r = cottage;
+    return Point(r.left.toInt() + c.x, r.top.toInt() + c.y);
+  }
 
   /// Gölet merkezi ve yarıçapları (dünya birimi).
   Point<int> get pond => Point(village.pond.x, ground + village.pond.y);
@@ -268,13 +294,20 @@ class GardenLayout {
   List<Point<int>> get lamps =>
       [for (final it in itemsOfKind('lamp')) itemFoot(it)];
 
+  /// Kovanlı ağacın kovanı; ağaç dönünce o da yer değiştirir.
+  Point<int> hiveSpot(GardenItem it) {
+    final dx = switch (it.dir) {
+      2 => 12,
+      3 => it.spec.w - 1 - kHiveSpot.$1,
+      _ => kHiveSpot.$1,
+    };
+    return Point(it.x - it.spec.ax + dx,
+        ground + it.y - it.spec.ay + kHiveSpot.$2 - (it.dir == 2 ? 1 : 0));
+  }
+
   /// Arı yuvalarının (kovanlı ağaç + arı kutusu) uçuş ağzı (dünya birimi).
   List<Point<int>> get hives => [
-        for (final it in itemsOfKind('hiveTree'))
-          Point(
-            it.x - it.spec.ax + kHiveSpot.$1,
-            ground + it.y - it.spec.ay + kHiveSpot.$2,
-          ),
+        for (final it in itemsOfKind('hiveTree')) hiveSpot(it),
         for (final it in itemsOfKind('apiary')) Point(it.x, ground + it.y - 7),
       ];
 
@@ -347,6 +380,7 @@ class GardenLayout {
       return false;
     }
     if (inPond(vx.toDouble(), (ground + vy).toDouble())) return false;
+    if (inForest(vx, vy)) return false;
     for (final it in items) {
       final f = it.footprint;
       if (vx >= f.left - pad &&
@@ -358,6 +392,21 @@ class GardenLayout {
     }
     return true;
   }
+
+  /// Yeni görünümde satılmamış araziler ormandır: kimse ağaçların üstünde
+  /// yürümez. Pay, sınırdaki taçların köye sarkan kısmıdır.
+  bool inForest(num vx, num vy) =>
+      newLook.value &&
+      w == kLandWorldW &&
+      vx > kLandBaseW - 8 &&
+      kGardenLands.any((land) {
+        if (owned.contains(land.id)) return false;
+        final r = land.rect(village.h);
+        return vx > r.left - 8 &&
+            vx < r.left + r.width + 8 &&
+            vy > r.top - 26 &&
+            vy < r.top + r.height + 8;
+      });
 
   /// Bir dünya noktası yürümek için güvenli mi?
   bool isWorldSpotFree(double wx, double wy, {int pad = 2}) =>
@@ -500,18 +549,15 @@ GardenLightString _string(
   return (wire: wire, bulbs: bulbs);
 }
 
-GardenLightString _eaveString(GardenLayout l) => _string(
-      l.village.cottageX + 2,
-      l.village.cottageX + 32,
-      l.ground - 16,
-      10,
-      1.6,
-      3,
-    );
+GardenLightString _eaveString(GardenLayout l) {
+  final (x0, x1, up) = l.houseLookNow.eave;
+  final left = l.cottage.left.toInt();
+  return _string(left + x0, left + x1, l.ground - up, 10, 1.6, 3);
+}
 
 List<GardenLightString> _fenceStrings(GardenLayout l) {
   final list = <GardenLightString>[];
-  final rightStart = l.village.cottageX + 44;
+  final rightStart = l.cottage.right.toInt() + 6;
   if (rightStart + 18 < l.w) {
     list.add(_string(
         rightStart, min(l.w - 6, rightStart + 50), l.horizon + 5, 7, 1.8, 3));
@@ -519,7 +565,7 @@ List<GardenLightString> _fenceStrings(GardenLayout l) {
   for (var x = kLandBaseW + 6; x < l.w - 54; x += 80) {
     list.add(_string(x, x + 50, l.horizon + 5, 7, 1.8, 3));
   }
-  final leftEnd = l.village.cottageX - 8;
+  final leftEnd = l.cottage.left.toInt() - 8;
   final leftStart = max(6, leftEnd - 50);
   if (leftEnd - leftStart >= 18) {
     list.add(_string(leftStart, leftEnd, l.horizon + 5, 7, 1.8, 3));
@@ -671,10 +717,23 @@ Color gardenSkyColor(GardenTime t) => _skyBands(t.phase).first;
 /// ışığı da) işlenir. Noel ampulleri birçok eşyaya asılır: o zaman hep
 /// yeniden çizilir.
 bool sameGardenBackground(GardenLayout a, GardenLayout b, GardenTime t) {
+  // Yeni görünümde eşyanın gölgesi zemine işlenir.
+  if (newLook.value) {
+    return a.house == b.house &&
+        identical(a.village, b.village) &&
+        a.owned.length == b.owned.length &&
+        a.owned.containsAll(b.owned) &&
+        a.items.length == b.items.length &&
+        a.items.indexed.every((e) {
+          final p = e.$2, q = b.items[e.$1];
+          return p.uid == q.uid && p.x == q.x && p.y == q.y && p.dir == q.dir;
+        });
+  }
   if (t.christmas ||
       !identical(a.village, b.village) ||
       a.top != b.top ||
       a.gifts != b.gifts ||
+      a.house != b.house ||
       a.owned.length != b.owned.length ||
       !a.owned.containsAll(b.owned)) {
     return false;
@@ -695,8 +754,25 @@ bool sameGardenBackground(GardenLayout a, GardenLayout b, GardenTime t) {
           .every((k) => same(a.itemsOfKind(k), b.itemsOfKind(k)));
 }
 
-PixelCanvas paintGardenBackground(GardenLayout l, GardenTime t) {
-  final px = GPx(PixelCanvas(l.w, l.h), t.shade);
+/// Kamera haritanın altına biraz taşar: resim orada bu kadar satır sürer.
+const kGroundBelow = 128;
+
+/// [below] verilirse haritanın altına zeminin devamı eklenir. Kilitli
+/// arazilerin çalısı ve çiti oraya yansımaz.
+/// Arka plan, çevresindeki ormanla; dünyada x = −[kFrameSide]'dan başlar.
+PixelCanvas _framed(GardenLayout l, GardenTime t) => newLook.value
+    ? paintBackground2(l, t, below: kGroundBelow)
+    : frameGarden(paintGardenBackground(l, t, below: kGroundBelow), t,
+        ground: l.ground,
+        bottom: l.h,
+        gap: l.w == kLandWorldW ? (584, 618) : null,
+        trail: l.village.trail.isEmpty
+            ? null
+            : (x, y) => l.village.trailDistance(x, y - l.ground));
+
+PixelCanvas paintGardenBackground(GardenLayout l, GardenTime t,
+    {int below = 0}) {
+  final px = GPx(PixelCanvas(l.w, l.h + below), t.shade);
   final rng = Random(_seedOf(l) + 1);
   _sky(px, l, t, rng);
   _hills(px, l, t);
@@ -704,7 +780,8 @@ PixelCanvas paintGardenBackground(GardenLayout l, GardenTime t) {
   px.r(0, l.horizon + 2, l.w, l.ground - l.horizon - 2,
       _groundColors(t.season).$1);
   paintTerrain(px, l.village, t, oy: l.ground, worldW: l.w);
-  if (l.w == kLandWorldW) {
+  final lands = l.w == kLandWorldW;
+  if (lands) {
     // Araziler ortak zeminin üstüne oturur; kenarları o zemine karışır.
     final vh = l.village.h;
     final blend = LandBlend(px.c, oy: l.ground, villageH: vh);
@@ -716,6 +793,11 @@ PixelCanvas paintGardenBackground(GardenLayout l, GardenTime t) {
     }
     blend.apply();
     paintLandSeams(px, t, oy: l.ground, villageH: vh);
+  }
+  px.c.mirrorBelow(l.h);
+  if (lands) {
+    final vh = l.village.h;
+    int seedOf(Rectangle<int> r) => r.left * 31 + r.top;
     bool locked(int col, int row) => kGardenLands
         .any((o) => o.col == col && o.row == row && !l.owned.contains(o.id));
     for (final land in kGardenLands) {
@@ -730,7 +812,8 @@ PixelCanvas paintGardenBackground(GardenLayout l, GardenTime t) {
   }
   _fence(px, l, t);
   _pond(px, l, t);
-  px.blit(paintCottage(t), l.village.cottageX, l.ground - 33);
+  px.blit(
+      paintHouse(l.house, t), l.cottage.left.toInt(), l.cottage.top.toInt());
   if (t.christmas) _wires(px, l, t);
   if (t.dark) _nightLights(px, l, t);
   return px.c;
@@ -1072,8 +1155,8 @@ void _nightLights(GPx px, GardenLayout l, GardenTime t) {
     c.glow(shed.x + 5.5, wy - 4.0, 10, 5, _warm, .32 * k);
   }
   final g = l.ground, x0 = l.village.cottageX;
-  for (final wx in [x0 + 9.5, x0 + 28.5]) {
-    c.glow(wx, g + 2.5, 7, 3.5, _warm, .35 * k);
+  for (final wx in l.houseLookNow.windows) {
+    c.glow(l.cottage.left + wx + .5, g + 2.5, 7, 3.5, _warm, .35 * k);
   }
   c.glow(x0 + 19.0, g + 3, 6, 3.5, _warm, .3 * k);
   for (var i = 0; i < l.gifts; i++) {
@@ -1205,7 +1288,8 @@ class GardenArt {
     if (scene.itemsOfKind('chickenCoop').isNotEmpty) {
       for (var v = 0; v < 3; v++) {
         for (var f = 0; f < 5; f++) {
-          wanted['hen:$v:$f'] = (t) => paintChicken(f, v, t);
+          wanted['hen:$v:$f'] =
+              (t) => animalOr('hen:$v:$f', t, () => paintChicken(f, v, t));
         }
       }
     }
@@ -1282,7 +1366,7 @@ class GardenArt {
   }
 
   static Future<GardenArt> load(GardenLayout l, GardenTime t) async {
-    final bg = paintGardenBackground(l, t).toImage();
+    final bg = _framed(l, t).toImage();
     final plants = {
       for (final p in GardenPlant.values)
         p: Future.wait([
@@ -1290,7 +1374,9 @@ class GardenArt {
         ]),
     };
     final cat = {
-      for (final pose in CatPose.values) pose: paintCat(pose, t.soft).toImage(),
+      for (final pose in CatPose.values)
+        pose: animalOr('cat:${pose.name}', t, () => paintCat(pose, t.soft))
+            .toImage(),
     };
     final plaque = paintPlaque(t).toImage();
     final props = <String, Future<ui.Image>>{
@@ -1302,38 +1388,50 @@ class GardenArt {
             return px.c.toImage();
           }(),
       'title': paintTitleBoard(t).toImage(),
-      for (var f = 0; f < 2; f++) 'bee$f': paintBee(f).toImage(),
-      for (var f = 0; f < 5; f++) 'bird$f': paintBird(f, t).toImage(),
+      for (var f = 0; f < 2; f++)
+        'bee$f': animalOr('bee$f', t, () => paintBee(f)).toImage(),
+      for (var f = 0; f < 5; f++)
+        'bird$f': animalOr('bird$f', t, () => paintBird(f, t)).toImage(),
       for (var f = 0; f < 2; f++) 'water$f': paintWaterIcon(f).toImage(),
       // Yeni canlılar (garden_critters.dart).
       for (var f = 0; f < kDuckFrames; f++) ...{
-        'duck1:$f': paintDuck(f, t, drake: true).toImage(),
-        'duck0:$f': paintDuck(f, t, drake: false).toImage(),
+        'duck1:$f': animalOr('duck1:$f', t, () => paintDuck(f, t, drake: true))
+            .toImage(),
+        'duck0:$f': animalOr('duck0:$f', t, () => paintDuck(f, t, drake: false))
+            .toImage(),
       },
       for (var f = 0; f < kBunnyFrames; f++)
-        'bunny$f': paintBunny(f, t).toImage(),
+        'bunny$f': animalOr('bunny$f', t, () => paintBunny(f, t)).toImage(),
       for (var f = 0; f < kSquirrelFrames; f++)
-        'squirrel$f': paintSquirrel(f, t).toImage(),
+        'squirrel$f':
+            animalOr('squirrel$f', t, () => paintSquirrel(f, t)).toImage(),
       for (var v = 0; v < kButterflyVariants; v++)
         for (var f = 0; f < kButterflyFrames; f++)
-          'bfly$v:$f': paintButterfly(f, v).toImage(),
+          'bfly$v:$f':
+              animalOr('bfly$v:$f', t, () => paintButterfly(f, v)).toImage(),
       for (var f = 0; f < kFireflyFrames; f++)
-        'ffly$f': paintFirefly(f).toImage(),
+        'ffly$f': animalOr('ffly$f', t, () => paintFirefly(f)).toImage(),
       for (var f = 0; f < kDucklingFrames; f++)
-        'duckling$f': paintDuckling(f, t).toImage(),
+        'duckling$f':
+            animalOr('duckling$f', t, () => paintDuckling(f, t)).toImage(),
       for (var f = 0; f < kHedgehogFrames; f++)
-        'hedgehog$f': paintHedgehog(f, t).toImage(),
+        'hedgehog$f':
+            animalOr('hedgehog$f', t, () => paintHedgehog(f, t)).toImage(),
       // Gölet (garden_critters_pond.dart).
-      for (var f = 0; f < kFrogFrames; f++) 'frog$f': paintFrog(f, t).toImage(),
+      for (var f = 0; f < kFrogFrames; f++)
+        'frog$f': animalOr('frog$f', t, () => paintFrog(f, t)).toImage(),
       for (var v = 0; v < kLilyVariants; v++)
-        'lily$v': paintLilyPad(v, t).toImage(),
+        'lily$v': animalOr('lily$v', t, () => paintLilyPad(v, t)).toImage(),
       for (var v = 0; v < kKoiVariants; v++)
         for (var f = 0; f < kKoiFrames; f++)
-          'koi$v:$f': paintKoi(f, v, t).toImage(),
+          'koi$v:$f':
+              animalOr('koi$v:$f', t, () => paintKoi(f, v, t)).toImage(),
       // Ustalar (garden_builders.dart).
       for (var w = 0; w < 2; w++)
         for (var f = 0; f < kBuilderFrames; f++)
-          'builder$w:$f': paintBuilder(f, w, t).toImage(),
+          'builder$w:$f':
+              animalOr('builder$w:$f', t, () => paintBuilder(f, w, t))
+                  .toImage(),
       for (var f = 0; f < kSparkFrames; f++)
         'spark$f': paintHammerSpark(f).toImage(),
       for (var f = 0; f < kSleepZFrames; f++) 'zz$f': paintSleepZ(f).toImage(),
@@ -1366,7 +1464,7 @@ class GardenArt {
       layout = next;
       return null;
     }
-    final fresh = await paintGardenBackground(next, time).toImage();
+    final fresh = await _framed(next, time).toImage();
     if (_disposed || v != _bgVersion) {
       fresh.dispose();
       return null;

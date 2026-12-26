@@ -94,7 +94,7 @@ class _StockState extends State<_Stock> {
             child: GoldText(
                 'Bugün ${formatGold(s.goldToday)}/${formatGold(s.goldCap)} altın',
                 textAlign: TextAlign.end,
-                style: const TextStyle(fontSize: 13, color: kFarmSoft))),
+                style: const TextStyle(fontSize: 14, color: kFarmSoft))),
       ]),
       const SizedBox(height: 4),
       farmBar(fill,
@@ -132,7 +132,7 @@ class _StockState extends State<_Stock> {
                       padding: const EdgeInsets.only(top: 10),
                       child: Text(g.key,
                           style:
-                              const TextStyle(fontSize: 13, color: kFarmSoft))),
+                              const TextStyle(fontSize: 14, color: kFarmSoft))),
                   farmGrid(columns, [
                     for (final id in g.value)
                       if (s.have(id) > 0)
@@ -179,7 +179,7 @@ class _StockState extends State<_Stock> {
                 const FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Text('Yer kaplamaz',
-                        style: TextStyle(fontSize: 13, color: kFarmSoft))),
+                        style: TextStyle(fontSize: 14, color: kFarmSoft))),
               ])),
           if (widget.onCarpenter case final go?) ...[
             const SizedBox(width: 8),
@@ -231,7 +231,7 @@ class _StockState extends State<_Stock> {
                           ? 'Siparişlerde $wanted tane isteniyor'
                           : 'Tanesi ${sellPrice(good)} altın',
                       style: TextStyle(
-                          fontSize: 12,
+                          fontSize: 13,
                           color: wanted > 0 ? kFarmRed : kFarmSoft)),
                 ])),
           ]),

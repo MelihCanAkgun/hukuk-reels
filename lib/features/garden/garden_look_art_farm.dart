@@ -19,6 +19,8 @@ import 'garden_shop_kinds.dart';
 import 'garden_soil.dart';
 import 'garden_time.dart';
 
+part 'garden_side_buildings_farm.dart';
+
 const Set<String> kFarmLookKinds = {
   'cropPlot',
   'chickenCoop',
@@ -31,7 +33,7 @@ PixelCanvas? paintFarmLook(
   if (!kFarmLookKinds.contains(kind)) return null;
   final lv = level.clamp(1, kLookMaxLevel);
   return switch (kind) {
-    'cropPlot' => paintPlotSoil(variant, lv, t),
+    'cropPlot' => paintPlotSoil(variant, lv, t, dir: dir),
     'chickenCoop' => _paintChickenCoop(lv, t),
     'barn' => _paintBarn(lv, t),
     'stoneOven' => _paintStoneOven(lv, t),
@@ -473,30 +475,6 @@ PixelCanvas _paintChickenCoop(int lv, GardenTime t) {
     }
   }
 
-  /// Saman demeti tutamları (düz tabanlı, yukarı tutamlı).
-  void drawStraw(int x, int y, int w) {
-    px.r(x, y, w, 1, _strawDk);
-    px.r(x, y - 1, w, 1, _straw);
-    for (var sx = x; sx < x + w; sx += 2) {
-      px.p(sx, y - 1, _strawHi);
-    }
-  }
-
-  /// Altın horoz rüzgar gülü (L5 zirve, cx ortalı).
-  void drawRoosterVane(int cx, int poleBotY) {
-    px.r(cx, poleBotY - 6, 1, 7, _goldDk);
-    px.p(cx, poleBotY - 6, _goldHi);
-    px.r(cx - 4, poleBotY - 2, 9, 1, _gold);
-    px.p(cx - 4, poleBotY - 2, _goldHi);
-    px.r(cx - 1, poleBotY - 5, 3, 2, _gold);
-    px.p(cx - 2, poleBotY - 6, _goldLt);
-    px.p(cx - 3, poleBotY - 6, _goldHi);
-    px.p(cx - 2, poleBotY - 5, _goldDk);
-    px.p(cx + 1, poleBotY - 6, _goldHi);
-    px.p(cx + 2, poleBotY - 6, _red);
-    px.p(cx + 1, poleBotY - 7, _redHi);
-  }
-
   switch (lv) {
     case 1:
       // L1: Temel kutu içinde (x=4..39, y=10..43; iç x=5..38, y=11..42)
@@ -505,7 +483,7 @@ PixelCanvas _paintChickenCoop(int lv, GardenTime t) {
         px.r(lx, 36, 2, 7, _bark);
         px.r(lx, 36, 1, 7, _wood);
       }
-      drawStraw(14, 41, 11);
+      _strawTuft(px, 14, 41, 11);
       // Kaba tahta kümes gövdesi (x=9..30, y=22..36).
       _plankWall(px, 9, 22, 22, 14, _woodLt, _wood, _woodDk, _barkDk, step: 3);
       // Sağ yan folluk kutusu (x=31..37, y=28..34) + saman + kapak.
@@ -513,7 +491,7 @@ PixelCanvas _paintChickenCoop(int lv, GardenTime t) {
       px.r(31, 29, 6, 1, _woodHi);
       px.r(36, 29, 1, 6, _woodDp);
       px.r(31, 28, 7, 1, _barkLt);
-      drawStraw(32, 31, 4);
+      _strawTuft(px, 32, 31, 4);
       // Kemerli tavuk kapısı (x=12..17, y=28..35) + rampa.
       px.r(12, 28, 6, 8, _woodDp);
       px.r(13, 29, 4, 7, const Color(0xFF24160E));
@@ -550,7 +528,7 @@ PixelCanvas _paintChickenCoop(int lv, GardenTime t) {
         px.r(lx, 36, 2, 7, _woodDk);
         px.r(lx, 36, 1, 7, _woodLt);
       }
-      drawStraw(14, 41, 13);
+      _strawTuft(px, 14, 41, 13);
       _plankWall(px, 7, 21, 24, 15, _barnHi, _barn, _barnDk, _barnDp, step: 4);
       px.r(7, 21, 2, 15, _cream);
       px.r(7, 21, 1, 15, _creamHi);
@@ -560,7 +538,7 @@ PixelCanvas _paintChickenCoop(int lv, GardenTime t) {
       px.r(31, 28, 7, 7, _barn);
       px.r(31, 27, 8, 2, _cream);
       px.r(31, 27, 6, 1, _creamHi);
-      drawStraw(32, 30, 5);
+      _strawTuft(px, 32, 30, 5);
       px.p(33, 29, _white);
       px.p(35, 29, _creamHi);
       // Beyaz çerçeveli kapı + rampa.
@@ -586,7 +564,7 @@ PixelCanvas _paintChickenCoop(int lv, GardenTime t) {
     case 3:
       // L3: Büyük kırmızı kümes + kiremit çatı + sağda geniş çitli gezinme avlusu.
       px.r(25, 41, 16, 1, _woodDk);
-      drawStraw(26, 40, 14);
+      _strawTuft(px, 26, 40, 14);
       // Yemlik teknesi.
       px.r(31, 39, 5, 2, _can);
       px.r(31, 39, 5, 1, _strawHi);
@@ -604,7 +582,7 @@ PixelCanvas _paintChickenCoop(int lv, GardenTime t) {
         px.r(lx, 36, 2, 7, _woodDk);
         px.r(lx, 36, 1, 7, _woodLt);
       }
-      drawStraw(7, 41, 15);
+      _strawTuft(px, 7, 41, 15);
       _plankWall(px, 3, 19, 24, 17, _barnHi, _barn, _barnDk, _barnDp, step: 4);
       px.r(3, 19, 2, 17, _cream);
       px.r(25, 19, 2, 17, _creamMid);
@@ -643,7 +621,7 @@ PixelCanvas _paintChickenCoop(int lv, GardenTime t) {
       _stonePlinth(px, 2, 40, 38, 3, t, step: 6);
       px.r(3, 30, 36, 10, _woodDk);
       px.r(5, 31, 32, 9, const Color(0xFF2D1D14));
-      drawStraw(7, 38, 28);
+      _strawTuft(px, 7, 38, 28);
       for (var fx = 6; fx <= 36; fx += 4) {
         px.r(fx, 30, 1, 10, _woodLt);
       }
@@ -664,7 +642,7 @@ PixelCanvas _paintChickenCoop(int lv, GardenTime t) {
       // Sağ yanda çıkıntılı folluk.
       px.r(38, 23, 4, 7, _barn);
       px.r(38, 22, 4, 1, _slateHi);
-      drawStraw(39, 25, 2);
+      _strawTuft(px, 39, 25, 2);
 
       // Kayrak dik beşik çatı (y=8..17).
       _gableRoof(
@@ -683,7 +661,7 @@ PixelCanvas _paintChickenCoop(int lv, GardenTime t) {
     default:
       // L5: Masalsı kır evi kümesi — altın horoz rüzgar gülü, kalp pencere,
       // çiçeklik, mermer alt avlu ve peri ışıkları (TAM 44×44).
-      drawRoosterVane(22, 8);
+      _roosterVane(px, 22, 8);
 
       // Alt kat taş kaide & kemerli mermer avlu (x=2..40, y=30..42).
       _stonePlinth(px, 1, 40, 40, 3, t, step: 6);
@@ -691,7 +669,7 @@ PixelCanvas _paintChickenCoop(int lv, GardenTime t) {
       px.r(2, 30, 2, 10, _marbleHi);
       px.r(38, 30, 2, 10, _marbleDk);
       px.r(5, 31, 32, 9, const Color(0xFF342218));
-      drawStraw(7, 38, 28);
+      _strawTuft(px, 7, 38, 28);
       for (var fx = 7; fx <= 35; fx += 3) {
         px.r(fx, 31, 1, 9, _cream);
       }
@@ -713,7 +691,7 @@ PixelCanvas _paintChickenCoop(int lv, GardenTime t) {
       // Sağ folluk + altın kenar.
       px.r(39, 23, 3, 7, _cream);
       px.r(39, 22, 3, 1, _tileHi);
-      drawStraw(40, 25, 2);
+      _strawTuft(px, 40, 25, 2);
 
       // Gül-kırmızı kır evi çatısı + altın mahya (y=8..17).
       _gableRoof(
@@ -791,76 +769,6 @@ PixelCanvas _paintBarn(int lv, GardenTime t) {
     px.p(rx0 + half - 1, y + h - 4, hinge);
     px.r(lx0 + half - 1, y + h ~/ 2 - 1, 1, 2, hinge);
     px.r(rx0, y + h ~/ 2 - 1, 1, 2, hinge);
-  }
-
-  /// Silindirik tahıl silosu (x0..x0+w-1, topY..botY).
-  void drawSilo(int x0, int w, int topY, int botY,
-      {required Color domeHi,
-      required Color dome,
-      required Color domeDk,
-      bool goldTrim = false}) {
-    const domeH = 6;
-    final bodyTop = topY + domeH;
-    px.r(x0, bodyTop, w, botY - bodyTop + 1, stMd);
-    px.r(x0, bodyTop, 2, botY - bodyTop + 1, stLt);
-    px.r(x0, bodyTop, 1, botY - bodyTop + 1, stHi);
-    px.r(x0 + w - 2, bodyTop, 2, botY - bodyTop + 1, stDk);
-    for (var y = bodyTop + 4; y < botY - 1; y += 5) {
-      px.r(x0, y, w, 1, goldTrim ? _goldDk : stDp);
-      if (goldTrim) px.p(x0 + 1, y, _goldHi);
-    }
-    final mx = x0 + w ~/ 2;
-    for (var y = bodyTop + 7; y < botY - 9; y += 9) {
-      px.r(mx - 1, y, 2, 4, _ironDk);
-      px.p(mx - 1, y, _glass);
-    }
-    final cx = x0 + (w - 1) / 2.0;
-    for (var dy = 0; dy < domeH; dy++) {
-      final f = (dy + 1) / domeH;
-      final half = (w / 2.0) * sqrt(f);
-      final lx = (cx - half + 0.5).floor();
-      final rx = (cx + half - 0.5).ceil();
-      for (var x = lx; x <= rx; x++) {
-        var col = x < cx - 0.5 ? domeHi : (x > cx + 1.2 ? domeDk : dome);
-        if (t.winter && dy <= 2) {
-          col = x > cx + 1 ? _snowSh : (dy == 0 ? _white : _snow);
-        }
-        px.p(x, topY + dy, col);
-      }
-    }
-    px.r(x0, bodyTop, w, 1, goldTrim ? _gold : domeDk);
-    px.r(mx, topY - 2, 1, 2, goldTrim ? _goldHi : _ironHi);
-  }
-
-  /// Çatı üstü kubbe (cupola).
-  void drawCupola(int cx, int topY, int botY, {bool goldTop = false}) {
-    const w = 12;
-    final x0 = cx - w ~/ 2;
-    px.r(x0 + 1, topY + 5, w - 2, botY - (topY + 5) + 1, _cream);
-    px.r(x0 + 1, topY + 5, 1, botY - (topY + 5) + 1, _creamHi);
-    px.r(x0 + w - 2, topY + 5, 1, botY - (topY + 5) + 1, _creamDk);
-    px.r(cx - 2, topY + 6, 5, 4, _ironDk);
-    px.r(cx - 1, topY + 7, 3, 2, _glass);
-    px.p(cx - 1, topY + 7, _glassHi);
-    _gableRoof(
-      px,
-      cx.toDouble(),
-      topY + 1,
-      topY + 5,
-      1.0,
-      6.2,
-      goldTop ? _goldHi : _slateHi,
-      goldTop ? _gold : _slate,
-      goldTop ? _goldDk : _slateDk,
-      goldTop ? _goldDp : _slateEdge,
-      t,
-      snowDepthOffset: 2,
-    );
-    px.r(cx, topY - 1, 1, 3, goldTop ? _goldHi : _ironHi);
-    if (goldTop) {
-      px.p(cx - 1, topY, _gold);
-      px.p(cx + 1, topY, _goldDk);
-    }
   }
 
   /// Samanlık kapısı ve içinden taşan saman.
@@ -946,7 +854,7 @@ PixelCanvas _paintBarn(int lv, GardenTime t) {
 
     case 3:
       // L3: Büyük kırmızı ambar + sağ yanda yüksek tahıl silosu.
-      drawSilo(43, 12, 8, 56, domeHi: _tinHi, dome: _tin, domeDk: _tinDk);
+      _silo(px, t, 43, 12, 8, 56, domeHi: _tinHi, dome: _tin, domeDk: _tinDk);
 
       _plankWall(px, 3, 26, 40, 30, _barnHi, _barn, _barnDk, _barnDp, step: 4);
       px.r(3, 26, 2, 30, _cream);
@@ -985,9 +893,9 @@ PixelCanvas _paintBarn(int lv, GardenTime t) {
 
     case 4:
       // L4: Taş alt kat + İKİ yanda bakır kubbeli silo + çatıda kubbe (cupola).
-      drawSilo(1, 11, 10, 56,
+      _silo(px, t, 1, 11, 10, 56,
           domeHi: _copperHi, dome: _copper, domeDk: _copperDk);
-      drawSilo(46, 11, 10, 56,
+      _silo(px, t, 46, 11, 10, 56,
           domeHi: _copperHi, dome: _copper, domeDk: _copperDk);
 
       _stoneWall(px, 11, 41, 36, 15, t);
@@ -1015,7 +923,7 @@ PixelCanvas _paintBarn(int lv, GardenTime t) {
       }
       drawHayLoft(29, 24);
       px.r(9, 26, 40, 1, _creamHi);
-      drawCupola(29, 2, 11);
+      _cupola(px, t, 29, 2, 11);
       px.outline(_k);
       for (final (wx, wy) in const [(13, 44), (39, 44), (13, 31), (39, 31)]) {
         _litWindow(px, wx, wy, 6, 6, t, frame: _cream);
@@ -1031,9 +939,9 @@ PixelCanvas _paintBarn(int lv, GardenTime t) {
     default:
       // L5: Görkemli Aşk Bahçesi ambarı — altın tepeli kubbe, iki görkemli silo,
       // samanlıkta KALP amblemi, bayrak süsü ve peri ışıkları (TAM 58×60).
-      drawSilo(1, 11, 8, 56,
+      _silo(px, t, 1, 11, 8, 56,
           domeHi: _tileHi, dome: _tile, domeDk: _tileDk, goldTrim: true);
-      drawSilo(46, 11, 8, 56,
+      _silo(px, t, 46, 11, 8, 56,
           domeHi: _tileHi, dome: _tile, domeDk: _tileDk, goldTrim: true);
 
       // Alt kat beyaz mermer kesme taş, üst kat canlı kırmızı ahşap.
@@ -1092,7 +1000,7 @@ PixelCanvas _paintBarn(int lv, GardenTime t) {
       }
 
       // Altın tepeli kubbe (cupola, y=1..10).
-      drawCupola(29, 1, 10, goldTop: true);
+      _cupola(px, t, 29, 1, 10, goldTop: true);
       px.outline(_k);
       for (final (wx, wy) in const [(13, 44), (39, 44), (13, 32), (39, 32)]) {
         _litWindow(px, wx, wy, 6, 6, t, frame: _goldDk);
@@ -1126,43 +1034,6 @@ PixelCanvas _paintBarn(int lv, GardenTime t) {
 PixelCanvas _paintStoneOven(int lv, GardenTime t) {
   final px = GPx.size(36, 40, t.soft);
   final (stHi, stLt, stMd, stDk, stDp) = _stone(t);
-
-  /// Kubbe şekli çizer (üstten sola aydınlık, altta gölgeli).
-  void drawDome(double cx, int topY, int botY, double rx, Color hi, Color md,
-      Color dk, Color dp,
-      {bool stoneJoints = false, bool brickJoints = false, bool snow = true}) {
-    final ry = (botY - topY).toDouble();
-    for (var y = topY; y <= botY; y++) {
-      final dy = (botY - y) / max(1.0, ry);
-      final half = rx * sqrt(max(0.0, 1.0 - dy * dy * 0.92));
-      final x0 = (cx - half).round();
-      final x1 = (cx + half).round();
-      for (var x = x0; x <= x1; x++) {
-        var col = md;
-        if (x < cx - half * 0.28 && y < botY - 2) {
-          col = hi;
-        } else if (x > cx + half * 0.42) {
-          col = dk;
-        }
-        if (x == x1 || y == botY) col = dp;
-        if (stoneJoints && ((y - topY) % 3 == 2 || (x + y * 2) % 6 == 0)) {
-          col = dk;
-        }
-        if (brickJoints) {
-          if ((y - topY) % 2 == 1) {
-            col = dk;
-          } else if ((x + ((y - topY) ~/ 2) * 2) % 4 == 0) {
-            col = dp;
-          }
-        }
-        if (snow && t.winter && y <= topY + 2 + (x ~/ 4) % 2) {
-          col =
-              x > cx + half * 0.25 ? _snowSh : (y <= topY + 1 ? _white : _snow);
-        }
-        px.p(x, y, col);
-      }
-    }
-  }
 
   /// Kemerli fırın ağzı ve içinde kor ateş (gece parlar!).
   void drawOvenMouth(int cx, int botY,
@@ -1209,14 +1080,6 @@ PixelCanvas _paintStoneOven(int lv, GardenTime t) {
     }
   }
 
-  /// Küçük altın kızarmış ekmek somunu.
-  void drawLoaf(int x, int y) {
-    px.r(x, y, 5, 2, _bread);
-    px.r(x, y, 4, 1, _breadHi);
-    px.p(x + 4, y + 1, _breadDk);
-    px.p(x + 1, y, _strawHi);
-  }
-
   switch (lv) {
     case 1:
       // L1: Temel kutu içinde (x=4..31, y=10..39; iç x=5..30, y=11..38) kil kubbe fırın.
@@ -1229,7 +1092,7 @@ PixelCanvas _paintStoneOven(int lv, GardenTime t) {
       _stonePlinth(px, 8, 31, 20, 8, t, step: 5);
       drawWoodNook(13, 33, 10, 5);
       // Kil kubbe (cx=17.5, y=19..31).
-      drawDome(17.5, 19, 31, 9.2, _clayHi, _clay, _clayDk, _clayDp);
+      _ovenDome(px, t, 17.5, 19, 31, 9.2, _clayHi, _clay, _clayDk, _clayDp);
       drawOvenMouth(17, 30, archHi: _clayHi, archDk: _clayDp);
       px.outline(_k);
       drawEmbers(17, 30, glowR: 7.5);
@@ -1244,7 +1107,8 @@ PixelCanvas _paintStoneOven(int lv, GardenTime t) {
       _stoneWall(px, 5, 30, 22, 9, t);
       _stonePlinth(px, 4, 38, 24, 1, t, step: 6);
       drawWoodNook(10, 32, 11, 6);
-      drawDome(15.5, 17, 30, 10.2, stHi, stMd, stDk, stDp, stoneJoints: true);
+      _ovenDome(px, t, 15.5, 17, 30, 10.2, stHi, stMd, stDk, stDp,
+          stoneJoints: true);
       drawOvenMouth(15, 29, archHi: stHi, archDk: stDp);
       // Sağ yanda yaslanmış ahşap fırıncı küreği (x=28..33, y=15..38).
       px.r(30, 15, 1, 16, _wood);
@@ -1263,7 +1127,7 @@ PixelCanvas _paintStoneOven(int lv, GardenTime t) {
       if (t.winter) _snowCap(px, 11, 4, 7);
       _stoneWall(px, 2, 30, 24, 9, t);
       drawWoodNook(8, 32, 12, 6);
-      drawDome(14.0, 18, 30, 10.5, _brickHi, _brick, _brickDk, _brickDp,
+      _ovenDome(px, t, 14.0, 18, 30, 10.5, _brickHi, _brick, _brickDk, _brickDp,
           brickJoints: true, snow: false);
       drawOvenMouth(14, 29, archHi: stHi, archDk: _brickDp);
       px.r(2, 16, 2, 15, _wood);
@@ -1278,8 +1142,8 @@ PixelCanvas _paintStoneOven(int lv, GardenTime t) {
       px.r(33, 23, 1, 16, _woodDk);
       px.r(26, 27, 8, 1, _woodLt);
       px.r(26, 33, 8, 1, _woodLt);
-      drawLoaf(27, 25);
-      drawLoaf(27, 31);
+      _loaf(px, 27, 25);
+      _loaf(px, 27, 31);
       if (t.winter) _snowCap(px, 26, 21, 8);
       px.outline(_k);
       drawEmbers(14, 29, glowR: 9.0);
@@ -1316,7 +1180,7 @@ PixelCanvas _paintStoneOven(int lv, GardenTime t) {
       px.r(24, 27, 10, 2, stHi);
       px.r(24, 28, 10, 1, stMd);
       px.r(26, 32, 6, 5, _woodDp);
-      drawLoaf(25, 25);
+      _loaf(px, 25, 25);
       px.r(31, 25, 3, 2, _cream);
       px.p(32, 24, _white);
       for (var x = 24; x <= 34; x++) {
@@ -1354,7 +1218,8 @@ PixelCanvas _paintStoneOven(int lv, GardenTime t) {
       drawWoodNook(7, 32, 12, 6);
 
       // Beyaz-mermer kubbe + altın kuşak.
-      drawDome(13.0, 14, 29, 11.2, _marbleHi, _marble, _marbleMd, _marbleDk);
+      _ovenDome(
+          px, t, 13.0, 14, 29, 11.2, _marbleHi, _marble, _marbleMd, _marbleDk);
       px.r(5, 19, 17, 1, _gold);
       px.r(5, 19, 9, 1, _goldHi);
       drawOvenMouth(13, 28, archHi: _goldHi, archDk: _goldDk, warmGold: true);
@@ -1364,7 +1229,7 @@ PixelCanvas _paintStoneOven(int lv, GardenTime t) {
       px.r(24, 28, 10, 1, _goldHi);
       px.r(32, 28, 2, 11, _marbleDk);
       px.r(24, 38, 10, 1, _marbleDp);
-      drawLoaf(25, 26);
+      _loaf(px, 25, 26);
       px.r(30, 25, 3, 3, _creamHi);
       px.r(30, 25, 3, 1, _rose);
       px.p(31, 24, _red);
@@ -1386,4 +1251,144 @@ PixelCanvas _paintStoneOven(int lv, GardenTime t) {
       }
   }
   return px.c;
+}
+
+/// Saman demeti tutamları (düz tabanlı, yukarı tutamlı).
+void _strawTuft(GPx px, int x, int y, int w) {
+  px.r(x, y, w, 1, _strawDk);
+  px.r(x, y - 1, w, 1, _straw);
+  for (var sx = x; sx < x + w; sx += 2) {
+    px.p(sx, y - 1, _strawHi);
+  }
+}
+
+/// Altın horoz rüzgar gülü (L5 zirve, cx ortalı).
+void _roosterVane(GPx px, int cx, int poleBotY) {
+  px.r(cx, poleBotY - 6, 1, 7, _goldDk);
+  px.p(cx, poleBotY - 6, _goldHi);
+  px.r(cx - 4, poleBotY - 2, 9, 1, _gold);
+  px.p(cx - 4, poleBotY - 2, _goldHi);
+  px.r(cx - 1, poleBotY - 5, 3, 2, _gold);
+  px.p(cx - 2, poleBotY - 6, _goldLt);
+  px.p(cx - 3, poleBotY - 6, _goldHi);
+  px.p(cx - 2, poleBotY - 5, _goldDk);
+  px.p(cx + 1, poleBotY - 6, _goldHi);
+  px.p(cx + 2, poleBotY - 6, _red);
+  px.p(cx + 1, poleBotY - 7, _redHi);
+}
+
+/// Silindirik tahıl silosu (x0..x0+w-1, topY..botY).
+void _silo(GPx px, GardenTime t, int x0, int w, int topY, int botY,
+    {required Color domeHi,
+    required Color dome,
+    required Color domeDk,
+    bool goldTrim = false}) {
+  final (stHi, stLt, stMd, stDk, stDp) = _stone(t);
+  const domeH = 6;
+  final bodyTop = topY + domeH;
+  px.r(x0, bodyTop, w, botY - bodyTop + 1, stMd);
+  px.r(x0, bodyTop, 2, botY - bodyTop + 1, stLt);
+  px.r(x0, bodyTop, 1, botY - bodyTop + 1, stHi);
+  px.r(x0 + w - 2, bodyTop, 2, botY - bodyTop + 1, stDk);
+  for (var y = bodyTop + 4; y < botY - 1; y += 5) {
+    px.r(x0, y, w, 1, goldTrim ? _goldDk : stDp);
+    if (goldTrim) px.p(x0 + 1, y, _goldHi);
+  }
+  final mx = x0 + w ~/ 2;
+  for (var y = bodyTop + 7; y < botY - 9; y += 9) {
+    px.r(mx - 1, y, 2, 4, _ironDk);
+    px.p(mx - 1, y, _glass);
+  }
+  final cx = x0 + (w - 1) / 2.0;
+  for (var dy = 0; dy < domeH; dy++) {
+    final f = (dy + 1) / domeH;
+    final half = (w / 2.0) * sqrt(f);
+    final lx = (cx - half + 0.5).floor();
+    final rx = (cx + half - 0.5).ceil();
+    for (var x = lx; x <= rx; x++) {
+      var col = x < cx - 0.5 ? domeHi : (x > cx + 1.2 ? domeDk : dome);
+      if (t.winter && dy <= 2) {
+        col = x > cx + 1 ? _snowSh : (dy == 0 ? _white : _snow);
+      }
+      px.p(x, topY + dy, col);
+    }
+  }
+  px.r(x0, bodyTop, w, 1, goldTrim ? _gold : domeDk);
+  px.r(mx, topY - 2, 1, 2, goldTrim ? _goldHi : _ironHi);
+}
+
+/// Çatı üstü kubbe (cupola).
+void _cupola(GPx px, GardenTime t, int cx, int topY, int botY,
+    {bool goldTop = false}) {
+  const w = 12;
+  final x0 = cx - w ~/ 2;
+  px.r(x0 + 1, topY + 5, w - 2, botY - (topY + 5) + 1, _cream);
+  px.r(x0 + 1, topY + 5, 1, botY - (topY + 5) + 1, _creamHi);
+  px.r(x0 + w - 2, topY + 5, 1, botY - (topY + 5) + 1, _creamDk);
+  px.r(cx - 2, topY + 6, 5, 4, _ironDk);
+  px.r(cx - 1, topY + 7, 3, 2, _glass);
+  px.p(cx - 1, topY + 7, _glassHi);
+  _gableRoof(
+    px,
+    cx.toDouble(),
+    topY + 1,
+    topY + 5,
+    1.0,
+    6.2,
+    goldTop ? _goldHi : _slateHi,
+    goldTop ? _gold : _slate,
+    goldTop ? _goldDk : _slateDk,
+    goldTop ? _goldDp : _slateEdge,
+    t,
+    snowDepthOffset: 2,
+  );
+  px.r(cx, topY - 1, 1, 3, goldTop ? _goldHi : _ironHi);
+  if (goldTop) {
+    px.p(cx - 1, topY, _gold);
+    px.p(cx + 1, topY, _goldDk);
+  }
+}
+
+/// Kubbe şekli çizer (üstten sola aydınlık, altta gölgeli).
+void _ovenDome(GPx px, GardenTime t, double cx, int topY, int botY, double rx,
+    Color hi, Color md, Color dk, Color dp,
+    {bool stoneJoints = false, bool brickJoints = false, bool snow = true}) {
+  final ry = (botY - topY).toDouble();
+  for (var y = topY; y <= botY; y++) {
+    final dy = (botY - y) / max(1.0, ry);
+    final half = rx * sqrt(max(0.0, 1.0 - dy * dy * 0.92));
+    final x0 = (cx - half).round();
+    final x1 = (cx + half).round();
+    for (var x = x0; x <= x1; x++) {
+      var col = md;
+      if (x < cx - half * 0.28 && y < botY - 2) {
+        col = hi;
+      } else if (x > cx + half * 0.42) {
+        col = dk;
+      }
+      if (x == x1 || y == botY) col = dp;
+      if (stoneJoints && ((y - topY) % 3 == 2 || (x + y * 2) % 6 == 0)) {
+        col = dk;
+      }
+      if (brickJoints) {
+        if ((y - topY) % 2 == 1) {
+          col = dk;
+        } else if ((x + ((y - topY) ~/ 2) * 2) % 4 == 0) {
+          col = dp;
+        }
+      }
+      if (snow && t.winter && y <= topY + 2 + (x ~/ 4) % 2) {
+        col = x > cx + half * 0.25 ? _snowSh : (y <= topY + 1 ? _white : _snow);
+      }
+      px.p(x, y, col);
+    }
+  }
+}
+
+/// Küçük altın kızarmış ekmek somunu.
+void _loaf(GPx px, int x, int y) {
+  px.r(x, y, 5, 2, _bread);
+  px.r(x, y, 4, 1, _breadHi);
+  px.p(x + 4, y + 1, _breadDk);
+  px.p(x + 1, y, _strawHi);
 }

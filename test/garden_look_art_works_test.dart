@@ -198,7 +198,7 @@ void main() {
       final cell = [
         [(kind, 3, _summer, true, .4)]
       ];
-      final a = await _scene(cell), b = await _scene(cell, dir: 3);
+      final a = await _scene(cell, dir: 1), b = await _scene(cell, dir: 3);
       final pa = await _bytes(a), pb = await _bytes(b);
       for (var y = 0; y < a.height; y++) {
         for (var x = 0; x < a.width; x++) {

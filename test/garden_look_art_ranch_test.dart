@@ -148,12 +148,14 @@ void main() {
         }
         expect(sigs, hasLength(5));
         final ripe = await _fruit(kind, lv, 1);
-        for (final dir in const [0, 3]) {
+        for (final dir in const [0, 1, 2, 3]) {
           final look = paintLook(kind, 0, dir, lv, _summer);
           var out = 0;
           for (var y = 0; y < ripe.height; y++) {
             for (var x = 0; x < ripe.width; x++) {
-              if (ripe.pixel(x, y).a > 0 && look.pixel(x, y).a == 0) out++;
+              // Yön 3'te meyveler de resimle birlikte aynalanır.
+              final fx = dir == 3 ? ripe.width - 1 - x : x;
+              if (ripe.pixel(fx, y).a > 0 && look.pixel(x, y).a == 0) out++;
             }
           }
           expect(out, 0, reason: '$kind $lv yön $dir: taşan $out piksel');

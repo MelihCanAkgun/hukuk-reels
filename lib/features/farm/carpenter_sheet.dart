@@ -96,7 +96,7 @@ class _CarpenterState extends State<_Carpenter> {
                             child: Text('Ağaç kestikçe birikir.',
                                 textAlign: TextAlign.end,
                                 style:
-                                    TextStyle(fontSize: 13, color: kFarmSoft))),
+                                    TextStyle(fontSize: 14, color: kFarmSoft))),
                       ]),
                       farmGrid(
                           box.maxWidth >= 520
@@ -134,11 +134,11 @@ class _CarpenterState extends State<_Carpenter> {
               child: Row(children: [
                 const FarmUiIcon('heart', size: 15),
                 Text(' +${charmOf(b.price, 1)}',
-                    style: const TextStyle(fontSize: 13)),
+                    style: const TextStyle(fontSize: 14)),
                 const SizedBox(width: 10),
                 Text('$n/${b.limit}',
                     semanticsLabel: '${b.limit} taneden $n tanesi sizde',
-                    style: const TextStyle(fontSize: 13, color: kFarmSoft)),
+                    style: const TextStyle(fontSize: 14, color: kFarmSoft)),
               ])),
           const SizedBox(height: 4),
           FittedBox(

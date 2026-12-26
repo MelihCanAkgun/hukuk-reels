@@ -115,10 +115,12 @@ void main() {
     }
   });
 
-  test('ördek yavrusu: 4 kare birbirinden, gece gündüzden farklı ve sarma güvenli',
+  test(
+      'ördek yavrusu: 4 kare birbirinden, gece gündüzden farklı ve sarma güvenli',
       () {
     final sigs = {
-      for (var f = 0; f < kDucklingFrames; f++) _sig(paintDuckling(f, _springDay)),
+      for (var f = 0; f < kDucklingFrames; f++)
+        _sig(paintDuckling(f, _springDay)),
     };
     expect(sigs.length, kDucklingFrames,
         reason: 'ördek yavrusu 4 kare birbirinden farklı olmalı');

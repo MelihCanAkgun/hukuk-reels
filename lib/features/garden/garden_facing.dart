@@ -15,6 +15,9 @@
 
 import 'garden_items.dart';
 import 'garden_shop_kinds.dart';
+import 'garden_side_buildings.dart';
+import 'garden_side_decor.dart';
+import 'garden_side_nature.dart';
 
 /// Bir türün dönebilme biçimi.
 enum FacingMode {
@@ -46,7 +49,12 @@ class FacingSide {
 /// Derinlemesine uzananlar (bank, çit, hamak...) dar ve uzun; kare tabanlı
 /// yapılar (kulübe, kuş evi, posta kutusu) ön görünümle aynı ölçüde kalır:
 /// yan dönünce kapı/ön yüz yana geçer, kalkan duvarı izleyiciye bakar.
+///
+/// Öteki türlerin ölçüleri çizimleriyle aynı dosyadadır (garden_side_*.dart).
 const Map<String, FacingSide> kFacingSides = {
+  ...kNatureSides,
+  ...kDecorSides,
+  ...kBuildingSides,
   // ── Oturma / dinlenme ──
   'bench': FacingSide(10, 22, fw: 5, fh: 16),
   'heartBench': FacingSide(10, 23, fw: 5, fh: 16),
@@ -113,6 +121,23 @@ int nextFacing(String kind, int dir) {
 /// Geçersiz yönü 0'a çeker (eski kayıtlar, tür değişikliği).
 int normFacing(String kind, int dir) =>
     facingCycle(kind).contains(dir) ? dir : 0;
+
+/// Dört yönün geldiği an (ms). Daha önce yalnız aynalanan ya da hiç dönmeyen
+/// türlerin eski kaydındaki yön yok sayılır: o yapılar bugünkü yerinde, aynı
+/// ayak iziyle ve önü dönük kalsın.
+const int kFourSidesSince = 1798302600000;
+
+/// Kayıtlı yön; kayıtta yoksa null.
+int? savedFacing(String kind, int? dir, int at) => dir == null
+    ? null
+    : at < kFourSidesSince && _lateSides(kind)
+        ? 0
+        : normFacing(kind, dir);
+
+bool _lateSides(String kind) =>
+    kNatureSides.containsKey(kind) ||
+    kDecorSides.containsKey(kind) ||
+    kBuildingSides.containsKey(kind);
 
 /// Bu yön aynalanarak mı çizilir (yön 3 ve mirror türlerde 3)?
 bool facingMirrored(int dir) => dir == 3;

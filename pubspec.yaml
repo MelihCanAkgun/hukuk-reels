@@ -51,3 +51,19 @@ flutter:
     - family: PixelifySans
       fonts:
         - asset: assets/fonts/PixelifySans.ttf
+    # Bahçenin yazı tipi: Alagard (Hewett Tsoi / Pix3M, CC BY 3.0), Türkçe
+    # harfleri eklenmiş; bkz. Alagard-LISANS.txt. Tek kalınlıktır; hepsi aynı
+    # dosyaya bağlanır ki kalın yazı bulanıklaşmasın.
+    - family: Alagard
+      fonts:
+        - asset: assets/fonts/Alagard.ttf
+        - asset: assets/fonts/Alagard.ttf
+          weight: 500
+        - asset: assets/fonts/Alagard.ttf
+          weight: 600
+        - asset: assets/fonts/Alagard.ttf
+          weight: 700
+        - asset: assets/fonts/Alagard.ttf
+          weight: 800
+        - asset: assets/fonts/Alagard.ttf
+          weight: 900

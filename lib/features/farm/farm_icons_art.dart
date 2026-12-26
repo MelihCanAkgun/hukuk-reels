@@ -6,6 +6,7 @@ import 'dart:ui';
 
 import '../../core/utils/pixel_canvas.dart';
 import '../garden/garden_px.dart';
+import '../look2/look.dart' show iconTone;
 
 const int kGoodIconSize = 12;
 
@@ -42,7 +43,9 @@ PixelCanvas _icon(
 
 /// kFarmGoods'taki her ürünün simgesi (bilinmeyen kimlikte soru işaretli
 /// kutu). Saydam zemin, koyu dış çizgi.
-PixelCanvas paintGoodIcon(String good) => switch (good) {
+PixelCanvas paintGoodIcon(String good) => iconTone(_paintGood(good));
+
+PixelCanvas _paintGood(String good) => switch (good) {
       'wheat' => _wheat(),
       'carrot' => _carrot(),
       'corn' => _corn(),
@@ -90,7 +93,9 @@ PixelCanvas paintGoodIcon(String good) => switch (good) {
 /// 'merchant' (tüccar tezgâhı), 'guide' (el kitabı), 'carpenter' (testere),
 /// 'axe' (balta), 'pickaxe' (kazma), 'clear' (temizlik süpürgesi). Bilinmeyen
 /// kimlik soru işaretli kutudur.
-PixelCanvas paintFarmUiIcon(String id) => switch (id) {
+PixelCanvas paintFarmUiIcon(String id) => iconTone(_paintUi(id));
+
+PixelCanvas _paintUi(String id) => switch (id) {
       'barn' => _barn(),
       'orders' => _orders(),
       'water' => _water(),
@@ -1512,6 +1517,7 @@ PixelCanvas _hammer() => _icon(
     );
 
 /// Çanta: kapaklı, tokalı sırt çantası.
+
 PixelCanvas _bag() => _icon(
       const [
         '............',

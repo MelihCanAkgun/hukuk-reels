@@ -96,7 +96,7 @@ class _VisitorCardState extends State<_VisitorCard> {
         Text(kind?.name ?? 'Misafir',
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         Text(v == null ? 'Az önce ayrıldı.' : kind?.hello ?? 'Merhaba!',
-            style: const TextStyle(fontSize: 14, color: kFarmSoft)),
+            style: const TextStyle(fontSize: 16, height: 1.25)),
       ])),
     ]);
     if (v == null) {
@@ -121,7 +121,7 @@ class _VisitorCardState extends State<_VisitorCard> {
                       style: const TextStyle(fontWeight: FontWeight.bold)),
                   Text('Ambarda ${s.have(v.good)}',
                       style: TextStyle(
-                          fontSize: 13, color: enough ? kFarmLeaf : kFarmRed)),
+                          fontSize: 14, color: enough ? kFarmLeaf : kFarmRed)),
                 ])),
             const SizedBox(width: 6),
             // Dar ekranda büyük yazıda ürün adına yer kalsın.
@@ -154,7 +154,7 @@ class _VisitorCardState extends State<_VisitorCard> {
       const SizedBox(height: 6),
       Text('${farmTime(v.until - now)} daha bekler',
           textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 12, color: kFarmSoft)),
+          style: const TextStyle(fontSize: 14, color: kFarmSoft)),
     ]);
   }
 }
@@ -267,7 +267,7 @@ class _BalloonState extends State<_Balloon> {
             if (b != null)
               const Text('Sandıkları birlikte doldurursunuz.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13, color: kFarmSoft)),
+                  style: TextStyle(fontSize: 14, color: kFarmSoft)),
           ]));
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -278,7 +278,7 @@ class _BalloonState extends State<_Balloon> {
         const FarmUiIcon('clock', size: 16),
         const SizedBox(width: 4),
         Text(farmTime(b.until - now),
-            style: const TextStyle(fontSize: 13, color: kFarmSoft)),
+            style: const TextStyle(fontSize: 14, color: kFarmSoft)),
       ]),
       const SizedBox(height: 4),
       farmBar(b.filled / math.max(1, b.crates.length), height: 10),
@@ -288,7 +288,7 @@ class _BalloonState extends State<_Balloon> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             const Text('Hepsi dolunca:',
-                style: TextStyle(fontSize: 13, color: kFarmSoft)),
+                style: TextStyle(fontSize: 14, color: kFarmSoft)),
             farmReward(b.bonusGold, b.bonusCharm),
           ]),
       LayoutBuilder(
@@ -323,7 +323,7 @@ class _BalloonState extends State<_Balloon> {
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
                     style: const TextStyle(
-                        fontSize: 13,
+                        fontSize: 14,
                         color: Colors.white,
                         fontWeight: FontWeight.bold))),
           ] else ...[

@@ -10,7 +10,8 @@ import 'package:hukuk_reels/features/garden/garden_time.dart';
 const _day = GardenTime(GardenSeason.autumn, GardenPhase.day, false, .5);
 const _snowy = GardenTime(GardenSeason.winter, GardenPhase.day, false, .5);
 
-GardenItem _plot(String uid, int x, int y) => GardenItem(uid, 'cropPlot', x, y);
+GardenItem _plot(String uid, int x, int y, {int dir = 0}) =>
+    GardenItem(uid, 'cropPlot', x, y, dir: dir);
 
 int _solid(PixelCanvas c, Iterable<(int, int)> at) =>
     at.where((p) => c.pixel(p.$1, p.$2).a > .95).length;
@@ -31,6 +32,78 @@ void main() {
     expect(plotLook(a, all, skip: (u) => u == 'a') & 15, 0);
     for (final it in all) {
       expect(plotLook(it, all), inInclusiveRange(0, kPlotLooks - 1));
+    }
+  });
+
+  test('Yan duran tarla kendi boyuyla ve yalnız aynı doğrultuyla birleşir', () {
+    final a = _plot('a', 100, 100, dir: 1);
+    final all = [
+      a,
+      _plot('n', 100, 72, dir: 3),
+      _plot('e', 112, 100, dir: 1),
+      _plot('s', 100, 128), // öne bakıyor: karıkları yatay
+      _plot('w', 72, 100, dir: 1), // ön tarlanın aralığı, yanda uzak
+    ];
+    expect(plotLook(a, all) & 15, kPlotN | kPlotE);
+    expect(plotLook(all[1], all) & 15, kPlotS);
+    expect(plotLook(all[2], all) & 15, kPlotW);
+    expect(plotLook(all[3], all) & 15, 0);
+    // Ön ile arka aynı boydadır, birleşir.
+    final f = _plot('f', 0, 0), b = _plot('b', 28, 0, dir: 2);
+    expect(plotLook(f, [f, b]) & 15, kPlotE);
+    expect(plotLook(b, [f, b]) & 15, kPlotW);
+  });
+
+  test('Yan ve arka toprak da bitişik kenarda kesintisizdir', () {
+    for (final t in const [_day, _snowy]) {
+      for (final (dir, x0, x1, y0, y1) in const [
+        (1, 4, 15, 4, 31),
+        (2, 3, 30, 6, 17),
+      ]) {
+        final box = lookBox('cropPlot', dir);
+        for (var lv = 1; lv <= kLookMaxLevel; lv++) {
+          for (var look = 0; look < kPlotLooks; look++) {
+            final c = paintPlotSoil(look, lv, t, dir: dir);
+            expect((c.width, c.height), (box.w, box.h));
+            for (final (bit, inn, out, flat) in [
+              (kPlotN, y0, y0 - 1, true),
+              (kPlotS, y1, y1 + 1, true),
+              (kPlotW, x0, x0 - 1, false),
+              (kPlotE, x1, x1 + 1, false),
+            ]) {
+              if (look & bit == 0) continue;
+              final at = 'yön $dir L$lv görünüş $look kenar $bit';
+              // Uçlar açık kenara değebilir; ortası dolu olmalı.
+              final mid = [
+                for (var i = (flat ? x0 : y0) + 4;
+                    i <= (flat ? x1 : y1) - 4;
+                    i++)
+                  flat ? (i, inn) : (inn, i)
+              ];
+              expect(_solid(c, mid), mid.length, reason: at);
+              // Dışarıda ne toprak ne süs: orası komşunun.
+              final over = [
+                for (var i = 0; i < (flat ? c.width : c.height); i++)
+                  flat ? (i, out) : (out, i)
+              ].where((q) => c.pixel(q.$1, q.$2).a > 0);
+              expect(over, isEmpty, reason: at);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  test('Yanda karıklar dikey iner', () {
+    // Sırt sütunları hendeklerden açıktır.
+    final c = paintPlotSoil(15, 1, _day, dir: 1);
+    double light(int x) => [
+          for (var y = 4; y <= 31; y++) c.pixel(x, y).computeLuminance()
+        ].reduce((a, b) => a + b);
+    for (final ridge in const [5, 9, 13]) {
+      for (final furrow in const [8, 12]) {
+        expect(light(ridge), greaterThan(light(furrow) * 1.3));
+      }
     }
   });
 

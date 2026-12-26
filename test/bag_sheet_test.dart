@@ -61,7 +61,7 @@ Future<void> _loadFonts() async {
   Future<void> load(String family, File file) async => (FontLoader(family)
         ..addFont(Future.value(ByteData.sublistView(await file.readAsBytes()))))
       .load();
-  await load('PixelifySans', File('assets/fonts/PixelifySans.ttf'));
+  await load('Alagard', File('assets/fonts/Alagard.ttf'));
   await load('Inter', File('assets/fonts/Inter.ttf'));
   var dir = File(Platform.resolvedExecutable).parent;
   for (var i = 0; i < 8; i++, dir = dir.parent) {

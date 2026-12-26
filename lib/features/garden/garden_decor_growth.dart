@@ -4,6 +4,8 @@
 import 'dart:ui';
 
 import '../../core/utils/pixel_canvas.dart';
+import '../look2/garden/shrubs_tall.dart';
+import '../look2/look.dart';
 import 'garden_decor.dart';
 import 'garden_growth.dart';
 import 'garden_px.dart';
@@ -49,6 +51,9 @@ PixelCanvas paintGrowthStage(String kind, int variant, int stage, GardenTime t,
     } else {
       _sprout(px, kind, fx, fy, t);
     }
+  } else if (kind == 'roseBush' && newLook.value) {
+    final young = bakeArt(youngRoseArt(variant % 2, t.season), t, wild: true);
+    px.c.blit(young, fx - young.width ~/ 2, fy + 1 - young.height);
   } else {
     final full = paintGardenKind(kind, variant, t);
     final frac = (stage + 1) / sp.stages;

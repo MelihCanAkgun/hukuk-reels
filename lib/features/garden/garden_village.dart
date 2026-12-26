@@ -53,6 +53,7 @@ GardenVillage buildVillage({required int beds}) {
     pondRx: pondRx,
     pondRy: pondRy,
     paths: paths,
+    trail: _trail(mainX, h, extraY),
     zones: zones,
     items: items,
   );
@@ -159,6 +160,20 @@ List<GardenPath> _buildPaths(int mainX, int fieldRows, int extraY) {
       ),
   ];
 }
+
+/// Güney kavşağından çiçeklerin arasından ormana inen patika; ağaçların içinde
+/// kaybolur.
+List<Point<int>> _trail(int mainX, int h, int extraY) => [
+      Point(mainX, 358 + extraY),
+      Point(mainX - 2, 392 + extraY),
+      Point(mainX + 6, h - 64),
+      Point(mainX + 17, h - 36),
+      Point(mainX + 17, h - 6),
+      Point(mainX + 10, h + 22),
+      Point(mainX + 6, h + 48),
+      Point(mainX + 22, h + 72),
+      Point(mainX + 60, h + 86),
+    ];
 
 // ── 1. Ön bahçe (ev, büyük çam, kedi kulübesi, kardan adam, çitler) ──
 

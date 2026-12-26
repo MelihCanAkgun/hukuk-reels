@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../core/widgets/pixel_text.dart';
+import 'sign_text.dart';
 import 'gold_coin.dart';
 import 'wallet_store.dart';
 
@@ -87,8 +87,8 @@ class _GoldPillState extends State<GoldPill> {
                   child: GoldCoin(px: widget.px),
                 ),
                 SizedBox(width: 4 * widget.px),
-                PixelText(formatGold(v),
-                    px: widget.px, color: const Color(0xFFFFE294)),
+                SignText(formatGold(v),
+                    size: 10 * widget.px, color: const Color(0xFFFFE294)),
               ]),
             );
           },

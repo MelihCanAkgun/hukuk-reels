@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../core/widgets/pixel_text.dart';
+import 'sign_text.dart';
 import '../farm/farm_sheet_kit.dart' show farmToast;
 import '../garden/garden_growth.dart';
 import '../garden/garden_shop_kinds.dart';
@@ -13,7 +13,7 @@ import 'shop_screen.dart';
 import 'wallet_store.dart';
 
 const _paper = Color(0xFFFFF4DE), _ink = Color(0xFF2E2018);
-const _font = 'PixelifySans';
+const _font = 'Alagard';
 
 /// Çanta: satın alınıp henüz bahçeye konmamış eşyalar. [onPlace] verilirse
 /// "Bahçeye koy" görünür (çağrılınca çanta ve pazar kapanır, bahçe
@@ -61,7 +61,7 @@ Future<void> showBag(BuildContext outer,
             padding: EdgeInsets.fromLTRB(
                 14, 14, 14, 14 + MediaQuery.paddingOf(context).bottom),
             children: [
-              const Center(child: PixelText('ÇANTA', px: 3)),
+              const Center(child: SignText('Çanta')),
               const SizedBox(height: 12),
               if (bag.isEmpty)
                 const Padding(
@@ -169,9 +169,9 @@ class _BagRow extends StatelessWidget {
             fontWeight: FontWeight.w700,
             color: _ink));
     final place =
-        onPlace == null ? null : woodButton('KOY', onPlace!, primary: true);
+        onPlace == null ? null : woodButton('Koy', onPlace!, primary: true);
     final sell =
-        woodButton(back > 0 ? 'SAT ${formatGold(back)}' : 'KALDIR', () async {
+        woodButton(back > 0 ? 'Sat ${formatGold(back)}' : 'Kaldır', () async {
       final ok = await showDialog<bool>(
         context: context,
         builder: (d) => AlertDialog(
@@ -240,7 +240,7 @@ class _BagRow extends StatelessWidget {
                     style: const TextStyle(
                         fontFamily: _font,
                         fontFamilyFallback: ['Inter'],
-                        fontSize: 15,
+                        fontSize: 16,
                         fontWeight: FontWeight.w700,
                         color: _ink)),
               ),
@@ -270,10 +270,10 @@ class _BagRow extends StatelessWidget {
                         Expanded(child: name),
                         if (place != null) ...[
                           const SizedBox(width: 6),
-                          SizedBox(width: 82, child: place),
+                          SizedBox(width: 84, child: place),
                         ],
                         const SizedBox(width: 6),
-                        SizedBox(width: 82, child: sell),
+                        SizedBox(width: 84, child: sell),
                       ]))),
       ]),
     );

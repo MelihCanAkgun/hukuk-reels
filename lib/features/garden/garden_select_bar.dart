@@ -11,7 +11,7 @@ import '../guide/kind_info.dart';
 import '../../core/widgets/pressable.dart';
 import 'garden_rise.dart';
 
-const _font = 'PixelifySans';
+const _font = 'Alagard';
 const _paper = Color(0xFFFFF4DE);
 const _ink = Color(0xFF2E2018);
 const _border = Color(0xFF7A4A2E);
@@ -160,10 +160,10 @@ class GardenSelectBar extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontFamily: _font,
-                      fontSize: 13,
+                      fontSize: 14,
                       fontWeight: FontWeight.w700,
                       color: _ink,
-                      height: 1.15,
+                      height: 1,
                     ),
                   ),
                 ),
@@ -187,9 +187,9 @@ class GardenSelectBar extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontFamily: _font,
-                  fontSize: 10,
-                  color: _ink.withValues(alpha: 0.6),
-                  height: 1.1,
+                  fontSize: 11,
+                  color: _ink.withValues(alpha: 0.7),
+                  height: 1,
                 ),
               ),
             ],
@@ -233,10 +233,10 @@ class _LevelChip extends StatelessWidget {
         softWrap: false,
         style: const TextStyle(
           fontFamily: _font,
-          fontSize: 10,
+          fontSize: 12,
           fontWeight: FontWeight.w700,
           color: _chipInk,
-          height: 1.05,
+          height: 1,
         ),
       ),
     );
@@ -330,7 +330,7 @@ class _ActionButton extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 a.glyph ?? Icon(a.icon, size: 25, color: fg),
-                const SizedBox(height: 2),
+                const SizedBox(height: 1),
                 SizedBox(
                   width: double.infinity,
                   child: FittedBox(
@@ -341,11 +341,11 @@ class _ActionButton extends StatelessWidget {
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontFamily: _font,
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight:
                               a.armed ? FontWeight.w700 : FontWeight.w400,
                           color: fg,
-                          height: 1.05,
+                          height: 1,
                         ),
                       )),
                 ),

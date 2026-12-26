@@ -124,7 +124,7 @@ class _Chain extends StatelessWidget {
                           ? 'Ambarda hazır: ${s.have(good)}/$qty'
                           : 'Ambarda ${s.have(good)}/$qty',
                       style: TextStyle(
-                          fontSize: 13, color: enough ? kFarmLeaf : kFarmRed)),
+                          fontSize: 14, color: enough ? kFarmLeaf : kFarmRed)),
                 ])),
             IconButton(
                 tooltip: 'Kapat',
@@ -142,7 +142,7 @@ class _Chain extends StatelessWidget {
   }
 }
 
-const _missing = TextStyle(fontSize: 12.5, color: kFarmRed);
+const _missing = TextStyle(fontSize: 13, color: kFarmRed);
 
 /// Bahçeden toplanacak ekin ve meyveler.
 class _RawCard extends StatelessWidget {
@@ -211,7 +211,7 @@ class _StepCard extends StatelessWidget {
                 style: const TextStyle(fontWeight: FontWeight.bold)),
             TextSpan(
                 text: '  $place',
-                style: const TextStyle(fontSize: 12.5, color: kFarmSoft)),
+                style: const TextStyle(fontSize: 13, color: kFarmSoft)),
             if (!built) const TextSpan(text: '  henüz yok', style: _missing),
           ])),
           const SizedBox(height: 4),
@@ -225,7 +225,7 @@ class _StepCard extends StatelessWidget {
                             child: Text(
                                 r.isCrop ? 'Tohum ek' : 'Kendiliğinden büyür',
                                 style: const TextStyle(
-                                    fontSize: 13, color: kFarmSoft))),
+                                    fontSize: 14, color: kFarmSoft))),
                       ])
                     : Wrap(spacing: 8, runSpacing: 4, children: [
                         for (final e in r.inputs.entries)
@@ -239,7 +239,7 @@ class _StepCard extends StatelessWidget {
               FarmIcon(r.output, size: 30),
               Text('×${step.missing > 0 ? step.missing : step.need}',
                   style: const TextStyle(
-                      fontSize: 13, fontWeight: FontWeight.bold)),
+                      fontSize: 14, fontWeight: FontWeight.bold)),
             ]),
           ]),
         ]),

@@ -23,17 +23,17 @@ const kFarmGreen = Color(0xffe3efbe);
 const kFarmTrack = Color(0xffefd9ae);
 
 const kFarmText = TextStyle(
-    fontFamily: 'PixelifySans',
+    fontFamily: 'Alagard',
     fontFamilyFallback: ['Inter'],
     color: kFarmInk,
-    fontSize: 15,
+    fontSize: 16,
     decoration: TextDecoration.none);
 const _bold = TextStyle(fontWeight: FontWeight.bold);
 
 /// Çiftlik sayfalarının ve kartlarının düğme/yazı teması.
 Widget farmTheme(BuildContext context, Widget child) {
   final label = kFarmText.copyWith(
-      color: null, fontSize: 14, fontWeight: FontWeight.bold);
+      color: null, fontSize: 15, fontWeight: FontWeight.bold);
   final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(7));
   return Theme(
       data: Theme.of(context).copyWith(

@@ -49,8 +49,7 @@ void main() {
     expect(c.ducklings, isEmpty);
   });
 
-  test('kirpi: sonbaharda gezer, yazın yalnız gece; kış ve ilkbaharda yok',
-      () {
+  test('kirpi: sonbaharda gezer, yazın yalnız gece; kış ve ilkbaharda yok', () {
     final l = GardenLayout(3);
     final c = make(l);
     bool hog() => c.ground.any((g) => g.kind == CritterKind.hedgehog);

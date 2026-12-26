@@ -1,6 +1,8 @@
 // SÖZLEŞME: çalışan atölyelerin canlandırması (sprite'ın üstüne çizilir).
 //
 // Çağıran tuvali AYNALAMAZ: yön 3'te aynalamayı bu dosya kendisi yapar.
+// Her yönün kendi yerleri vardır; arkada görünmeyen iş (ocak ateşi, yayık,
+// tezgâhtaki pasta) çizilmez.
 // Yel değirmeninin kanatları yalnız buradadır; eşya sahnede göründüğü her
 // karede çağrılmalı ([working] false iken kanatlar yavaş döner). Azaltılmış
 // harekette sabit bir [time] verilmesi yeter.
@@ -10,6 +12,8 @@ import 'dart:ui';
 import '../../core/utils/pixel_canvas.dart';
 import 'garden_facing.dart';
 import 'garden_look.dart';
+import 'garden_look_art_farm.dart'
+    show kOvenChimneyBack, kOvenChimneySide, kOvenMouthSide;
 import 'garden_look_art_works.dart';
 import 'garden_time.dart';
 
@@ -41,6 +45,7 @@ void paintWorkAnim(Canvas canvas, String kind,
   final lv = level < 1 ? 1 : (level > kLookMaxLevel ? kLookMaxLevel : level);
   final box = lookBox(kind, dir);
   final flip = facingMirrored(dir);
+  final ad = facingArtDir(kind, dir);
   canvas.save();
   canvas.translate(x - box.ax + (flip ? box.w : 0), y - box.ay);
   if (flip) canvas.scale(-1, 1);
@@ -48,21 +53,28 @@ void paintWorkAnim(Canvas canvas, String kind,
   final p = time + (x * .37 + y * .61).abs() % 7;
   switch (kind) {
     case 'windmill':
-      _sails(canvas, lv, p, working, t);
+      _sails(canvas, lv, ad, p, working, t);
     case 'stoneOven':
-      final s = _ovens[lv - 1];
-      _fire(canvas, s.fx, s.fy, p, 2);
-      _smoke(canvas, s.cx, s.cy, p, t);
+      _oven(canvas, lv, ad, p, t);
     case 'jamPot':
-      _jam(canvas, lv, p, t);
+      _jam(canvas, lv, ad, p, t);
     case 'feedMill':
-      _feed(canvas, lv, p);
+      _feed(canvas, lv, ad, p);
     case 'dairy':
-      _churn(canvas, lv, p);
+      if (ad == 0) {
+        final s = kDairySpots[lv - 1];
+        _churn(canvas, s.cx, s.y, p);
+      } else if (ad == 1) {
+        _churn(canvas, kDairySide.cx, kDairySide.y, p);
+      }
     case 'loom':
-      _shuttle(canvas, lv, p);
+      if (ad == 1) {
+        _heddle(canvas, lv, p);
+      } else {
+        _shuttle(canvas, (ad == 2 ? kLoomBack : kLoomSpots)[lv - 1], p);
+      }
     case 'pastryTable':
-      _bake(canvas, lv, p);
+      _pastry(canvas, lv, ad, p, t);
   }
   canvas.restore();
 }
@@ -109,6 +121,32 @@ const _ovens = [
   (fx: 13, fy: 28, cx: 14, cy: 0),
 ];
 
+void _oven(Canvas c, int lv, int dir, double p, GardenTime t) {
+  if (dir == 0) {
+    final s = _ovens[lv - 1];
+    _fire(c, s.fx, s.fy, p, 2);
+    _smoke(c, s.cx, s.cy, p, t);
+    return;
+  }
+  if (dir == 1) {
+    final (x, y) = kOvenMouthSide[lv - 1];
+    _fireEdge(c, x + 2, y, p);
+  }
+  final (x, y) = (dir == 1 ? kOvenChimneySide : kOvenChimneyBack)[lv - 1];
+  _smoke(c, x, y, p, t);
+}
+
+/// Yandan ocak ağzı: yalnız dışarı vuran alev dili; ([x], [y]) ağzın dibi.
+void _fireEdge(Canvas c, int x, int y, double p) {
+  final f = _frame(p, 9, 4);
+  final h = const [4, 5, 3, 5][f];
+  _r(c, x, y - h + 1, 1, h, _fOrg);
+  _r(c, x, y - h + 1, 1, 1, _fRed);
+  _r(c, x, y - 1, 1, 2, _fYel);
+  _r(c, x + 1, y - 1, 1, 2, _fOrg);
+  if (f.isOdd) _r(c, x + 1, y - 2, 1, 1, _fRed);
+}
+
 /// Üç dilli alev: ([x], [y]) taban ortası, [half] yarım genişlik.
 void _fire(Canvas c, int x, int y, double p, int half) {
   final f = _frame(p, 9, 4);
@@ -136,9 +174,17 @@ void _smoke(Canvas c, int x, int y, double p, GardenTime t) {
 
 // ── Reçel ocağı: ateş, kaynayan reçel, buhar ──
 
-void _jam(Canvas c, int lv, double p, GardenTime t) {
-  final s = kJamPotSpots[lv - 1];
-  _fire(c, s.fx, lv == 1 ? s.fy - 2 : s.fy, p, 3);
+void _jam(Canvas c, int lv, int dir, double p, GardenTime t) {
+  final s = switch (dir) {
+    1 => kJamPotSide,
+    2 => kJamPotBack,
+    _ => kJamPotSpots
+  }[lv - 1];
+  if (dir == 0 || lv == 1) {
+    _fire(c, s.fx, lv == 1 ? s.fy - 2 : s.fy, p, 3);
+  } else if (dir == 1) {
+    _fireEdge(c, s.fx + 1, s.fy, p);
+  }
   final w = s.half - 2;
   for (var i = 0; i < 3; i++) {
     final cyc = p * 1.5 + i * .37;
@@ -165,8 +211,12 @@ void _jam(Canvas c, int lv, double p, GardenTime t) {
 
 // ── Yem değirmeni: titreyen tane, dönen çark, dökülen yem, saman tozu ──
 
-void _feed(Canvas c, int lv, double p) {
-  final s = kFeedMillSpots[lv - 1];
+void _feed(Canvas c, int lv, int dir, double p) {
+  final s = switch (dir) {
+    1 => kFeedMillSide,
+    2 => kFeedMillBack,
+    _ => kFeedMillSpots
+  }[lv - 1];
   final f = _frame(p, 10, 4);
   for (var i = -s.half + 2; i < s.half - 1; i += 2) {
     if ((i + f).isEven == f < 2) {
@@ -175,17 +225,20 @@ void _feed(Canvas c, int lv, double p) {
     }
   }
   // Çark kolları: artı ve çarpı sırayla.
-  final r = s.wr - 1;
-  _r(c, s.wx - r, s.wy - r, 2 * r + 1, 2 * r + 1, _hollow);
-  if (f.isEven) {
-    _r(c, s.wx - r, s.wy, 2 * r + 1, 1, _brass);
-    _r(c, s.wx, s.wy - r, 1, 2 * r + 1, _brass);
-  } else {
-    for (var i = -r; i <= r; i++) {
-      _r(c, s.wx + i, s.wy + i, 1, 1, _brass);
-      _r(c, s.wx + i, s.wy - i, 1, 1, _brass);
+  if (s.wr > 0) {
+    final r = s.wr - 1;
+    _r(c, s.wx - r, s.wy - r, 2 * r + 1, 2 * r + 1, _hollow);
+    if (f.isEven) {
+      _r(c, s.wx - r, s.wy, 2 * r + 1, 1, _brass);
+      _r(c, s.wx, s.wy - r, 1, 2 * r + 1, _brass);
+    } else {
+      for (var i = -r; i <= r; i++) {
+        _r(c, s.wx + i, s.wy + i, 1, 1, _brass);
+        _r(c, s.wx + i, s.wy - i, 1, 1, _brass);
+      }
     }
   }
+  if (s.sx < 0) return;
   // Oluktan çuvala dökülen yem.
   for (var i = 0; i < 3; i++) {
     _r(c, s.sx - 1 + i, s.sy + (f + i * 2) % 3, 1, 2,
@@ -207,8 +260,8 @@ void _feed(Canvas c, int lv, double p) {
 
 // ── Mandıra: inip kalkan yayık tokmağı ve süt damlaları ──
 
-void _churn(Canvas c, int lv, double p) {
-  final s = kDairySpots[lv - 1];
+void _churn(Canvas c, int cx, int y, double p) {
+  final s = (cx: cx, y: y);
   final k = (sin(p * 6) + 1) / 2;
   final up = (k * 4).round();
   // Durağan sapın üstünü kapatan, boyu değişen sap (en az eski boyda).
@@ -228,8 +281,21 @@ void _churn(Canvas c, int lv, double p) {
 
 // ── Tezgâh: gidip gelen mekik, arkasında ipi, inen tarak ──
 
-void _shuttle(Canvas c, int lv, double p) {
-  final s = kLoomSpots[lv - 1];
+/// Yandan dokuma: gücü iner kalkar, kumaş rulosu döner.
+void _heddle(Canvas c, int lv, double p) {
+  final s = kLoomSide[lv - 1];
+  final up = const [0, 1, 2, 1][_frame(p, 5, 4)];
+  _r(c, s.x - 1, s.y - 1, 5, 14, _ink);
+  _r(c, s.x, s.y + up, 3, 10, _woodHi);
+  _r(c, s.x + 2, s.y + up, 1, 10, _woodDk);
+  _r(c, s.x + 1, s.y + 2 + up, 1, 6, _white);
+  final f = _frame(p, 3, 4);
+  final yarn = _yarns[(p * .4).floor() % _yarns.length];
+  _r(c, 26 + const [0, 2, 0, -2][f], 23 + const [-2, 0, 2, 0][f], 1, 1, _white);
+  _r(c, 20, 19, 5, 1, yarn);
+}
+
+void _shuttle(Canvas c, ({int x0, int x1, int y}) s, double p) {
   final cyc = p * .9;
   final pass = cyc.floor(), k = cyc - pass;
   final right = pass.isEven;
@@ -272,8 +338,24 @@ final _tiers = [
   (2, 2, _spongeHi, _spongeDk),
 ];
 
-void _bake(Canvas c, int lv, double p) {
-  final s = kPastrySpots[lv - 1];
+void _pastry(Canvas c, int lv, int dir, double p, GardenTime t) {
+  if (dir == 0) return _bake(c, lv, kPastrySpots[lv - 1], p);
+  if (dir == 1) {
+    _bake(c, lv, kPastrySide[lv - 1], p);
+    if (lv == 4) _smoke(c, kPastryChimneySide.x, kPastryChimneySide.y, p, t);
+    return;
+  }
+  // Arkadan yalnız açık masa görünür; pastanede baca tüter.
+  if (lv == 1) _bake(c, lv, kPastryBack1, p);
+  if (lv == 4) _smoke(c, kPastryChimneyBack.x, kPastryChimneyBack.y, p, t);
+}
+
+void _bake(Canvas c, int lv, ({int bx, int by, int cx, int cy}) s, double p) {
+  if (s.bx >= 0) _whisk(c, lv, s, p);
+  _cake(c, s, p);
+}
+
+void _whisk(Canvas c, int lv, ({int bx, int by, int cx, int cy}) s, double p) {
   // Çırpıcı kabın içinde döner; krema sıçrar.
   final f = _frame(p, 10, 4);
   final dx = const [-2, 0, 2, 0][f];
@@ -297,7 +379,9 @@ void _bake(Canvas c, int lv, double p) {
     _r(c, s.bx + side * (4 + (hop * 5).floor()),
         s.by - 1 - (sin(hop / .6 * pi) * 4).round(), 1, 1, _white);
   }
+}
 
+void _cake(Canvas c, ({int bx, int by, int cx, int cy}) s, double p) {
   // Pasta: ilk kat hep durur, üstüne kat kat eklenir, sonra kiraz ve parıltı.
   final cyc = 1 + (p * .9) % 7, done = cyc.floor();
   var y = s.cy, top = 4;
@@ -340,7 +424,8 @@ void _bake(Canvas c, int lv, double p) {
 
 class _Sail {
   _Sail(PixelCanvas px)
-      : size = px.width,
+      : w = px.width,
+        h = px.height,
         picture = _record(px) {
     px.toImage().then((i) {
       if (_dead) {
@@ -351,7 +436,7 @@ class _Sail {
     });
   }
 
-  final int size;
+  final int w, h;
 
   /// Resim çözülene kadarki yedek (yalnız ilk birkaç kare).
   final Picture picture;
@@ -385,25 +470,34 @@ class _Sail {
 
 final Map<int, _Sail> _sailCache = {};
 GardenPhase? _sailPhase;
+GardenSeason? _sailSeason;
 final _imgPaint = Paint()
   ..isAntiAlias = false
   ..filterQuality = FilterQuality.none;
 
-void _sails(Canvas c, int lv, double p, bool working, GardenTime t) {
-  // Renk yalnız gün evresine bağlı: evre değişince kareler yeniden pişer.
-  if (_sailPhase != t.phase) {
+void _sails(Canvas c, int lv, int dir, double p, bool working, GardenTime t) {
+  // Renk gün evresine, arkadaki örtme biçimi mevsime bağlı: değişince kareler
+  // yeniden pişer.
+  if (_sailPhase != t.phase || _sailSeason != t.season) {
     for (final s in _sailCache.values) {
       s.dispose();
     }
     _sailCache.clear();
     _sailPhase = t.phase;
+    _sailSeason = t.season;
   }
   // Boşta 20 saniyede, çalışırken yaklaşık 4 saniyede bir tur.
   final f = _frame(p, working ? 12 : 2.4, kSailFrames);
-  final s = _sailCache[lv * 100 + f] ??= _Sail(paintWindmillSails(lv, f, t));
+  final s = _sailCache[dir * 1000 + lv * 100 + f] ??= _Sail(switch (dir) {
+    1 => paintWindmillSailsEdge(lv, f, t),
+    2 => paintWindmillSailsBehind(lv, f, t),
+    _ => paintWindmillSails(lv, f, t),
+  });
   final hub = kWindmillHubs[lv - 1];
-  final dx = (hub.x - s.size ~/ 2).toDouble();
-  final dy = (hub.y - s.size ~/ 2).toDouble();
+  // Arkadaki kare yapının kutusu boyundadır, köşesinden çizilir.
+  final hx = dir == 1 ? kWindmillSideX[lv - 1] : hub.x;
+  final dx = dir == 2 ? .0 : (hx - s.w ~/ 2).toDouble();
+  final dy = dir == 2 ? .0 : (hub.y - s.h ~/ 2).toDouble();
   final img = s.image;
   if (img != null) {
     c.drawImage(img, Offset(dx, dy), _imgPaint);

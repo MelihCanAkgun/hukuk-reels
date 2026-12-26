@@ -17,6 +17,8 @@ import 'garden_px.dart';
 import 'garden_shop_kinds.dart';
 import 'garden_time.dart';
 
+part 'garden_side_buildings_works.dart';
+
 /// Bu dosyanın türü değilse null. Tuval tam `lookBox(kind, ad)` boyutunda.
 PixelCanvas? paintWorksLook(
     String kind, int variant, int ad, int level, GardenTime t) {
@@ -105,6 +107,12 @@ const kWindmillHubs = [
   (x: 23, y: 20, r: 18),
   (x: 23, y: 20, r: 19),
 ];
+
+typedef _JamSpot = ({int cx, int y, int half, int fx, int fy});
+typedef _BakeSpot = ({int bx, int by, int cx, int cy});
+
+/// Yel değirmeninin kule ekseni.
+const _millCx = 23;
 
 // ── Palet: (parlak, ana, koyu, en koyu) ──
 
@@ -813,30 +821,12 @@ PixelCanvas _jamPot(int lv, GardenTime t) {
   final s = kJamPotSpots[lv - 1];
   final st = _stone(t);
 
-  /// Bakır kazan: kalın ağız, içinde reçel, iki kulp.
-  void pot(double ry, {_M m = _copper, _M? rim}) {
-    final h = s.half;
-    _round(px, s.cx + .5, s.y + 1, h + 1.5, ry, m, from: s.y);
-    px.r(s.cx - h - 1, s.y - 1, 2 * h + 3, 2, (rim ?? m).$1);
-    px.r(s.cx - h + 1, s.y - 1, 2 * h - 1, 1, _jam.$2);
-    px.r(s.cx - h + 2, s.y - 1, 4, 1, _jam.$1);
-    px.r(s.cx - h - 1, s.y, 2 * h + 3, 1, (rim ?? m).$3);
-    px.r(s.cx - h - 3, s.y + 2, 2, 3, m.$4);
-    px.r(s.cx + h + 2, s.y + 2, 2, 3, m.$4);
-  }
-
   /// Ocak ağzı: kor hâlinde odun (alevi canlandırma çizer).
   void mouth(int half, int h) {
     px.r(s.fx - half, s.fy - h + 2, 2 * half + 1, h, _hollow);
     px.r(s.fx - half + 1, s.fy - h + 1, 2 * half - 1, 1, _hollow);
     px.r(s.fx - half + 1, s.fy, 2 * half - 1, 1, _bark.$1);
     px.r(s.fx - half + 2, s.fy + 1, 2 * half - 3, 1, _bark.$2);
-  }
-
-  /// Kazana dayalı tahta kepçe.
-  void ladle(int x, int top) {
-    px.line(x, s.y - 2, x + 3, top, _pale.$2);
-    px.line(x + 1, s.y - 2, x + 4, top, _pale.$4);
   }
 
   switch (lv) {
@@ -850,7 +840,7 @@ PixelCanvas _jamPot(int lv, GardenTime t) {
       px.r(18, 13, 1, 5, _tin.$3);
       px.line(17, 15, 11, 19, _tin.$3);
       px.line(19, 15, 25, 19, _tin.$3);
-      pot(9);
+      _jamKettle(px, s, 9);
       px.r(13, 33, 11, 2, _bark.$1);
       px.r(14, 32, 3, 1, _bark.$2);
       px.r(19, 32, 4, 1, _bark.$2);
@@ -863,8 +853,8 @@ PixelCanvas _jamPot(int lv, GardenTime t) {
       _bricks(px, 5, 25, 25, 12, st);
       px.r(4, 25, 27, 1, st.$1);
       mouth(5, 8);
-      pot(9);
-      ladle(20, 7);
+      _jamKettle(px, s, 9);
+      _jamLadle(px, s, 20, 7);
       _jar(px, 26, 24, _jam, _cream);
       _tuft(px, t, 31, 36);
       _snowCap(px, t, 5, 24, 3);
@@ -878,8 +868,8 @@ PixelCanvas _jamPot(int lv, GardenTime t) {
       px.r(2, 26, 27, 1, st.$3);
       mouth(5, 8);
       px.r(11, 27, 13, 1, st.$1);
-      pot(9);
-      ladle(20, 7);
+      _jamKettle(px, s, 9);
+      _jamLadle(px, s, 20, 7);
       _post(px, 27, 18, 19, _oak);
       _post(px, 33, 18, 19, _oak);
       px.r(27, 24, 8, 1, _pale.$2);
@@ -898,8 +888,8 @@ PixelCanvas _jamPot(int lv, GardenTime t) {
       px.r(1, 25, 34, 1, _pale.$1);
       mouth(5, 8);
       _bricks(px, 10, 27, 13, 1, _brick, rowH: 2);
-      pot(8, rim: _gold);
-      ladle(19, 10);
+      _jamKettle(px, s, 8, rim: _gold);
+      _jamLadle(px, s, 19, 10);
       _jar(px, 27, 24, _jam, _cream);
       _jar(px, 31, 24, _straw, _barn);
       _jar(px, 29, 19, _rose, _cream);
@@ -926,7 +916,7 @@ PixelCanvas _jamPot(int lv, GardenTime t) {
       px.r(12, 28, 1, 8, _gold.$2);
       px.r(24, 28, 1, 8, _gold.$3);
       mouth(5, 8);
-      pot(8, rim: _gold);
+      _jamKettle(px, s, 8, rim: _gold);
       px.r(5, 24, 3, 1, _marble.$3);
       _jar(px, 4, 25, _jam, _gold);
       _jar(px, 29, 25, _straw, _rose);
@@ -1117,34 +1107,6 @@ PixelCanvas _pastry(int lv, GardenTime t) {
   final s = kPastrySpots[lv - 1];
   final st = _stone(t);
 
-  /// Kremalı çırpma kabı.
-  void bowl(_M m) {
-    _shadow(px, s.bx - 6, s.by - 1, 13, 3);
-    _shadow(px, s.bx - 5, s.by + 2, 11, 2);
-    for (final (i, h) in const [5, 5, 4, 3].indexed) {
-      px.r(s.bx - h, s.by + 1 + i, 2 * h + 1, 1, m.$2);
-      px.r(s.bx - h, s.by + 1 + i, 2, 1, m.$1);
-      px.r(s.bx + h - 1, s.by + 1 + i, 2, 1, m.$3);
-    }
-    px.r(s.bx - 5, s.by, 11, 1, m.$1);
-    px.r(s.bx - 4, s.by, 9, 1, _cream.$1);
-    px.r(s.bx - 2, s.by - 1, 4, 1, _white);
-  }
-
-  /// Ayaklı mikser: gövdesi kabın solunda, başı üstünde.
-  void mixer(_M m, int base) {
-    _shadow(px, s.bx - 9, s.by - 12, 15, 7);
-    _shadow(px, s.bx - 9, s.by - 6, 5, base - s.by + 6);
-    px.r(s.bx - 8, s.by - 8, 3, base - s.by + 8, m.$2);
-    px.r(s.bx - 8, s.by - 8, 1, base - s.by + 8, m.$1);
-    px.r(s.bx - 8, base - 1, 13, 1, m.$3);
-    px.r(s.bx - 8, s.by - 10, 13, 4, m.$2);
-    px.r(s.bx - 7, s.by - 11, 10, 1, m.$1);
-    px.r(s.bx - 8, s.by - 7, 13, 1, m.$3);
-    px.r(s.bx + 3, s.by - 9, 2, 2, _tin.$1);
-    px.r(s.bx, s.by - 6, 1, 6, _tin.$2);
-  }
-
   switch (lv) {
     case 1:
       // Örtülü tahta masa, askıda çırpıcı ve kepçe, açılmış hamur.
@@ -1170,7 +1132,7 @@ PixelCanvas _pastry(int lv, GardenTime t) {
         px.p(x + 1, 30, _rose.$3);
         px.p(x + 3, 28, _rose.$1);
       }
-      bowl(_pale);
+      _bakeBowl(px, s, _pale);
       px.r(19, 25, 7, 1, _sponge.$1);
       px.r(20, 24, 5, 1, _oak.$2);
       _stand(px, s.cx, s.cy, _cream, 25);
@@ -1199,7 +1161,7 @@ PixelCanvas _pastry(int lv, GardenTime t) {
       px.r(4, 25, 36, 2, _cream.$2);
       px.r(4, 25, 36, 1, _cream.$1);
       px.r(4, 27, 36, 1, _mint.$4);
-      bowl(_blue);
+      _bakeBowl(px, s, _blue);
       px.r(19, 24, 7, 1, _sponge.$1);
       px.r(20, 23, 5, 1, _oak.$2);
       _stand(px, s.cx, s.cy, _tin, 24);
@@ -1230,8 +1192,8 @@ PixelCanvas _pastry(int lv, GardenTime t) {
       px.line(8, 38, 12, 30, _glassHi);
       px.r(2, 26, 40, 2, _pale.$2);
       px.r(2, 26, 40, 1, _pale.$1);
-      mixer(_rose, 26);
-      bowl(_tin);
+      _bakeMixer(px, s, _rose, 26);
+      _bakeBowl(px, s, _tin);
       _stand(px, s.cx, s.cy, _cream, 25);
       px.r(20, 25, 5, 1, _sponge.$1);
       _awning(px, 1, 4, 42, 6, _rose, _cream, t);
@@ -1261,8 +1223,8 @@ PixelCanvas _pastry(int lv, GardenTime t) {
       px.r(2, 28, 40, 3, _copper.$2);
       px.r(2, 28, 40, 1, _copper.$1);
       px.r(2, 30, 40, 1, _copper.$4);
-      mixer(_copper, 28);
-      bowl(_tin);
+      _bakeMixer(px, s, _copper, 28);
+      _bakeBowl(px, s, _tin);
       _stand(px, s.cx, s.cy, _tin, 27);
       _roof(px, 22, 3, 13, 12, 21, _mint, t);
       px.r(1, 13, 42, 1, _gold.$2);
@@ -1304,8 +1266,8 @@ PixelCanvas _pastry(int lv, GardenTime t) {
       px.r(1, 29, 42, 2, _marble.$1);
       px.r(1, 31, 42, 1, _gold.$2);
       px.r(1, 28, 42, 1, _gold.$1);
-      mixer(_gold, 28);
-      bowl(_marble);
+      _bakeMixer(px, s, _gold, 28);
+      _bakeBowl(px, s, _marble);
       _stand(px, s.cx, s.cy, _gold, 27);
       // Saçak ve üstünde pasta.
       _awning(px, 1, 14, 42, 4, _rose, _marble, t);
@@ -1357,20 +1319,7 @@ PixelCanvas _windmill(int lv, GardenTime t) {
   final px = GPx.size(46, 62, t.soft);
   final hub = kWindmillHubs[lv - 1];
   final st = _stone(t);
-  const cx = 23;
-
-  /// Aşağı doğru genişleyen kule.
-  void tower(int top, int bot, double h0, double h1, _M m, {int band = 6}) {
-    for (var y = top; y <= bot; y++) {
-      final h = (h0 + (h1 - h0) * (y - top) / (bot - top)).round();
-      px.r(cx - h, y, 2 * h, 1, m.$2);
-      px.r(cx - h, y, 2, 1, m.$1);
-      px.r(cx + h - 3, y, 3, 1, m.$3);
-      if (band > 0 && (y - top) % band == band - 1) {
-        px.r(cx - h + 2, y, 2 * h - 5, 1, m.$3);
-      }
-    }
-  }
+  const cx = _millCx;
 
   void door(int y, _M m) {
     px.r(cx - 3, y, 6, 61 - y, m.$3);
@@ -1380,24 +1329,11 @@ PixelCanvas _windmill(int lv, GardenTime t) {
     px.p(cx + 1, y + 4, _gold.$2);
   }
 
-  /// Kuleyi çevreleyen balkon.
-  void balcony(int y, int half, _M m) {
-    px.r(cx - half, y, 2 * half, 2, m.$2);
-    px.r(cx - half, y, 2 * half, 1, m.$1);
-    px.r(cx - half, y + 1, 2 * half, 1, m.$3);
-    px.r(cx - half, y - 4, 2 * half, 1, m.$1);
-    for (var x = cx - half; x < cx + half; x += 3) {
-      px.r(x, y - 3, 1, 3, m.$2);
-    }
-    px.r(cx + half - 1, y - 3, 1, 3, m.$3);
-    _snowCap(px, t, cx - half, y - 4, half);
-  }
-
   final (int, int, int, int) win;
   switch (lv) {
     case 1:
       // Eski kule ile aynı: krem sıva, kiremit kırmızısı başlık.
-      tower(28, 60, 5, 8, const (
+      _millTower(px, 28, 60, 5, 8, const (
         Color(0xFFFFF6E0),
         Color(0xFFF0E2C4),
         Color(0xFFD8C6A0),
@@ -1409,30 +1345,30 @@ PixelCanvas _windmill(int lv, GardenTime t) {
       _roof(px, 22.5, 20, 27, 2, 7, _tile, t);
     case 2:
       // Taş etek, ahşap balkon.
-      tower(27, 60, 6, 9, _cream);
+      _millTower(px, 27, 60, 6, 9, _cream);
       _bricks(px, 13, 49, 20, 12, st);
       door(52, _oak);
       win = (21, 34, 4, 5);
-      balcony(47, 12, _pale);
+      _millBalcony(px, t, 47, 12, _pale);
       _roof(px, 22.5, 17, 27, 2, 8, _shingle, t);
     case 3:
       // Kırmızı tahta kule, beyaz pervazlı, un çuvallı.
-      tower(26, 60, 7, 11, _barn, band: 5);
+      _millTower(px, 26, 60, 7, 11, _barn, band: 5);
       _bricks(px, 11, 54, 24, 7, st);
       door(51, _cream);
       win = (20, 33, 6, 6);
-      balcony(46, 14, _cream);
+      _millBalcony(px, t, 46, 14, _cream);
       _roof(px, 22.5, 14, 26, 2, 9.5, _tin, t);
       _sack(px, 34, 60, 7, 8);
     case 4:
       // Taş kule, mavi kubbe, altın kuşak, yanında ambar kanadı.
-      tower(26, 60, 8, 12, _cream, band: 0);
+      _millTower(px, 26, 60, 8, 12, _cream, band: 0);
       _bricks(px, 11, 48, 24, 13, st);
       _bricks(px, 32, 49, 11, 12, st);
       _roof(px, 37, 43, 49, 2, 7, _blue, t);
       door(51, _blue);
       win = (20, 32, 6, 7);
-      balcony(46, 14, _oak);
+      _millBalcony(px, t, 46, 14, _oak);
       _round(px, 23, 25, 10, 13, _blue, to: 25);
       px.r(13, 26, 20, 1, _gold.$2);
       px.r(13, 26, 10, 1, _gold.$1);
@@ -1448,13 +1384,13 @@ PixelCanvas _windmill(int lv, GardenTime t) {
         px.r(x + 3, 51, 4, 4, _gold.$2);
         px.r(x + 4, 52, 2, 2, _glass);
       }
-      tower(26, 60, 8, 12, _marble, band: 0);
+      _millTower(px, 26, 60, 8, 12, _marble, band: 0);
       px.r(11, 58, 24, 3, st.$2);
       px.r(11, 58, 24, 1, _gold.$2);
       px.r(18, 49, 10, 12, _gold.$2);
       door(51, _rose);
       win = (20, 31, 6, 7);
-      balcony(46, 14, _gold);
+      _millBalcony(px, t, 46, 14, _gold);
       _round(px, 23, 25, 10, 14, _rose, to: 25);
       px.r(13, 26, 20, 1, _gold.$2);
       px.r(13, 26, 10, 1, _gold.$1);
@@ -1538,4 +1474,79 @@ PixelCanvas paintWindmillPortrait(int level, GardenTime t) {
   final sails = paintWindmillSails(lv, 2, t);
   return _windmill(lv, t)
     ..blit(sails, hub.x - sails.width ~/ 2, hub.y - sails.height ~/ 2);
+}
+
+/// Bakır kazan: kalın ağız, içinde reçel, iki kulp.
+void _jamKettle(GPx px, _JamSpot s, double ry, {_M m = _copper, _M? rim}) {
+  final h = s.half;
+  _round(px, s.cx + .5, s.y + 1, h + 1.5, ry, m, from: s.y);
+  px.r(s.cx - h - 1, s.y - 1, 2 * h + 3, 2, (rim ?? m).$1);
+  px.r(s.cx - h + 1, s.y - 1, 2 * h - 1, 1, _jam.$2);
+  px.r(s.cx - h + 2, s.y - 1, 4, 1, _jam.$1);
+  px.r(s.cx - h - 1, s.y, 2 * h + 3, 1, (rim ?? m).$3);
+  px.r(s.cx - h - 3, s.y + 2, 2, 3, m.$4);
+  px.r(s.cx + h + 2, s.y + 2, 2, 3, m.$4);
+}
+
+/// Kazana dayalı tahta kepçe.
+void _jamLadle(GPx px, _JamSpot s, int x, int top) {
+  px.line(x, s.y - 2, x + 3, top, _pale.$2);
+  px.line(x + 1, s.y - 2, x + 4, top, _pale.$4);
+}
+
+/// Kremalı çırpma kabı.
+void _bakeBowl(GPx px, _BakeSpot s, _M m) {
+  _shadow(px, s.bx - 6, s.by - 1, 13, 3);
+  _shadow(px, s.bx - 5, s.by + 2, 11, 2);
+  for (final (i, h) in const [5, 5, 4, 3].indexed) {
+    px.r(s.bx - h, s.by + 1 + i, 2 * h + 1, 1, m.$2);
+    px.r(s.bx - h, s.by + 1 + i, 2, 1, m.$1);
+    px.r(s.bx + h - 1, s.by + 1 + i, 2, 1, m.$3);
+  }
+  px.r(s.bx - 5, s.by, 11, 1, m.$1);
+  px.r(s.bx - 4, s.by, 9, 1, _cream.$1);
+  px.r(s.bx - 2, s.by - 1, 4, 1, _white);
+}
+
+/// Ayaklı mikser: gövdesi kabın solunda, başı üstünde.
+void _bakeMixer(GPx px, _BakeSpot s, _M m, int base) {
+  _shadow(px, s.bx - 9, s.by - 12, 15, 7);
+  _shadow(px, s.bx - 9, s.by - 6, 5, base - s.by + 6);
+  px.r(s.bx - 8, s.by - 8, 3, base - s.by + 8, m.$2);
+  px.r(s.bx - 8, s.by - 8, 1, base - s.by + 8, m.$1);
+  px.r(s.bx - 8, base - 1, 13, 1, m.$3);
+  px.r(s.bx - 8, s.by - 10, 13, 4, m.$2);
+  px.r(s.bx - 7, s.by - 11, 10, 1, m.$1);
+  px.r(s.bx - 8, s.by - 7, 13, 1, m.$3);
+  px.r(s.bx + 3, s.by - 9, 2, 2, _tin.$1);
+  px.r(s.bx, s.by - 6, 1, 6, _tin.$2);
+}
+
+/// Aşağı doğru genişleyen kule.
+void _millTower(GPx px, int top, int bot, double h0, double h1, _M m,
+    {int band = 6}) {
+  const cx = _millCx;
+  for (var y = top; y <= bot; y++) {
+    final h = (h0 + (h1 - h0) * (y - top) / (bot - top)).round();
+    px.r(cx - h, y, 2 * h, 1, m.$2);
+    px.r(cx - h, y, 2, 1, m.$1);
+    px.r(cx + h - 3, y, 3, 1, m.$3);
+    if (band > 0 && (y - top) % band == band - 1) {
+      px.r(cx - h + 2, y, 2 * h - 5, 1, m.$3);
+    }
+  }
+}
+
+/// Kuleyi çevreleyen balkon.
+void _millBalcony(GPx px, GardenTime t, int y, int half, _M m) {
+  const cx = _millCx;
+  px.r(cx - half, y, 2 * half, 2, m.$2);
+  px.r(cx - half, y, 2 * half, 1, m.$1);
+  px.r(cx - half, y + 1, 2 * half, 1, m.$3);
+  px.r(cx - half, y - 4, 2 * half, 1, m.$1);
+  for (var x = cx - half; x < cx + half; x += 3) {
+    px.r(x, y - 3, 1, 3, m.$2);
+  }
+  px.r(cx + half - 1, y - 3, 1, 3, m.$3);
+  _snowCap(px, t, cx - half, y - 4, half);
 }

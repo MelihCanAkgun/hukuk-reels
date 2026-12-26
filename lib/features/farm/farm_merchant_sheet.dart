@@ -131,7 +131,7 @@ class _MerchantState extends State<_Merchant> {
           if (note.isNotEmpty)
             Text(note,
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 13, color: kFarmSoft)),
+                style: const TextStyle(fontSize: 14, color: kFarmSoft)),
         ]));
   }
 
@@ -160,14 +160,14 @@ class _MerchantState extends State<_Merchant> {
         Expanded(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(_hello(m), style: const TextStyle(fontSize: 15)),
+          Text(_hello(m), style: const TextStyle(fontSize: 16)),
           const SizedBox(height: 4),
           Row(children: [
             const FarmUiIcon('clock', size: 16),
             const SizedBox(width: 4),
             Flexible(
                 child: Text('${farmTime(m.until - now)} daha burada',
-                    style: const TextStyle(fontSize: 13, color: kFarmSoft))),
+                    style: const TextStyle(fontSize: 14, color: kFarmSoft))),
           ]),
         ])),
       ]),
@@ -176,7 +176,7 @@ class _MerchantState extends State<_Merchant> {
         _chip(
             Row(mainAxisSize: MainAxisSize.min, children: [
               Text('${formatGold(gold)} ',
-                  style: const TextStyle(fontSize: 14)),
+                  style: const TextStyle(fontSize: 15)),
               const GoldCoin(px: 1.6),
             ]),
             'Kumbarada $gold altın'),
@@ -184,7 +184,7 @@ class _MerchantState extends State<_Merchant> {
             Row(mainAxisSize: MainAxisSize.min, children: [
               FarmUiIcon('barn', key: _barn, size: 18),
               Text(' ${s.stored}/${s.capacity}',
-                  style: const TextStyle(fontSize: 14)),
+                  style: const TextStyle(fontSize: 15)),
             ]),
             'Ambarda ${s.stored}/${s.capacity}'),
       ]),
@@ -209,7 +209,7 @@ class _MerchantState extends State<_Merchant> {
           BoxDecoration(color: color, borderRadius: BorderRadius.circular(5)),
       child: Text(text,
           style: const TextStyle(
-              fontSize: 12, color: Colors.white, fontWeight: FontWeight.bold)));
+              fontSize: 13, color: Colors.white, fontWeight: FontWeight.bold)));
 
   Widget _offer(FarmState s, FarmMerchant m, MerchantOffer o, int gold) {
     final by = o.by;
@@ -234,7 +234,7 @@ class _MerchantState extends State<_Merchant> {
                 style: const TextStyle(fontWeight: FontWeight.bold)),
             if (by == null)
               Text('Ambarda ${s.have(o.good)}',
-                  style: const TextStyle(fontSize: 13, color: kFarmSoft)),
+                  style: const TextStyle(fontSize: 14, color: kFarmSoft)),
             if (by == null && (o.needed || o.deal))
               Padding(
                   padding: const EdgeInsets.only(top: 2),
@@ -262,7 +262,7 @@ class _MerchantState extends State<_Merchant> {
                               : '${farmPlayerName(by)} aldı ✓',
                           textAlign: TextAlign.center,
                           style: const TextStyle(
-                              fontSize: 14,
+                              fontSize: 15,
                               color: kFarmLeaf,
                               fontWeight: FontWeight.bold))))
               : Column(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -282,11 +282,11 @@ class _MerchantState extends State<_Merchant> {
                     full
                         ? const Text('Ambarda yer yok',
                             textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 12, color: kFarmRed))
+                            style: TextStyle(fontSize: 13, color: kFarmRed))
                         : GoldText('${formatGold(o.price - gold)} altın eksik',
                             textAlign: TextAlign.center,
                             style:
-                                const TextStyle(fontSize: 12, color: kFarmRed)),
+                                const TextStyle(fontSize: 13, color: kFarmRed)),
                 ])),
     ]);
     return farmCard(by == null ? row : Opacity(opacity: .55, child: row),

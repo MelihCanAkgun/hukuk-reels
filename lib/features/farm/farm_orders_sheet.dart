@@ -177,7 +177,7 @@ class _BoardState extends State<_Board> {
                     style: TextStyle(fontWeight: FontWeight.bold)),
                 Text('Yenisi ${farmTime(kOrderSkipMs)} sonra gelir.',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 13, color: kFarmSoft)),
+                    style: const TextStyle(fontSize: 14, color: kFarmSoft)),
                 const SizedBox(height: 6),
                 FilledButton(
                     onPressed: () => setState(() => _asking = null),
@@ -199,7 +199,7 @@ class _BoardState extends State<_Board> {
             for (final e in o.items.entries) _need(e.key, e.value, s),
           ]),
           if (hint != null)
-            Text(hint, style: const TextStyle(fontSize: 12, color: kFarmSoft)),
+            Text(hint, style: const TextStyle(fontSize: 13, color: kFarmSoft)),
           const Spacer(),
           const SizedBox(height: 6),
           farmReward(farmPayable(s, o.gold), o.charm,
@@ -252,10 +252,10 @@ class OrderRibbon extends StatelessWidget {
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('Özel sipariş',
-                style: TextStyle(fontSize: 11.5, color: Color(0xffffe9b8))),
+                style: TextStyle(fontSize: 13, color: Color(0xffffe9b8))),
             Text(theme.label,
                 style: const TextStyle(
-                    fontSize: 15,
+                    fontSize: 16,
                     height: 1.1,
                     color: Colors.white,
                     fontWeight: FontWeight.bold)),

@@ -166,7 +166,7 @@ void main() {
     tester.view.physicalSize = const Size(1000, 600);
     addTearDown(tester.view.reset);
     final layout = GardenLayout(0);
-    final x = layout.title.center.dx.round() - 73;
+    final x = layout.village.titleX - 42;
     final sync =
         _Sync({'shop-8': GardenMove('shop-8', x, 20, 1, kind: 'cropPlot')});
     await tester.pumpWidget(MaterialApp(

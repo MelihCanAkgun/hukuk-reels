@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 import 'package:flutter/widgets.dart';
+import '../look2/look.dart' show newLook;
 import 'farm_icons_art.dart';
 import 'farm_rules.dart';
 
@@ -16,11 +17,15 @@ abstract class _PixelIcon extends StatelessWidget {
   final String id;
   final double size;
   final bool uiIcon;
-  static final _images = <(bool, String), Future<ui.Image>>{};
+  static final _images = <(bool, bool, String), Future<ui.Image>>{};
   @override
-  Widget build(BuildContext context) => FutureBuilder<ui.Image>(
-        key: ValueKey((uiIcon, id)),
-        future: _images[(uiIcon, id)] ??=
+  Widget build(BuildContext context) => ValueListenableBuilder(
+      valueListenable: newLook,
+      builder: (_, look, __) => _icon((look, uiIcon, id)));
+
+  Widget _icon((bool, bool, String) key) => FutureBuilder<ui.Image>(
+        key: ValueKey(key),
+        future: _images[key] ??=
             (uiIcon ? paintFarmUiIcon(id) : paintGoodIcon(id)).toImage(),
         builder: (_, s) => Semantics(
             label: uiIcon ? null : kFarmGoodById[id]?.label,

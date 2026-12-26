@@ -122,9 +122,10 @@ void main() {
 
   test('Yön döngüsü ve engelli yönün atlanması', () {
     expect([for (var i = 0; i < 4; i++) nextFacing('bench', i)], [1, 2, 3, 0]);
-    expect(nextFacing('lamp', 0), 0);
-    expect(nextFacing('oak', 0), 3);
-    expect(nextFacing('oak', 3), 0);
+    for (final kind in const ['lamp', 'oak', 'flowers', 'cropPlot']) {
+      expect([for (var i = 0; i < 4; i++) nextFacing(kind, i)], [1, 2, 3, 0],
+          reason: kind);
+    }
     final v = _testVillage();
     const it = GardenItem('bench-1', 'bench', 140, 80);
     expect(nextFittingFacing(it, v, [it], winter: true)?.dir, 1);
@@ -170,7 +171,7 @@ void main() {
 
   setUpAll(() async {
     for (final (family, asset) in [
-      ('PixelifySans', 'assets/fonts/PixelifySans.ttf'),
+      ('Alagard', 'assets/fonts/Alagard.ttf'),
       ('Inter', 'assets/fonts/Inter.ttf'),
     ]) {
       await (FontLoader(family)..addFont(rootBundle.load(asset))).load();

@@ -11,6 +11,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/widgets.dart';
 
 import '../../core/utils/pixel_canvas.dart';
+import '../look2/look.dart' show newLook;
 import 'garden_px.dart';
 import 'garden_time.dart';
 
@@ -44,6 +45,67 @@ const (int, int) kVisitorAnchor = (9, 23);
 /// 12-13 sevinç (kollar yukarıda), 14 omuz silkme, 15 göz kırpma,
 /// 16-17 el sallama.
 const int kVisitorFrames = 18;
+
+/// Yeni görünümde kareler sürer: 18-25 öne yürüyüş (8 kare), 26-33 arkaya,
+/// 34-41 sağa, 42-49 sola, 50-53 soluk alıp verme, 54-57 sevinç, 58-61 el
+/// sallama.
+const int kVisitorFramesNew = 62;
+
+/// Yeni görünümün akıcı karesi; eskisinde [old].
+int visitorWalkFrame(int dir, double gone, double stride, int old) =>
+    newLook.value
+        ? 18 + dir * 8 + (gone / (stride * (stride > 5 ? .42 : .3))).floor() % 8
+        : old;
+int visitorIdleFrame(double t, int old) =>
+    newLook.value && old == 0 ? 50 + (t * 2.2).floor() % 4 : old;
+int visitorCheerFrame(double t) =>
+    newLook.value ? 54 + (t * 9).floor() % 4 : 12 + (t * 6).floor() % 2;
+int visitorWaveFrame(double t) =>
+    newLook.value ? 58 + (t * 8).floor() % 4 : 16 + (t * 5).floor() % 2;
+
+/// Ek karelerin duruşu: gövdenin yükselişi, ayaklar ve kollar.
+class _Move {
+  const _Move(
+      {this.walk = -1,
+      this.breath = 0,
+      this.sink = 0,
+      this.half = false,
+      this.hand = -1});
+
+  /// Yürüyüşün karesi (0-7); değilse -1.
+  final int walk;
+
+  /// Göğüs ve baş kaç piksel kalkar; dizler kaç piksel çöker.
+  final int breath, sink;
+
+  /// Kollar yarı açık (sevincin başı ve sonu).
+  final bool half;
+
+  /// Sallanan elin yeri (0-2); değilse -1.
+  final int hand;
+
+  /// Geçişte beden bir piksel yükselir.
+  int get bob => walk >= 0 && (walk % 4 == 2 || walk % 4 == 3) ? 1 : 0;
+
+  /// Yandan ayağın kalçaya göre yeri ve yerden yüksekliği. Yere basan ayak
+  /// her karede geri gider, havadaki öne döner.
+  (int, int) foot(bool near) => const [
+        (3, 0),
+        (1, 0),
+        (0, 0),
+        (-2, 0),
+        (-3, 1),
+        (-2, 2),
+        (1, 1),
+        (3, 1)
+      ][(walk + (near ? 0 : 4)) % 8];
+
+  /// Yakın kol; aynı yandaki bacağın tersine sallanır.
+  int get swing => const [-2, -1, 0, 1, 2, 1, 0, -1][walk % 8];
+
+  /// Önden ve arkadan: [i]. ayak ne kadar kalkık.
+  int lift(int i) => const [0, 1, 2, 1, 0, 0, 0, 0][(walk + i * 4) % 8];
+}
 
 class _Folk {
   const _Folk(this.hair, this.top, this.pants, this.accent,
@@ -148,6 +210,24 @@ const _folks = <String, _Folk>{
       (Color(0xFF50689E), Color(0xFF344878), Color(0xFF223258)),
       (Color(0xFFF6F2EA), Color(0xFFDCD4C6), Color(0xFFB0A694)),
       (Color(0xFF8CD0F0), Color(0xFF48A0D0), Color(0xFF2C709C))),
+  // Ari: koyu cübbe, yeşil yaka, kahverengi saç.
+  'ari': _Folk((
+    Color(0xFF7A4E34),
+    Color(0xFF55342A),
+    Color(0xFF33201A)
+  ), (
+    Color(0xFF575068),
+    Color(0xFF393044),
+    Color(0xFF1C1424)
+  ), (
+    Color(0xFF4A4258),
+    Color(0xFF2E2638),
+    Color(0xFF1C1424)
+  ), (
+    Color(0xFF45D6A0),
+    Color(0xFF1E8A63),
+    Color(0xFF14604A)
+  ), robe: true),
   // Tüccar Cavit: kurdeleli hasır şapka, kıvrık bıyık, çizgili önlük.
   kMerchantWho: _Folk(
       (Color(0xFF9A5E34), Color(0xFF6E3E20), Color(0xFF4A2814)),
@@ -167,14 +247,19 @@ enum _Arms { down, up, shrug, wave }
 
 /// Ziyaretçinin bütün kareleri yan yana ([kVisitorFrames] × [kVisitorW]).
 PixelCanvas paintVisitorSheet(String who, GardenTime t) {
-  final sheet = PixelCanvas(kVisitorW * kVisitorFrames, kVisitorH);
-  for (var f = 0; f < kVisitorFrames; f++) {
+  final n = newLook.value ? kVisitorFramesNew : kVisitorFrames;
+  final sheet = PixelCanvas(kVisitorW * n, kVisitorH);
+  for (var f = 0; f < n; f++) {
     sheet.blit(paintVisitor(who, f, t), f * kVisitorW, 0);
   }
   return sheet;
 }
 
 PixelCanvas paintVisitor(String who, int frame, GardenTime t) {
+  if (frame >= 42 && frame < 50) {
+    return mirrorPixels(paintVisitor(who, frame - 8, t));
+  }
+  if (frame >= kVisitorFrames) return _paintMove(who, frame, t);
   if (frame >= 9 && frame <= 11) {
     return mirrorPixels(paintVisitor(who, frame - 3, t));
   }
@@ -196,17 +281,43 @@ PixelCanvas paintVisitor(String who, int frame, GardenTime t) {
   return px.c;
 }
 
+PixelCanvas _paintMove(String who, int frame, GardenTime t) {
+  final px = GPx.size(kVisitorW, kVisitorH, t.soft);
+  final k = frame < 50 ? (frame - 18) % 8 : (frame - 50) % 4;
+  final (dir, arms, m) = switch (frame) {
+    < 26 => (_Dir.front, _Arms.down, _Move(walk: k)),
+    < 34 => (_Dir.back, _Arms.down, _Move(walk: k)),
+    < 42 => (_Dir.side, _Arms.down, _Move(walk: k)),
+    < 54 => (_Dir.front, _Arms.down, _Move(breath: k == 1 || k == 2 ? 1 : 0)),
+    < 58 => (
+        _Dir.front,
+        _Arms.up,
+        _Move(half: k == 0 || k == 3, sink: k == 0 ? 1 : 0)
+      ),
+    _ => (_Dir.front, _Arms.wave, _Move(hand: const [0, 1, 2, 1][k])),
+  };
+  _drawFolk(px, who, _folk(who), dir, 0, arms,
+      closed: false,
+      happy: arms == _Arms.up,
+      waveUp: false,
+      winter: t.winter,
+      m: m);
+  return px.c;
+}
+
 void _drawFolk(GPx px, String who, _Folk f, _Dir dir, int step, _Arms arms,
-    {required bool closed,
+    {_Move m = const _Move(),
+    required bool closed,
     required bool happy,
     required bool waveUp,
     required bool winter}) {
-  final bob = step == 1 && dir == _Dir.side ? 1 : 0;
+  final walk = m.walk >= 0;
+  final bob = step == 1 && dir == _Dir.side ? 1 : m.bob + m.breath - m.sink;
   final child = f.child;
   // Baş 8×7, gövde 6 geniş; çocukta gövde ve bacak kısalır.
   final hy = (child ? 10 : 7) - bob; // alın satırı
   final ty = hy + 7; // omuz
-  final th = child ? 4 : 5;
+  final th = (child ? 4 : 5) + m.breath;
   final by = ty + th; // kalça
   const foot = 22; // ayağın son satırı
   final (tHi, tMd, tDk) = f.top;
@@ -222,12 +333,25 @@ void _drawFolk(GPx px, String who, _Folk f, _Dir dir, int step, _Arms arms,
     px.r(x, by, 2, foot - by, pHi);
     px.r(x + w - 2, by, 2, foot - by, pDk);
     final a = step == 1 ? 1 : 0, b = step == 2 ? 1 : 0;
-    if (side) {
+    if (side && walk) {
+      // Etek öne giden ayağın üstünde açılır, ucu bir yana savrulur.
+      for (final near in const [false, true]) {
+        final (dx, up) = m.foot(near);
+        px.r(8 + (dx * .8).round(), foot - (up > 1 ? 1 : 0), 2, 1, f.shoe);
+      }
+      final reach = m.foot(true).$1.abs();
+      if (reach >= 2) {
+        px.r(x - 1, foot - 2, 1, 2, pHi);
+        px.r(x + w, foot - 2, 1, 2, pDk);
+      }
+    } else if (side) {
       px.r(x + 1 - b, foot, 2, 1, f.shoe);
       px.r(x + 3 + a, foot, 2, 1, f.shoe);
     } else {
-      px.r(6, foot - a, 2, 1, f.shoe);
-      px.r(10, foot - b, 2, 1, f.shoe);
+      px.r(6, foot - (walk ? m.lift(0) ~/ 2 : a), 2, 1, f.shoe);
+      px.r(10, foot - (walk ? m.lift(1) ~/ 2 : b), 2, 1, f.shoe);
+      if (m.lift(0) == 2 && walk) px.r(x + w, foot - 2, 1, 2, pDk);
+      if (m.lift(1) == 2 && walk) px.r(x - 1, foot - 2, 1, 2, pHi);
       if (a == 1) px.r(6, foot, 2, 1, pDk);
       if (b == 1) px.r(10, foot, 2, 1, pDk);
     }
@@ -239,7 +363,20 @@ void _drawFolk(GPx px, String who, _Folk f, _Dir dir, int step, _Arms arms,
   } else {
     final leg = child ? _skin : pMd, legHi = child ? _skinHi : pHi;
     final legDk = child ? _skinDk : pDk;
-    if (side) {
+    if (side && walk) {
+      px.r(7, by, 4, 1, pMd);
+      for (final near in const [false, true]) {
+        final (dx, up) = m.foot(near);
+        final low = foot - up, c = near ? leg : legDk;
+        for (var y = by; y < low; y++) {
+          final k = (y - by + 1) / (low - by + 1);
+          final lx = 8 + (dx * k).round();
+          px.r(lx, y, 2, 1, c);
+          if (near) px.p(lx, y, legHi);
+        }
+        px.r(8 + dx, low, dx > 0 && up == 0 ? 3 : 2, 1, f.shoe);
+      }
+    } else if (side) {
       if (step == 1) {
         // Adım açık.
         px.r(6, by, 6, 1, pMd);
@@ -256,7 +393,11 @@ void _drawFolk(GPx px, String who, _Folk f, _Dir dir, int step, _Arms arms,
       }
     } else {
       for (final (i, lx) in const [6, 10].indexed) {
-        final lift = step == i + 1 ? 1 : 0;
+        final lift = walk
+            ? min(m.lift(i), foot - by - 1)
+            : step == i + 1
+                ? 1
+                : 0;
         px.r(lx, by, 2, foot - by - lift, i == 0 ? leg : legDk);
         px.p(lx, by, i == 0 ? legHi : leg);
         px.r(lx, foot - lift, 2, 1, f.shoe);
@@ -300,7 +441,15 @@ void _drawFolk(GPx px, String who, _Folk f, _Dir dir, int step, _Arms arms,
   }
 
   // ── Kollar ──
-  if (side) {
+  if (side && walk) {
+    final dx = m.swing;
+    for (var i = 0; i < 3; i++) {
+      final ax = 8 + (dx * i / 3).round();
+      px.r(ax, ty + 1 + i, 2, 1, i == 2 ? sDk : sMd);
+      if (i == 0) px.p(ax, ty + 1, sHi);
+    }
+    px.r(8 + dx, ty + 4 - (dx.abs() == 2 ? 1 : 0), 2, 1, _skin);
+  } else if (side) {
     final dx = step == 1 ? 1 : (step == 2 ? -1 : 0);
     px.r(8, ty + 1, 2, 2, sMd);
     px.p(8, ty + 1, sHi);
@@ -319,10 +468,36 @@ void _drawFolk(GPx px, String who, _Folk f, _Dir dir, int step, _Arms arms,
       px.r(x + out, ty - 7, 1, 2, _skin);
     }
 
+    void out(int x, int to, Color c) {
+      px.r(x, ty, 1, 2, c);
+      px.r(x + to, ty - 2, 1, 2, c);
+      px.r(x + to * 2, ty - 4, 1, 2, _skin);
+    }
+
     switch (arms) {
       case _Arms.down:
-        down(5, sMd, sHi, step == 1 ? -1 : 0);
-        down(12, sDk, sMd, step == 2 ? -1 : 0);
+        // Kol karşı ayakla kalkar.
+        down(
+            5,
+            sMd,
+            sHi,
+            walk
+                ? -min(1, m.lift(1))
+                : step == 1
+                    ? -1
+                    : 0);
+        down(
+            12,
+            sDk,
+            sMd,
+            walk
+                ? -min(1, m.lift(0))
+                : step == 2
+                    ? -1
+                    : 0);
+      case _Arms.up when m.half:
+        out(4, -1, sHi);
+        out(13, 1, sMd);
       case _Arms.up:
         up(4, -1, sHi);
         up(13, 1, sMd);
@@ -335,7 +510,11 @@ void _drawFolk(GPx px, String who, _Folk f, _Dir dir, int step, _Arms arms,
         px.r(15, ty + 1, 2, 1, _skin);
       case _Arms.wave:
         down(5, sMd, sHi, 0);
-        if (waveUp) {
+        if (m.hand == 0) {
+          px.r(13, ty, 2, 1, sMd);
+          px.r(15, ty - 2, 1, 2, sMd);
+          px.r(16, ty - 4, 1, 2, _skin);
+        } else if (waveUp || m.hand == 2) {
           up(13, 1, sMd);
         } else {
           px.r(13, ty, 1, 2, sMd);
@@ -345,8 +524,8 @@ void _drawFolk(GPx px, String who, _Folk f, _Dir dir, int step, _Arms arms,
     }
   }
 
-  // Kış: örgü atkı.
-  if (winter) {
+  // Kış: örgü atkı. Ari'ninki hikâyede sonradan örülür.
+  if (winter && who != 'ari') {
     px.r(bx, ty, bw, 1, aMd);
     px.p(bx, ty, aHi);
     px.p(bx + bw - 1, ty, aDk);
@@ -380,6 +559,16 @@ void _bodyFront(
         px.p(7, ty + 2, const Color(0xFF3FA06A));
         px.p(10, ty + 2, const Color(0xFF3FA06A));
         px.r(8, ty, 2, 1, _paper);
+      }
+    case 'ari':
+      if (side) {
+        px.r(9, ty, 2, 4, aMd);
+        px.p(9, ty, _white);
+      } else {
+        px.r(7, ty, 4, 1, aMd);
+        px.r(8, ty, 2, 2, _white);
+        px.r(7, ty + 1, 1, 4, aMd);
+        px.r(10, ty + 1, 1, 4, aDk);
       }
     case 'katip':
       if (side) {
@@ -556,6 +745,42 @@ void _head(GPx px, String who, _Folk f, _Dir dir, int hy,
       if (front) {
         px.r(6, hy + 2, 1, 1, hHi);
         px.p(11, hy + 2, hMd);
+      }
+    case 'ari':
+      // Omza inen düz saç, alnında kahkül.
+      px.r(5, hy - 1, 8, 2, hMd);
+      px.r(6, hy - 2, 5, 1, hHi);
+      px.r(5, hy, 4, 1, hHi);
+      if (front) {
+        px.r(6, hy + 1, 6, 1, hMd);
+        px.p(7, hy + 1, hHi);
+        px.p(9, hy + 1, hDk);
+        px.r(6, hy + 2, 6, 1, hMd);
+        px.p(7, hy + 2, hHi);
+        px.p(10, hy + 2, hHi);
+        px.p(8, hy + 2, _skinHi); // iki tutamın arası
+        px.r(4, hy + 2, 1, 7, hMd);
+        px.r(4, hy + 2, 1, 4, hHi);
+        px.r(5, hy + 5, 1, 4, hMd);
+        px.r(13, hy + 2, 1, 7, hDk);
+        px.r(12, hy + 5, 1, 4, hDk);
+      } else if (back) {
+        px.r(4, hy + 2, 10, 7, hMd);
+        px.r(5, hy + 9, 8, 1, hDk);
+        px.r(4, hy + 2, 2, 5, hHi);
+        px.r(12, hy + 2, 2, 7, hDk);
+        px.r(8, hy + 3, 1, 5, hDk);
+        px.r(7, hy + 1, 1, 4, hHi);
+      } else if (side) {
+        // Kahkül alnın önüne taşar.
+        px.r(9, hy + 1, 5, 1, hMd);
+        px.p(11, hy + 1, hHi);
+        px.p(10, hy + 2, hMd);
+        px.r(12, hy + 2, 2, 1, hMd);
+        px.r(5, hy + 3, 3, 6, hMd);
+        px.r(5, hy + 3, 1, 4, hHi);
+        px.r(7, hy + 5, 1, 3, hDk);
+        px.r(5, hy + 9, 2, 1, hDk);
       }
     case 'katip':
       if (front) {
@@ -1701,6 +1926,11 @@ PixelCanvas paintVisitorPortrait(String who) {
   final (tHi, tMd, tDk) = f.top;
 
   // Arkadaki saç.
+  if (who == 'ari') {
+    px.r(6, 12, 20, 15, hMd);
+    px.r(6, 12, 3, 13, hHi);
+    px.r(23, 13, 3, 14, hDk);
+  }
   if (who == 'ressam') {
     px.r(5, 12, 22, 14, hMd);
     px.r(5, 12, 3, 11, hHi);
@@ -1723,6 +1953,11 @@ PixelCanvas paintVisitorPortrait(String who) {
   px.r(23, 27, 4, 4, tDk);
   px.r(13, 24, 6, 3, _skinDk);
   switch (who) {
+    case 'ari':
+      px.r(12, 26, 8, 2, _white);
+      px.r(10, 26, 2, 5, aMd);
+      px.r(20, 26, 2, 5, aDk);
+      px.r(14, 28, 4, 2, _white);
     case 'hakim':
       px.r(9, 26, 14, 2, aMd);
       px.r(9, 26, 5, 1, aHi);
@@ -1810,6 +2045,22 @@ PixelCanvas paintVisitorPortrait(String who) {
   }
 
   switch (who) {
+    case 'ari':
+      // Kahkül: tutam tutam, gözün üstünde biter.
+      px.r(8, 10, 16, 4, hMd);
+      for (final (x, h, c) in [
+        (7, 6, hHi), (9, 2, hHi), (10, 1, hMd), (12, 2, hMd), (13, 1, hHi), //
+        (15, 2, hMd), (16, 1, hDk), (18, 2, hHi), (19, 1, hMd),
+        (21, 2, hMd), (22, 2, hDk), (24, 6, hDk),
+      ]) {
+        px.r(x, 12, 1, h + 2, c);
+      }
+      px.r(11, 9, 1, 5, hHi);
+      px.r(17, 9, 1, 5, hDk);
+      // Yüzün iki yanından inen saç.
+      px.r(6, 16, 2, 13, hMd);
+      px.r(6, 16, 1, 12, hHi);
+      px.r(24, 16, 2, 13, hDk);
     case 'hakim':
       // Topuz, ayrık saç, bordo gözlük.
       px.ellipse(16, 4.5, 4.2, 3.4, hMd);

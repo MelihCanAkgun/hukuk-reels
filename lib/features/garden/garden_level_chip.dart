@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import '../../core/widgets/pressable.dart';
 import 'garden_progress_api.dart' show GardenProgress;
 
-const _font = 'PixelifySans';
+const _font = 'Alagard';
 const _fontFallback = ['Inter'];
 const _paper = Color(0xFFFFF4DE);
 const _border = Color(0xFF7A4A2E);

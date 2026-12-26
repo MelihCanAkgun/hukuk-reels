@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'garden_cat_art.dart';
+import 'garden_lands.dart' show kLandBaseW;
 import 'garden_world.dart';
 
 enum CatState { walk, sit, sleep, inside, stretch, meow, roll }
@@ -218,8 +219,24 @@ class GardenCat {
                     : 2;
   }
 
-  void _walk(Point<int> to, [void Function()? then, bool allowDetour = true]) {
+  bool _inForest(num wx, num wy) => layout.inForest(wx, wy - layout.ground);
+
+  void _walk(Point<int> to,
+      [void Function()? then, bool allowDetour = true, int around = 0]) {
     if (layout.inPond(to.x.toDouble(), to.y.toDouble())) return;
+    // Satılmamış arazi ormandır: arazilere köyün kenarından girip çıkar.
+    if (around < 2 && !_inForest(x, y)) {
+      for (var k = 1; k < 16; k++) {
+        if (!_inForest(x + (to.x - x) * k / 16, y + (to.y - y) * k / 16)) {
+          continue;
+        }
+        const edge = kLandBaseW - 14;
+        _target = Point(edge, x > edge ? y.round() : to.y);
+        _arrive = () => _walk(to, then, allowDetour, around + 1);
+        _set(CatState.walk, double.infinity);
+        return;
+      }
+    }
     // Yol göletin içinden geçiyorsa önce göletin yanından dolaşır.
     if (allowDetour) {
       final p = layout.pond;
@@ -256,6 +273,7 @@ class GardenCat {
       return false;
     }
     if (layout.inPond(to.x.toDouble(), to.y.toDouble())) return false;
+    if (_inForest(to.x, to.y)) return false;
     _walk(to, () {
       _set(CatState.sit, 4 + _rng.nextDouble() * 3);
       _sitKind = 2;

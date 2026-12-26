@@ -12,7 +12,7 @@ import 'garden_level_chip.dart' show PixelHeartBadge;
 import 'garden_progress.dart';
 import 'garden_progress_api.dart' show GardenProgress;
 
-const _font = 'PixelifySans';
+const _font = 'Alagard';
 const _fontFallback = ['Inter'];
 const _paper = Color(0xFFFFF4DE);
 const _headerBg = Color(0xFFF3E2C0);
@@ -165,7 +165,7 @@ class _Header extends StatelessWidget {
               'Bahçe Seviyesi · ${progress.title}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: _text(13, weight: FontWeight.w700),
+              style: _text(14, weight: FontWeight.w700),
             ),
           ),
           Pressable(
@@ -196,16 +196,15 @@ class _Summary extends StatelessWidget {
         children: [
           Row(
             children: [
-              Text('Aşk puanı ', style: _text(11, color: _muted)),
+              Text('Aşk puanı ', style: _text(13, color: _muted)),
               Text('${p.charm}',
-                  style: _text(12, color: _pink, weight: FontWeight.w700)),
-              const Spacer(),
-              Flexible(
+                  style: _text(13, color: _pink, weight: FontWeight.w700)),
+              Expanded(
                 child: Text(
                   p.maxed ? 'En yüksek seviye!' : 'Sonrakine ${p.toNext} puan',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: _text(10, color: _muted),
+                  style: _text(12, color: _muted),
                 ),
               ),
             ],
@@ -253,7 +252,7 @@ class _Tips extends StatelessWidget {
               children: [
                 Icon(icon, size: 11, color: _muted),
                 const SizedBox(width: 2),
-                Text(text, style: _text(10, color: _muted)),
+                Flexible(child: Text(text, style: _text(12, color: _muted))),
               ],
             ),
         ],
@@ -288,7 +287,7 @@ class _LevelRow extends StatelessWidget {
         children: [
           const Icon(Icons.check, size: 14, color: _green),
           const SizedBox(width: 2),
-          Text('Alındı', style: _text(10, color: _green)),
+          Text('Alındı', style: _text(12, color: _green)),
         ],
       );
     } else if (reached) {
@@ -319,7 +318,7 @@ class _LevelRow extends StatelessWidget {
                 )
               : Row(mainAxisSize: MainAxisSize.min, children: [
                   Text('Al +$reward',
-                      style: _text(11, weight: FontWeight.w700)),
+                      style: _text(13, weight: FontWeight.w700)),
                   const SizedBox(width: 3),
                   const GoldCoin(px: 1.2),
                 ]),
@@ -333,7 +332,7 @@ class _LevelRow extends StatelessWidget {
           const Icon(Icons.lock_outline, size: 11, color: _muted),
           const SizedBox(width: 2),
           Text('${gardenThresholdOf(level)} puan · +$reward',
-              style: _text(10, color: _muted)),
+              style: _text(12, color: _muted)),
           const SizedBox(width: 3),
           const GoldCoin(px: 1.1),
         ],
@@ -348,7 +347,7 @@ class _LevelRow extends StatelessWidget {
             SizedBox(
               width: 22,
               child: Text('$level',
-                  style: _text(12,
+                  style: _text(13,
                       color: reached ? _pink : _muted,
                       weight: FontWeight.w700)),
             ),
@@ -357,7 +356,7 @@ class _LevelRow extends StatelessWidget {
                 gardenTitleOf(level),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: _text(11),
+                style: _text(13),
               ),
             ),
             trailing,
